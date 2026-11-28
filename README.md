@@ -8,6 +8,10 @@ EPIC 的 Sharpa 21 点抓姿生成与评测代码。单帧基线的四个 200k F
 
 ## DataV2 场景点云输入
 
+普通三帧 Transformer（早期四组和 A1–D2）、A1 Loop、A1 MiddlePair 和 G7 冻结双残差都使用模型 JSON 顶层的 `scene_conditioning` 开关。设为 `true` 时训练和推理都需要场景点云及逐点标记；设为 `false` 或省略时沿用原输入和权重结构。开关在建模时生效，并随检查点保存。
+
+普通版和 Loop 版在每个块增加独立的场景交叉注意力。G7 继续加载并冻结原单帧 grasp 检查点；一个可训练的独立 MinkUNet 将场景编码成 tokens，与物体 tokens 沿序列维拼接，供冻结 grasp 和两个残差分支共同关注。开启时对 grasp 速度和前后帧残差速度的三个 FM 损失取均值，让场景编码器也从 grasp 标签学习。关闭时沿用前后帧两个残差损失。旧 G7 检查点按原配置加载，场景版从原单帧 grasp 检查点初始化后训练。
+
 训练模板的 `model_config` 可指向 [A1 MiddlePair 场景版](configs/loop/A1_middle_pair_scene.json)。它沿用 [A1 MiddlePair](configs/loop/A1_middle_pair.json) 的抓取方向条件和三帧速度头。8 个独立 Transformer 块中，第 4、5 块连续执行三轮，共执行 12 层。每层先关注目标 tokens，再关注场景 tokens，两路都由带噪 grasp 帧计算方向偏置。
 
 调用 `dexgrasp.test.inference.predict` 时，提供同一坐标系下的米制 `object_points[B,1024,3]`、`scene_points[B,2048,3]`、逐点 `scene_mask[B,2048]` 和 `grasp_direction_cmd[B,3]`。物体独立采样 1024 点。场景重新采样 512 个目标表面点（标记 1）和 1536 个周围物体或桌面点（标记 0）。两路共用目标中心与 0.2 m 尺度，各自用独立 MinkUNet 和 FPS 编码为 128 个 tokens。返回米制关键点 `[B, candidates, 3, 21, 3]`，阶段顺序为 pregrasp、grasp、squeeze。

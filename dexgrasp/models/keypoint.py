@@ -158,6 +158,26 @@ def recompute_block(block, x, time, tokens, geometry, gap, direction):
                       use_reentrant=True, preserve_rng_state=False)
 
 
+def scene_inputs(condition, batch_size):
+    if 'scene_points' not in condition or 'scene_mask' not in condition:
+        raise ValueError('scene conditioning requires scene_points and scene_mask')
+    scene, mask = condition['scene_points'], condition['scene_mask']
+    if scene.shape != (batch_size, 2048, 3) or mask.shape != (batch_size, 2048):
+        raise ValueError('expected scene_points[B,2048,3] and scene_mask[B,2048]')
+    if not torch.isfinite(scene).all():
+        raise ValueError('scene_points must be finite')
+    if not ((mask == 0) | (mask == 1)).all() or not (mask.sum(-1) == 512).all():
+        raise ValueError('scene_mask must contain exactly 512 target points')
+    return scene, mask
+
+
+@torch.no_grad()
+def cache_fps_indices(condition, prefix, count):
+    points = condition[prefix + '_points']
+    condition[prefix + '_fps_indices'] = torch.cat([
+        farthest_point_indices(chunk, count) for chunk in points.split(128)])
+
+
 class KeypointModel(nn.Module):
     def __init__(self, cfg, method='fm', *, encoder_factory=GeometryEncoder):
         super().__init__()
@@ -185,9 +205,7 @@ class KeypointModel(nn.Module):
     @torch.no_grad()
     def cache_condition_indices(self, condition):
         for prefix in (('object', 'scene') if self.cfg.use_scene else ('object',)):
-            points = condition[prefix + '_points']
-            condition[prefix + '_fps_indices'] = torch.cat([
-                farthest_point_indices(chunk, self.cfg.tokens) for chunk in points.split(128)])
+            cache_fps_indices(condition, prefix, self.cfg.tokens)
 
     def encode(self, condition, *, cache_kv=False):
         if cache_kv and (self.training or torch.is_grad_enabled()):
@@ -199,14 +217,10 @@ class KeypointModel(nn.Module):
         b = len(obj)
         if obj.shape != (b, 1024, 3):
             raise ValueError('invalid object dimensions')
-        if not all(torch.isfinite(condition[k]).all() for k in self.cfg.condition_keys):
+        if not all(torch.isfinite(condition[k]).all() for k in self.cfg.condition_keys if k not in ('scene_points', 'scene_mask')):
             raise ValueError('conditions must be finite')
         if self.cfg.use_scene:
-            scene, mask = condition['scene_points'], condition['scene_mask']
-            if scene.shape != (b, 2048, 3) or mask.shape != (b, 2048):
-                raise ValueError('expected scene_points[B,2048,3] and scene_mask[B,2048]')
-            if not ((mask == 0) | (mask == 1)).all() or not (mask.sum(-1) == 512).all():
-                raise ValueError('scene_mask must contain exactly 512 target points')
+            scene, mask = scene_inputs(condition, b)
         if self.cfg.use_gap:
             gap = condition[self.cfg.depth_key]
             if gap.shape != (b, 1) or (gap < 0).any():

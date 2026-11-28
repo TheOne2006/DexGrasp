@@ -1,4 +1,5 @@
 {
+  "scene_conditioning": false,
   "family": "frozen_grasp_residual",
   "grasp_model": {
     "variant": "object_direction_adaln_h_less",

@@ -42,10 +42,11 @@ def centered_attention(q, k, v):
 
 
 class Attention(nn.Module):
-    def __init__(self, width, heads, backend='auto'):
+    def __init__(self, width, heads, backend='auto', *, exclusive=False):
         super().__init__()
         self.heads = heads
         self.backend = backend
+        self.exclusive = exclusive
         self.query = nn.Linear(width, width)
         self.key_value = nn.Linear(width, 2 * width)
         self.output = nn.Linear(width, width)
@@ -69,6 +70,11 @@ class Attention(nn.Module):
             value = centered_attention(q, k, v)
         else:
             value = F.scaled_dot_product_attention(q, k, v, attn_mask=bias, dropout_p=0.0)
+        if self.exclusive:
+            # Project each hand token's head output off its own value direction (Looped-DiT, eq. 6).
+            unit = F.normalize(v.float(), dim=-1, eps=1e-6)
+            output = value.float()
+            value = (output - (output * unit).sum(-1, keepdim=True) * unit).to(value.dtype)
         return self.output(value.transpose(1, 2).flatten(2))
 
 
@@ -81,7 +87,8 @@ class ConditionalBlock(nn.Module):
         self.norms = nn.ModuleList(nn.LayerNorm(w) for _ in range(branches+2))
         self.modulations = nn.ModuleList(nn.Sequential(nn.SiLU(), nn.Linear(w, 3*w))
                                          for _ in range(branches+2)) if self.conditions.adaln else None
-        self.self_attention = Attention(w, cfg.heads, cfg.self_attention_backend)
+        self.self_attention = Attention(w, cfg.heads, cfg.self_attention_backend,
+                                        exclusive=cfg.loop_xsa and 0 < layer_index < cfg.depth - 1)
         self.cross = nn.ModuleList(Attention(w, cfg.heads) for _ in range(branches))
         self.context_norms = nn.ModuleList(nn.LayerNorm(w) for _ in range(branches))
         self.biases = nn.ModuleList(nn.Sequential(nn.Linear(2, 64), nn.SiLU(),
@@ -197,7 +204,7 @@ class KeypointModel(nn.Module):
         if self.cfg.use_scene:
             scene, mask = condition['scene_points'], condition['scene_mask']
             if scene.shape != (b, 2048, 3) or mask.shape != (b, 2048):
-                raise ValueError('v1 requires scene[2048,3], mask[2048]')
+                raise ValueError('expected scene_points[B,2048,3] and scene_mask[B,2048]')
             if not ((mask == 0) | (mask == 1)).all() or not (mask.sum(-1) == 512).all():
                 raise ValueError('scene_mask must contain exactly 512 target points')
         if self.cfg.use_gap:
@@ -225,7 +232,7 @@ class KeypointModel(nn.Module):
         direction_embedding = self.direction_embedding(direction) if self.cfg.direction_adaln else None
         return EncodedCondition(tokens, centers, gap_embedding, direction, kv, direction_embedding)
 
-    def features(self, state, time_start, condition, time_end=None):
+    def features(self, state, time_start, condition, time_end=None, *, all_loops=False):
         if state.shape != (len(state), *self.cfg.state_shape) or time_start.shape != (len(state),):
             raise ValueError('invalid keypoint state or time shape')
         if self.method == 'fm' and time_end is not None:
@@ -247,24 +254,38 @@ class KeypointModel(nn.Module):
             positions = state[:, 1] if self.cfg.geometry_source == 'grasp' else state.flatten(1, 2)
         geometry = (tuple(direction_geometry(positions, c, condition.direction) for c in condition.centers)
                     if self.cfg.geometry_bias else ())
-        for i, block in enumerate(self.blocks):
-            if (i < self.checkpoint_transformer_blocks and self.training and torch.is_grad_enabled()
+        def apply_block(hidden, i, depth):
+            block = self.blocks[i]
+            if (depth < self.checkpoint_transformer_blocks and self.training and torch.is_grad_enabled()
                     and condition.kv is None):
-                x = recompute_block(block, x, global_condition, condition.tokens, geometry,
-                                    condition.gap_embedding, condition.direction_embedding)
-            else:
-                x = block(x, global_condition, condition.tokens, geometry,
-                          None if condition.kv is None else condition.kv[i],
-                          condition.gap_embedding, condition.direction_embedding)
-        return x
+                return recompute_block(block, hidden, global_condition, condition.tokens, geometry,
+                                       condition.gap_embedding, condition.direction_embedding)
+            return block(hidden, global_condition, condition.tokens, geometry,
+                         None if condition.kv is None else condition.kv[i],
+                         condition.gap_embedding, condition.direction_embedding)
 
-    def forward(self, state, time_start, condition, time_end=None):
-        x = self.features(state, time_start, condition, time_end)
+        order = self.cfg.block_order
+        intermediate = []
+        for depth, i in enumerate(order):
+            x = apply_block(x, i, depth)
+            if all_loops and i == self.cfg.depth - 2 and depth < len(order) - 2:
+                # Decode early exits without feeding the coda back into the recurrence.
+                intermediate.append(apply_block(x, order[-1], len(order) - 1))
+        return (*intermediate, x) if all_loops else x
+
+    def readout(self, x):
         if self.stage_ids is None:
-            value = self.head(x)
-        else:
-            stages = x.split(self.cfg.keypoints, dim=1)
-            value = torch.stack([head(tokens) for head, tokens in zip(self.head, stages)], dim=1)
+            return self.head(x)
+        stages = x.split(self.cfg.keypoints, dim=1)
+        return torch.stack([head(tokens) for head, tokens in zip(self.head, stages)], dim=1)
+
+    def forward(self, state, time_start, condition, time_end=None, *, all_loops=False):
+        if all_loops and (self.method != 'fm' or self.cfg.core_repeats < 2 or self.cfg.repeat_middle_pair):
+            raise ValueError('intermediate velocity predictions require a recurrent FM model')
+        x = self.features(state, time_start, condition, time_end, all_loops=all_loops)
+        if all_loops:
+            return tuple(self.readout(exit_state) for exit_state in x)
+        value = self.readout(x)
         if self.method == 'flowmap':
             # Accumulate coordinates in FP32 even under BF16 autocast.
             interval = (time_end - time_start).view(-1, *([1] * (state.ndim - 1)))

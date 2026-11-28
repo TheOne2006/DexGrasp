@@ -116,7 +116,10 @@ def load_config(path):
     blocks = cfg.get('checkpoint_transformer_blocks', 0)
     if type(blocks) is not int or blocks < 0:
         raise ValueError('checkpoint_transformer_blocks must be a nonnegative integer')
-    if blocks and (branch.config_type is not ModelConfig or blocks > model.get('depth', ModelConfig.depth)):
+    depth = model.get('depth', ModelConfig.depth)
+    core_depth = 2 if model.get('repeat_middle_pair') else depth - 2
+    execution_depth = depth + core_depth * (model.get('core_repeats', 1) - 1)
+    if blocks and (branch.config_type is not ModelConfig or blocks > execution_depth):
         raise ValueError('checkpoint_transformer_blocks requires a trainable keypoint Transformer of sufficient depth')
     if set(model) - {f.name for f in fields(branch.config_type)}:
         raise ValueError('unknown model config keys')

@@ -6,6 +6,14 @@ EPIC 的 Sharpa 21 点抓姿生成与评测代码。单帧基线的四个 200k F
 
 本批四模型六向力主表以 pregrasp 与有效 squeeze 同时求出为条件，并列出求解覆盖、条件 GSR 和原始预算下的条件 OSR。自有 Test 按物体计，公开 Test 的 OSR@10 按物体×尺度计。可在外层工作区运行 `python DexGrasp/scripts/summarize_solved_force.py outputs/gsr_osr_200k paired` 重建自有主表；公开与随机方向使用 `official`、`random`。分子、分母和排除规则见[条件指标结果](../outputs/gsr_osr_200k/conditional/)。
 
+## DataV2 场景点云输入
+
+训练模板的 `model_config` 可指向 [A1 MiddlePair 场景版](configs/loop/A1_middle_pair_scene.json)。它沿用 [A1 MiddlePair](configs/loop/A1_middle_pair.json) 的抓取方向条件和三帧速度头。8 个独立 Transformer 块中，第 4、5 块连续执行三轮，共执行 12 层。每层先关注目标 tokens，再关注场景 tokens，两路都由带噪 grasp 帧计算方向偏置。
+
+调用 `dexgrasp.test.inference.predict` 时，提供同一坐标系下的米制 `object_points[B,1024,3]`、`scene_points[B,2048,3]`、逐点 `scene_mask[B,2048]` 和 `grasp_direction_cmd[B,3]`。物体独立采样 1024 点。场景重新采样 512 个目标表面点（标记 1）和 1536 个周围物体或桌面点（标记 0）。两路共用目标中心与 0.2 m 尺度，各自用独立 MinkUNet 和 FPS 编码为 128 个 tokens。返回米制关键点 `[B, candidates, 3, 21, 3]`，阶段顺序为 pregrasp、grasp、squeeze。
+
+在 DataV2 HDF5 的 `observations/` 下按观测行存放 `scene_points`（float32）和 `scene_mask`（uint8），与 `object_points` 共用抓姿的 `observation_index`。网格场景可用 `dexgrasp.geometry.mesh.sample_observation` 生成三组对齐字段。已有仅含目标点云的数据可继续使用原配置；训练场景版需要带真实环境表面的观测。
+
 ## DataV2 三帧生成
 
 2026-11-18 同步的飞书《模型架构 11.18》修订 121、《实验 11.25》修订 20 和《模型架构 残差小模型》修订 8 对应下面七种训练配置。DataV2 的每行保存同一候选的三帧绝对坐标，按 pregrasp、grasp、squeeze 排列。物体和三帧共用点云中心与 0.2 m 尺度，方向取 grasp 腕系的 +Zh，深度取米制 h32。正式训练使用按物体隔离的划分。

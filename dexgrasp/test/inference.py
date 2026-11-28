@@ -8,7 +8,7 @@ def predict(model, raw_condition, *, candidates=1, steps=None, noise=None):
     """Return metric K[B,C,21,3] (v1) or K[B,C,3,21,3] (pregrasp, grasp, squeeze).
 
     All models require object_points[B,1024,3]. Direction branches require grasp_direction_cmd[B,3].
-    full variants also require scene_points[B,2048,3], scene_mask[B,2048].
+    Scene-conditioned models also require scene_points[B,2048,3], scene_mask[B,2048].
     Depth-conditioned models require palm_gap (v1) or grasp-frame h32 (v2), [B,1] in metres.
     wrist-z-v2 checkpoints require scene-frame official +Zh (wrist toward fingers);
     legacy checkpoints retain their original palm-normal condition.

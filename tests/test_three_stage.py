@@ -74,6 +74,72 @@ def paired_shard(root, calibrated_hand=None):
 
 
 class ThreeStageModelTests(unittest.TestCase):
+    def test_loop_matches_unrolled_outputs_and_sums_shared_gradients(self):
+        recipe = Path(__file__).resolve().parents[1]/'configs/loop/A1.json'
+        cfg = replace(ModelConfig.from_file(recipe), width=32, heads=4, tokens=8, backbone_channels=16)
+        self.assertEqual(cfg.block_order, (0, 1, 2, 1, 2, 1, 2, 3))
+        tied = KeypointModel(cfg, encoder_factory=FixtureEncoder)
+        tied.checkpoint_transformer_blocks = 2
+        untied = KeypointModel(replace(cfg, depth=8, core_repeats=1, loop_xsa=False, loop_deep_supervision=False),
+                               encoder_factory=FixtureEncoder)
+        for i in range(1, 7):
+            untied.blocks[i].self_attention.exclusive = True
+        weights = tied.state_dict()
+        for name, tensor in untied.state_dict().items():
+            key = name
+            if name.startswith('blocks.'):
+                _, index, suffix = name.split('.', 2)
+                key = f'blocks.{cfg.block_order[int(index)]}.{suffix}'
+            tensor.copy_(weights[key])
+        inputs, state, time = condition(), torch.randn(2, 3, 21, 3), torch.tensor([.2, .6])
+        def backward(model):
+            pred = model(state, time, model.encode(inputs))
+            pred.square().mean().backward()
+            return pred.detach()
+        torch.testing.assert_close(backward(tied), backward(untied))
+        for i, block in enumerate(tied.blocks):
+            copies = [dict(untied.blocks[j].named_parameters()) for j, origin in enumerate(cfg.block_order) if origin == i]
+            for name, weight in block.named_parameters():
+                torch.testing.assert_close(weight.grad, sum(copy[name].grad for copy in copies))
+        with torch.no_grad():
+            tied.eval()
+            cached = tied.encode(inputs, cache_kv=True)
+            self.assertEqual(len(cached.kv), 4)
+            torch.testing.assert_close(tied(state, time, cached), tied(state, time, tied.encode(inputs)))
+            outputs = tied(state, time, cached, all_loops=True)
+            self.assertEqual(len(outputs), 3)
+            torch.testing.assert_close(outputs[-1], tied(state, time, cached))
+        batch = dict(condition=inputs, keypoints_gt=state)
+        with patch('dexgrasp.train.objectives.fm_pair', return_value=(state, time, state)):
+            loss = FMLossModule(tied)(batch)
+        expected = sum(w * (v-state).square().mean() for w, v in zip((.25,.25,.5), outputs))
+        torch.testing.assert_close(loss, expected)
+
+    def test_scene_conditioned_middle_pair_changes_all_three_outputs(self):
+        recipes = Path(__file__).resolve().parents[1]/'configs/loop'
+        base = ModelConfig.from_file(recipes/'A1_middle_pair.json')
+        cfg = ModelConfig.from_file(recipes/'A1_middle_pair_scene.json')
+        self.assertEqual(cfg, replace(base, scene_conditioning=True))
+        self.assertEqual(cfg.block_order, (0, 1, 2, 3, 4, 3, 4, 3, 4, 5, 6, 7))
+        cfg = replace(cfg, width=32, heads=4, tokens=8, backbone_channels=16)
+        model = KeypointModel(cfg, encoder_factory=FixtureEncoder)
+        raw = condition(batch=1)
+        noise = torch.randn(2, *cfg.state_shape)
+        output = predict(model, raw, candidates=2, steps=2, noise=noise)
+        moved = raw['scene_points'].clone()
+        moved[raw['scene_mask'] == 0] += .05
+        changed = predict(model, dict(raw, scene_points=moved), candidates=2, steps=2, noise=noise)
+        self.assertEqual(output.shape, (1, 2, 3, 21, 3))
+        for stage in range(3):
+            self.assertFalse(torch.allclose(output[:, :, stage], changed[:, :, stage]))
+        self.assertIsNot(model.scene_encoder, model.object_encoder)
+        model.checkpoint_transformer_blocks = 8
+        loss = FMLossModule(model)(dict(condition=raw, keypoints_gt=noise[:1]))
+        loss.backward()
+        for module in (model.object_encoder, model.scene_encoder, *model.head):
+            self.assertTrue(all(p.grad is not None and p.grad.isfinite().all() for p in module.parameters()))
+            self.assertTrue(any(p.grad.abs().sum() > 0 for p in module.parameters()))
+
     def test_november_pair_recipes_and_shared_grasp_bias(self):
         root = Path(__file__).resolve().parents[1] / 'configs/paired_1125'
         self.assertEqual({p.stem for p in root.glob('*.json')}, {g+n for g in 'ABCD' for n in '12'})
@@ -301,6 +367,35 @@ class PairedDataTests(unittest.TestCase):
             f['grasps/keypoints_gt'][0, 2, 1, 0] += .01
         with self.assertRaisesRegex(ValueError, 'FK'):
             audit_dataset(self.root, dataset_format='data_v2')
+
+    def test_scene_shard_shared_origin_and_batched_observation_join(self):
+        keys = ('object_points', 'scene_points', 'scene_mask', 'grasp_direction_cmd')
+        ds = ThreeStageDataset(self.root, 'train', .2, condition_keys=keys)
+        with self.assertRaisesRegex(ValueError, 'observations/scene_points'):
+            ds[0]
+        path = self.root/'shards/part.h5'
+        rng = np.random.default_rng(14)
+        scene = rng.uniform(-.2, .2, (2, 2048, 3)).astype('f4')
+        mask = np.stack([rng.permutation(np.arange(2048) < 512) for _ in range(2)]).astype('u1')
+        with h5py.File(path, 'r+') as f:
+            f['observations/scene_points'], f['observations/scene_mask'] = scene, mask
+            center = f['observations/object_points'][0].mean(0, dtype=np.float64).astype('f4')
+        sample = ds[0]
+        np.testing.assert_allclose(sample['condition']['scene_points'], (scene[0] - center)/.2)
+        np.testing.assert_array_equal(sample['condition']['scene_mask'], mask[0])
+        fast = ThreeStageDataset(self.root, 'train', .2, condition_keys=keys, training_only=True, batched_tensors=True)
+        batch = fast.__getitems__([1, 0, 1])
+        for key in keys:
+            torch.testing.assert_close(batch['condition'][key], torch.stack([ds[i]['condition'][key] for i in (1, 0, 1)]))
+        ds.close()
+        fast.close()
+        with h5py.File(path, 'r+') as f:
+            f['observations/scene_mask'][0, 0] = 2
+        with self.assertRaisesRegex(ValueError, '512 target points'):
+            audit_dataset(self.root, dataset_format='data_v2')
+        with self.assertRaisesRegex(ValueError, '512 target points'):
+            fast.__getitems__([0])
+        fast.close()
 
     def test_official_test_object_excluded(self):
         official = self.root.parent/'official'

@@ -229,10 +229,11 @@ def run(cfg, *, resume=None, stop_after=None, fork_from=None):
         mc = model_config(cfg, hand.spec)
         random.seed(cfg['seed']); np.random.seed(cfg['seed']); torch.manual_seed(cfg['seed'])
         model = build_model(mc, 'fm').to(device)
-        if cfg['initialization'] not in ('random', 'checkpoint', 'frozen_grasp'):
-            raise ValueError('DDP supports random or same-identity checkpoint initialization')
-        initial_hash = (initialize_checkpoint(model, cfg['initial_checkpoint'], identity, hand_hash)
-                        if cfg['initialization'] in ('checkpoint', 'frozen_grasp') else None)
+        if cfg['initialization'] not in ('random', 'checkpoint', 'pretrained_weights', 'frozen_grasp'):
+            raise ValueError('unsupported DDP initialization mode')
+        initial_hash = (initialize_checkpoint(model, cfg['initial_checkpoint'], identity, hand_hash,
+                                             pretrained=cfg['initialization'] == 'pretrained_weights')
+                        if cfg['initialization'] in ('checkpoint', 'pretrained_weights', 'frozen_grasp') else None)
         # ME's batch norm wraps torch BatchNorm1d; recursive conversion synchronizes sparse feature statistics.
         model = nn.SyncBatchNorm.convert_sync_batchnorm(model)
         optimizer = make_optimizer(model, cfg, fused=True)

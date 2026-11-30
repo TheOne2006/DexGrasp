@@ -171,6 +171,7 @@ def evaluate_quality(inputs, batcher, world_limit):
                 break
         return completed, work
     for _, (batch, work) in capacity_batches(worlds, world_limit, evaluate_batch):
+        print(f"quality {len(batch)} direction worlds", flush=True)
         results.update(batch)
         launched += work
     scores = {}

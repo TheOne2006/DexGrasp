@@ -66,6 +66,15 @@ receipt['launcher_setup_s']=time.monotonic()-launcher_started
 (out/'command.json').write_text(json.dumps(receipt,indent=2)+'\n');started=time.monotonic();last_progress=started;signature=None;reason=None;peak=0;child=None;console_offset=0;console_tail=''
 try:
  with (out/'console.log').open('w') as log,(out/'resources.jsonl').open('w') as monitor:
+  memory_guard=None
+  if c.get('cache_aware_memory'):
+   from resource_memory import MemoryGuard
+   memory_guard=MemoryGuard()
+   admission=memory_guard.check(admission=True)
+   (out/'memory-admission.json').write_text(json.dumps(admission,indent=2))
+   if admission['reason']:
+    (out/'result.json').write_text(json.dumps(dict(status='FAIL',stop_reason=admission['reason'],gpu_worker_started=False)))
+    raise RuntimeError('Resource admission: '+admission['reason'])
   child=subprocess.Popen(cmd,cwd=ROOT,env=env,stdout=log,stderr=subprocess.STDOUT,start_new_session=True,pass_fds=tuple(f.fileno() for f in locks))
   (out/'process.json').write_text(json.dumps({'pid':child.pid,'pgid':child.pid,'start_ticks':Path(f'/proc/{child.pid}/stat').read_text().split(')')[-1].split()[19]})+'\n')
   identity_deadline=time.monotonic()+40
@@ -103,7 +112,8 @@ try:
    cg_current=int(cg_current_path.read_text()) if cg_current_path.exists() else None
    cg_limit=cg_max_path.read_text().strip() if cg_max_path.exists() else 'max'
    cg_remaining=int(cg_limit)-cg_current if cg_current is not None and cg_limit!='max' else None
-   row={'gpu_process_ids':sorted(apps),'owned_host_pid':identity['host_pid'],'ownership_live':owned,'unexpected_gpu_pids':sorted(other),'cgroup_current_bytes':cg_current,'cgroup_headroom_bytes':cg_remaining,'elapsed_s':now-started,'gpu_mib':mem,'members':members,'ram_available_bytes':avail,'shm_free_bytes':shutil.disk_usage('/dev/shm').free,'idle_s':now-last_progress,'audit_bytes':sig};monitor.write(json.dumps(row)+'\n');monitor.flush()
+   memory=memory_guard.check() if memory_guard else None
+   row={'memory_policy':memory,'gpu_process_ids':sorted(apps),'owned_host_pid':identity['host_pid'],'ownership_live':owned,'unexpected_gpu_pids':sorted(other),'cgroup_current_bytes':cg_current,'cgroup_headroom_bytes':cg_remaining,'elapsed_s':now-started,'gpu_mib':mem,'members':members,'ram_available_bytes':avail,'shm_free_bytes':shutil.disk_usage('/dev/shm').free,'idle_s':now-last_progress,'audit_bytes':sig};monitor.write(json.dumps(row)+'\n');monitor.flush()
    with (out/'console.log').open(errors='replace') as console:
     console.seek(console_offset);text=console_tail+console.read();console_offset=console.tell()
    console_tail=text[-512:]
@@ -114,7 +124,8 @@ try:
    elif other:reason='resource_competition_'+str(sorted(other))
    elif c.get('case_limit_s') and now-started>c['case_limit_s']:reason='case_time_limit'
    elif now-last_progress>a.idle_seconds:reason='no_progress_timeout'
-   elif cg_remaining is not None and cg_remaining<16*1024**3:reason='cgroup_memory_headroom'
+   elif memory and memory['reason']:reason=memory['reason']
+   elif not memory_guard and cg_remaining is not None and cg_remaining<16*1024**3:reason='cgroup_memory_headroom'
    elif avail<16*1024**3 or row['shm_free_bytes']<4*1024**3:reason='host_resource_headroom'
    elif any(x in text for x in ['CUDA_ERROR_OUT_OF_MEMORY','CUDA error 2','OutOfMemoryError','allocation overflow','non-finite state','The simulation is unstable']):reason='runtime_safety_error'
    if reason:

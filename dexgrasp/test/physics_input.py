@@ -6,7 +6,6 @@ require explicit pregrasp and squeeze controls. Object scale belongs to the scen
 import hashlib
 import json
 from pathlib import Path
-from ..models.config import STAGE_ORDER
 
 
 def export_request(decoded, output, *, protocol, hand_xml, joint_names, scenes,
@@ -17,6 +16,7 @@ def export_request(decoded, output, *, protocol, hand_xml, joint_names, scenes,
     metres/radians. joint_names describes q in all three poses. Failed decodes
     remain in the denominator as invalid_input rows.
     """
+    from ..models.config import STAGE_ORDER
     if protocol not in ('floating', 'tabletop'):
         raise ValueError('explicit floating or tabletop protocol required')
     if len(joint_names) != 22 or len(set(joint_names)) != 22:

@@ -16,6 +16,7 @@ dependencies = [
     "mujoco-warp>=3.12,<3.18",
     "warp-lang>=1.16,<1.20",
     "trimesh>=4.5.3,<5",
+    "rtree>=1.0",
     "imageio>=2.37,<3",
     "qpsolvers[clarabel]>=4.13,<5",
     "clarabel==0.11.1",

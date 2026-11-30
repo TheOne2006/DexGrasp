@@ -1,0 +1,70 @@
+{
+  "schema": "dexonomy-frozen-diversity-v1c/v1",
+  "name": "diversity-V1C",
+  "definition": "Four-block exponential kernel calibrated on Dexonomy grasp-frame h32 and current Sharpa21. Weighted mean distance contributions on the condition/object-balanced reference are 10%, 15%, 50% and 25%.",
+  "weights": {
+    "w_t": 0.0016467151261577914,
+    "w_R": 0.014435877985731243,
+    "w_h": 0.15424829341425572,
+    "w_h32_m_inv2": 228.43332727273506
+  },
+  "effective_h32_bandwidth_m": 0.06616377364711727,
+  "h32_definition": "palm-surface-nearest-mean32-grid4y8z-m-v1",
+  "reference": {
+    "N": 5387071,
+    "all_objects": 5668,
+    "total_conditions": 60287,
+    "eligible_conditions": 59236,
+    "eligible_objects": 5668,
+    "eligible_records": 5386020,
+    "singleton_conditions": 1051,
+    "group_key": "object_id, source_mesh_sha256, physical xyz scale, source protocol. Tabletop additionally groups by original scene identifier and 6-decimal initial object world pose. Scene identity plus pose represent the original support configuration available in the published object-only corpus.",
+    "sampler": "Independent uniform unordered nonself pairs with replacement per eligible condition. PCG64 SeedSequence([seed, condition_index]); a multinomial draw over all n*(n-1)/2 cells gives the exact distribution of pair multiplicities, and all four blocks share these same counts.",
+    "seed": 2026112401,
+    "pair_budget_total": 10774142000,
+    "pair_budget_multiplier": 2000,
+    "allocation": "2000*n_g per eligible group, plus singleton budget distributed proportional to n_g by largest remainders, ties in condition index order.",
+    "averaging": "Within-condition average, then equal eligible conditions within object, then equal eligible objects. Fitted weights use only the sampled mean. Expected exponent targeted to one.",
+    "target_shares": {
+      "translation": 0.1,
+      "rotation": 0.15,
+      "hand": 0.5,
+      "h32_m2": 0.25
+    },
+    "mean_squared_distances": {
+      "translation": 60.72695781529963,
+      "rotation": 10.390777765527215,
+      "hand": 3.2415269493917767,
+      "h32_m2": 0.0010944112358067424
+    },
+    "exact_same_population_shares": {
+      "translation": 0.10000156234054204,
+      "rotation": 0.150000165753251,
+      "hand": 0.5000029102723254,
+      "h32_m2": 0.24999536163388159
+    },
+    "uniform_global_pair_shares": {
+      "translation": 0.100814860446347,
+      "rotation": 0.13953914434967338,
+      "hand": 0.49205949317208936,
+      "h32_m2": 0.26758650203189027
+    },
+    "calibration_result_sha256": "c34df16e184ccf823f9c6fedb99fac3d7cd2033b0e6f5a0029497452a5aae863",
+    "calibration_source_sha256": {
+      "source_features.npy": "f09ecb6453259657fe8d1a2704baeeb6069430dd41810b34984d6d9f1b0c66da",
+      "reference_h32_m.npy": "7a27c72f3b049d2fff610e0f94a9453a377e02b2615c7a72a888511c1bf099cb",
+      "calibration.json": "553240932a43f87cb4fc323261b8461799ea83eb6866c0fb267d6de30271ba54",
+      "hand50.json": "15cb39493ece33d07dc082ad702f1eba53c92c3beb6bddb0a85e244681ea13bc",
+      "observations.json": "a753d9a1247c0137cbefaf9d80946fe6585889a42a48eadffe209652713214ae",
+      "rows_by_observation.npy": "90d04986960e660cd6949e197f59b2ffe7e1345a9e96e4253c65255cfb42470c",
+      "condition_ids.npy": "2a3c075237a7b4a4668e55ec4c3b6f1f1ac486dd8e66a8fc077d492a1b1f9faf",
+      "condition_ids.json": "ef64ca0c0166cf862f6b2604bdc1347921c26439ffb131e3aa61619debbf02d1",
+      "reference_h32_receipt.json": "292a56c1822899e55bc1b17583cbbe7df28ef0f15407b16f6720bd105a6bc489",
+      "inventory.json": "955ea5cfb41c64ca67dd47727110ce559ec8b1e0ece2022fc579f68bf0b3345e",
+      "calibration_groups.py": "c60cc37a42a1712ca1c6accdcc752b04333eca27b1b47e173ac62fa1201007ae",
+      "calibrate_v1c.py": "c6fadadad46da7668fb549fae40d2b49cca1355e828cd445159b6cf9ef793d44"
+    }
+  },
+  "resolution_multiplier": 1.0,
+  "fitted_to_evaluation_inputs": false
+}

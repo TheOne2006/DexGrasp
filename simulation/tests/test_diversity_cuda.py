@@ -43,7 +43,7 @@ class BackendTests(unittest.TestCase):
         for dim in (15, 75, 78):
             z = np.random.default_rng(dim).normal(0, .1, (23, dim))[::-1]
             for mode in ('sample', 'exact'):
-                reference = evaluate_pair_features(z, mode=mode, num_pairs=1003, seed=17, batch_size=83)
+                reference = evaluate_pair_features(z, mode=mode, num_pairs=1003, seed=17, batch_size=83, metric="A")
                 for prefetch in (False, True):
                     batches = _sample_pairs(len(z), 1003, 127, 17) if mode == 'sample' else _exact_pairs(len(z), 127)
                     count, mean, m2, execution = accumulate(z, batches, device='cpu', prefetch=prefetch)
@@ -56,14 +56,14 @@ class BackendTests(unittest.TestCase):
 
     def test_public_dispatch_and_default_batches(self):
         z = np.random.default_rng(71).normal(0, .1, (17, 75))
-        cpu = evaluate_pair_features(z, mode='sample', num_pairs=1003, seed=19)
+        cpu = evaluate_pair_features(z, mode='sample', num_pairs=1003, seed=19, metric="A")
         self.assertEqual(cpu['batch_size'], 16384)
         # Exercise the public CUDA branch using Torch CPU in hardware-free CI.
         def on_cpu(features, batches, **kwargs):
             self.assertEqual(kwargs['device'], 'cuda:0')
             return accumulate(features, batches, device='cpu', prefetch=kwargs['prefetch'])
         with patch('dexonomy.diversity._cuda.accumulate', side_effect=on_cpu):
-            gpu = evaluate_pair_features(z, mode='sample', num_pairs=1003, seed=19, device='cuda:0')
+            gpu = evaluate_pair_features(z, mode='sample', num_pairs=1003, seed=19, device='cuda:0', metric="A")
         self.assertEqual(gpu['batch_size'], 262144)
         self.assertTrue(gpu['execution']['pair_prefetch'])
         for block in cpu['scores']:
@@ -72,16 +72,16 @@ class BackendTests(unittest.TestCase):
     def test_invalid_execution_options_and_empty_cuda_pool(self):
         for kwargs in ({'device': 'auto'}, {'device': None}, {'device': 'cuda:-1'}, {'prefetch': 1}):
             with self.assertRaises(ValueError):
-                evaluate_pair_features(np.zeros((2, 75)), **kwargs)
+                evaluate_pair_features(np.zeros((2, 75)), **kwargs, metric="A")
         with patch('dexonomy.diversity._cuda.accumulate', side_effect=AssertionError('must not acquire device')):
-            result = evaluate_pair_features(np.zeros((1, 75)), device='cuda')
+            result = evaluate_pair_features(np.zeros((1, 75)), device='cuda', metric="A")
         self.assertEqual(result['execution']['backend'], 'none')
         self.assertIsNone(result['dataset_diversity'])
 
     def test_explicit_cuda_unavailable_does_not_fall_back(self):
         with patch('torch.cuda.is_available', return_value=False):
             with self.assertRaisesRegex(RuntimeError, 'unavailable'):
-                evaluate_pair_features(np.zeros((2, 75)), device='cuda')
+                evaluate_pair_features(np.zeros((2, 75)), device='cuda', metric="A")
 
 
 class CachedCliTests(unittest.TestCase):
@@ -90,10 +90,10 @@ class CachedCliTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             source, output = Path(tmp) / 'weighted.npy', Path(tmp) / 'result.json'
             z = np.random.default_rng(99).normal(0, .1, (31, 75)); np.save(source, z)
-            main(['--features', str(source), '--mode', 'sample', '--num-pairs', '1003',
+            main(['--features', str(source), '--metric', 'A', '--mode', 'sample', '--num-pairs', '1003',
                   '--seed', '17', '--output', str(output)])
             result = json.loads(output.read_text())
-            reference = evaluate_pair_features(z, mode='sample', num_pairs=1003, seed=17)
+            reference = evaluate_pair_features(z, mode='sample', num_pairs=1003, seed=17, metric="A")
             self.assertEqual(result['scores'], reference['scores'])
             self.assertTrue(result['feature_source']['weights_already_applied'])
             self.assertGreaterEqual(result['elapsed_seconds'], result['execution']['pair_seconds'])

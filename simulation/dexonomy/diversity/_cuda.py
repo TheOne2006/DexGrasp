@@ -24,7 +24,7 @@ def _prefetched(batches):
             pending.append(pool.submit(next, iterator, None))
 
 
-def accumulate(features, batches, *, device, prefetch):
+def accumulate(features, batches, *, device, prefetch, include_h32=False):
     """Return count, kernel means, centered sums of squares and execution timing."""
     try:
         import torch
@@ -46,8 +46,8 @@ def accumulate(features, batches, *, device, prefetch):
         setup_seconds = time.perf_counter() - setup_started
         compute_started = time.perf_counter()
         seen = 0
-        mean = np.zeros(4, dtype=np.float64)
-        m2 = np.zeros(4, dtype=np.float64)
+        mean = np.zeros(5 if include_h32 else 4, dtype=np.float64)
+        m2 = np.zeros_like(mean)
         stream = _prefetched(batches) if prefetch else iter(batches)
         try:
             for first, second in stream:
@@ -56,8 +56,15 @@ def accumulate(features, batches, *, device, prefetch):
                 difference = tensor[first] - tensor[second]
                 translation = difference[:, :3].square().sum(dim=1)
                 rotation = difference[:, 3:12].square().sum(dim=1)
-                hand = difference[:, 12:].square().sum(dim=1)
-                values = torch.exp(-torch.stack((translation + rotation + hand, translation, rotation, hand), dim=1))
+                hand_difference = difference[:, 12:75] if include_h32 else difference[:, 12:]
+                hand = hand_difference.square().sum(dim=1)
+                joint = translation + rotation + hand
+                if include_h32:
+                    depth = difference[:, 75].square()
+                    terms = (joint + depth, translation, rotation, hand, depth)
+                else:
+                    terms = (joint, translation, rotation, hand)
+                values = torch.exp(-torch.stack(terms, dim=1))
                 batch_mean = values.mean(dim=0)
                 batch_m2 = (values - batch_mean).square().sum(dim=0)
                 # Copying the moments back synchronizes the completed GPU work;

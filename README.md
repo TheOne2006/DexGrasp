@@ -17,7 +17,7 @@
 1. 对 A1、A2、B1、B2、D1、D2、G7 分别运行 `scripts/rank_heldout_candidates.py BUNDLE OUTPUT/ranked MODEL --lane L --lanes N`。每条原始记录固定点云、腕部方向及模型需要的 h32。100 个独立 CPU 生成器采用种子 `112503000000 + 100 * 原始行号 + 候选编号`；每个生成器先产生高斯噪声再产生固定 Rademacher 探针。复用原 5 步 Euler 与 CNF 似然积分，G7 按 grasp 和两个条件残差的对数密度加总。按得分降序稳定排序，平分时较小候选编号优先。每 16 条条件写一份原子分片，记录全部 100 个候选的编号、种子、得分、排名及入选十个的关键点。保存完整排序后才执行 IK 和物理回放。
 2. `scripts/decode_ranked_heldout.py decode BUNDLE OUTPUT/ranked --workers W --lane L --lanes N` 可边生成边解码。只解每条条件的十个入选三帧，保存姿态、最大误差、有限/缺失/非有限状态及排名输入摘要。全部完成后执行同一脚本的 `assemble` 模式形成连续结果索引。
 3. `scripts/replay_ranked_heldout.py BUNDLE OUTPUT/ranked --lane L --weights W0,W1,... --workers W` 在 CPU 上消费已就绪条件。每个条件的全部模型在同一场景下重放；原子记录含排名顺序、回放判定、异常、告警、越执行器范围标记和每个 IK 输入分片摘要。中断后复用同协议的已核验分片。
-4. `scripts/summarize_generated_grasps.py OUTPUT/ranked` 从逐候选判定复算 GSR、三帧均达标子集的 GSR 和按原始条件统计的 OSR@10，并复核每条条件的 100 个编号、种子、排序、十个唯一入选候选和输入摘要。直接采样的 OSR@10 以物体计。直接采样用原 20 步生成，前十用 5 步生成和似然排序，两列 GSR 的差值反映整套设置的变化。 最后执行 `scripts/report_generated_grasps.py OUTPUT` 生成中文分子分母总表。
+4. `scripts/summarize_generated_grasps.py OUTPUT/ranked` 从逐候选判定复算 GSR、三帧均达标子集的 GSR 和按原始条件统计的 OSR@10，并复核每条条件的 100 个编号、种子、排序、十个唯一入选候选和输入摘要。直接采样的 OSR@10 以物体计。直接采样用原 20 步生成，前十用 5 步生成和似然排序，两列 GSR 的差值反映整套设置的变化。 CPU 空闲时可运行 `scripts/assist_ranked_replay.py BUNDLE OUTPUT/ranked --workers W --seed S` 协助尚未认领的条件；逐条件文件锁和输入摘要与正式进程共用。保存的逐条件分数和已选关键点是复算名次与物理结果的依据。GPU 重新编码点云可能有浮点差异，单凭噪声种子不保证逐位复现。 最后执行 `scripts/report_generated_grasps.py OUTPUT` 生成中文分子分母总表。
 
 2026-11-24 项目的结果入口是 `../outputs/final_unbounded_bench_20261124/physics-bench/`。直接采样见 `直接采样.md`，前十逐条件结果见 `ranked/`，两组并列见 `评测总表.md` 和 `评测总表.csv`。
 

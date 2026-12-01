@@ -35,6 +35,9 @@ dexgrasp = "DexGrasp.__main__:main"
 dexgrasp-generate = "DexGrasp.data.generation.__main__:main"
 dexgrasp-diversity = "DexGrasp.evaluation.diversity.__main__:main"
 
+[tool.setuptools]
+include-package-data = false
+
 [tool.setuptools.packages.find]
 include = ["DexGrasp", "DexGrasp.*", "config", "config.envs"]
 namespaces = false

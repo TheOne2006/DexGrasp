@@ -24,8 +24,9 @@ import numpy as np
 from DexGrasp.envs.dexonomy.stages.simulation_isolation import nonfinite_stop_reason
 from DexGrasp.envs.dexonomy.diagnostics import serial
 from DexGrasp.data.generation.jobs.identity import token
-from DexGrasp.data.generation.jobs.inventory import validate_mode
-from DexGrasp.data.generation.jobs.schedule import validate_schedule, tour_numbers, planned_visits, reached
+from DexGrasp.data.generation.jobs.schedule import tour_numbers, planned_visits, reached
+from DexGrasp.data.generation.jobs.settings import stage_configs, validate_worker_mode
+from DexGrasp.data.generation.jobs.transactions import apply_feedback, checkpoint_artifacts, completion_row, record_completion
 from DexGrasp.data.generation.jobs.capacity_policy import selected, successful, initialize, blocked, completed as capacity_completed, systemic_reason, all_combinations_deferred
 
 from DexGrasp.data.generation import jobs
@@ -128,7 +129,9 @@ class Fixture:
             Path=Path,SimpleNamespace=SimpleNamespace,np=np,torch=SimpleNamespace(cuda=cuda,manual_seed=noop),
             importlib=SimpleNamespace(metadata=SimpleNamespace(version=lambda n: ISAAC_PHYSICS.get(n, "fixture"))),
             physics_profile=physics_profile,
-            validate_mode=validate_mode,validate_schedule=validate_schedule,tour_numbers=tour_numbers,
+            validate_worker_mode=validate_worker_mode,stage_configs=stage_configs,tour_numbers=tour_numbers,
+            checkpoint_artifacts=checkpoint_artifacts,apply_feedback=apply_feedback,
+            completion_row=completion_row,record_completion=record_completion,
             planned_visits=planned_visits,reached=reached,install_snapshot=noop,checkpoint_token=token,
             selected=selected,successful=successful,check_assets=noop,open_dict=nullcontext,
             initialize=initialize,blocked=blocked,capacity_completed=capacity_completed,
@@ -139,16 +142,6 @@ class Fixture:
             TabletopSlideFCBatcher=TabletopBatcher,operate_init=synthetic_initialize,refine_grasp_batch_mixed=refine,
             release_warp_scene_memory=noop,clear=noop,MuJoCo_VisEnv=lambda **kw:None,HandCfg=lambda **kw:None,
             event=lambda kind,**kw:fixture.events.append((kind,kw)),serial=serial,__file__=str(DRIVER))
-        # Once extracted, actual pure helpers remain under test, not replacements.
-        config_helper = DRIVER.with_name('settings.py')
-        if config_helper.exists():
-            from DexGrasp.data.generation.jobs.settings import validate_worker_mode, stage_configs
-            ns.update(validate_worker_mode=validate_worker_mode,stage_configs=stage_configs)
-        transaction_helper = DRIVER.with_name('transactions.py')
-        if transaction_helper.exists():
-            from DexGrasp.data.generation.jobs.transactions import checkpoint_artifacts, apply_feedback, completion_row, record_completion
-            ns.update(checkpoint_artifacts=checkpoint_artifacts,apply_feedback=apply_feedback,
-                      completion_row=completion_row,record_completion=record_completion)
         return ns
 
     def run(self, stop=None):

@@ -86,7 +86,8 @@ def main(argv=None):
     for action in ("check", "run", "resume", "read"):
         command = commands.add_parser(action)
         command.add_argument("config", type=Path)
-        command.add_argument("--name", required=action in ("run", "resume"))
+        if action in ("run", "resume"):
+            command.add_argument("--name", required=True)
     for action in ("stats", "verify"):
         commands.add_parser(action).add_argument("attempt", type=Path)
     args = parser.parse_args(argv)

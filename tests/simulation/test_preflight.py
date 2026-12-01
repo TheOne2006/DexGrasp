@@ -25,6 +25,37 @@ class Portability(unittest.TestCase):
         code = 'import sys; import DexGrasp.Evaluation.prediction_eval, DexGrasp.simulation.generation, DexGrasp.simulation.preflight; assert "warp" not in sys.modules and "torch" not in sys.modules'
         subprocess.run([sys.executable, '-c', code], check=True)
 
+    def test_archived_worker_sources_are_independently_importable(self):
+        from pathlib import Path
+        import os
+        import shutil
+        import subprocess
+        import sys
+        import tempfile
+        from DexGrasp.simulation import provenance
+
+        source = Path(provenance.__file__).resolve().parents[2]
+        workers = {
+            "night_worker.py": "DexGrasp.simulation.production.night_worker",
+            "prediction_worker.py": "DexGrasp.Evaluation.prediction_eval",
+            "diversity_worker.py": "DexGrasp.Evaluation.diversity",
+        }
+        for worker, module in workers.items():
+            with self.subTest(worker=worker), tempfile.TemporaryDirectory() as tmp:
+                archive = Path(tmp)
+                for path in provenance.runtime_files(source, worker=worker):
+                    target = archive / path
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(source / path, target)
+                code = (
+                    "import importlib, pathlib, sys; "
+                    "path = pathlib.Path(importlib.import_module(sys.argv[1]).__file__).resolve(); "
+                    "assert path.is_relative_to(pathlib.Path.cwd())"
+                )
+                subprocess.run([sys.executable, "-c", code, module], cwd=archive, check=True,
+                               env={**os.environ, "PYTHONPATH": str(archive)})
+
+
 
 class ImageProfiles(unittest.TestCase):
     def test_rejects_mixed_physics_versions(self):

@@ -22,12 +22,14 @@ def runtime_files(root, *, worker=None):
         paths.extend((engine / package).rglob("*.py"))
     for pattern in ("__init__.py", "*.json", "*.yaml", "hand/*.yaml", "op/*.yaml"):
         paths.extend(config.glob(pattern))
-    if worker == "prediction_worker.py":
-        paths.extend(root / "DexGrasp/Evaluation" / name for name in ("__init__.py", "prediction_eval.py"))
-    if worker == "diversity_worker.py":
+    if worker in {"prediction_worker.py", "diversity_worker.py"}:
         paths.extend(root / "DexGrasp" / name for name in (
-            "Evaluation/__init__.py", "geometry/__init__.py", "geometry/palm_depth.py",
+            "artifacts.py", "Evaluation/__init__.py", "Evaluation/outcomes.py",
         ))
+        paths.extend((root / "DexGrasp/geometry").glob("*.py"))
+    if worker == "prediction_worker.py":
+        paths.append(root / "DexGrasp/Evaluation/prediction_eval.py")
+    if worker == "diversity_worker.py":
         diversity = root / "DexGrasp/Evaluation/diversity"
         paths.extend(diversity.glob("*.py"))
         paths.extend((diversity / "resources").glob("*"))

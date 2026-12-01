@@ -696,7 +696,8 @@
     "DexGrasp/Evaluation/prediction_eval.py",
     "DexGrasp/simulation/generation.py",
     "DexGrasp/simulation/preflight.py",
-    "DexGrasp/simulation/production/prediction_worker.py"
+    "DexGrasp/simulation/production/prediction_worker.py",
+    "DexGrasp/simulation/provenance.py"
   ],
   "boundary": "Only selected source/config files; no upstream Git history, assets, data, or local task briefs."
 }

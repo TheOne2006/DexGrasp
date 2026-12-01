@@ -63,10 +63,18 @@ def report(root):
     (root/'评测总表.csv.partial').replace(root/'评测总表.csv')
     protocol=json.loads((root/'replay_protocol.json').read_text())
     selected=json.loads((root/'ranked/verified.json').read_text())
+    checks=[]
+    audit=root/'ranked/rank_regeneration_membership.json'
+    if audit.is_file():
+        regen=json.loads(audit.read_text())
+        same=sum(v['common_selected'] for v in regen.values())
+        total=sum(v['rank_slots'] for v in regen.values())
+        checks.append(f'独立用原种子重新生成七个模型各 4 条条件，前十候选身份重合 {same}/{total}。GPU 重新编码点云时可能改变相邻候选的先后。本表使用原运行保存的 100 个分数和入选关键点；逐条名次按该分数可精确复算。')
     publish(root/'评测总表.md','\n\n'.join(['# 自有留出集抓取评测',
         '1,039 个留出物体、10,390 条冻结条件。每份权重在每条条件上独立生成 100 个三帧抓取，按 CNF 似然选 10 个。七份权重共生成 7,273,000 个候选，入选 727,300 个。所有拟合率、越限率和无效统计列均针对前十入选候选。',
         table(headers,data),note,
         '直接采样每个物体有十次不同条件的尝试；前十的 OSR@10 统计同一原始条件内十个入选候选至少一次成功。直接采样使用原有 20 步生成，似然前十使用 5 步 Euler 和筛选，GSR 差值同时包含这两项变化。',
+        *checks,
         f"物理回放使用 MuJoCo {protocol['mujoco']}、DexGraspBench {protocol['bench_commit'][:12]}，接近及收紧各 0.40 秒。最终回执核验了 {selected['actual_replays']:,} 个实际送测候选。GT 及 G7_GT 对照见[直接采样总表](直接采样.md)。"]))
 
 

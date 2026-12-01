@@ -6,4 +6,4 @@
 
 C_h32 深度实验沿用此结构，额外提供连续掌距，训练与采样按该实验的标定解释深度。
 
-[结构配置](../../../configs/ablations/object_only.json)
+[结构配置](../../../config/train/ablations/object_only.json)

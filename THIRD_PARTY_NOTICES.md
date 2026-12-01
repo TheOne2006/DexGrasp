@@ -1,6 +1,6 @@
 # Third-party code
 
-`dexgrasp/vendor/mink_unet.py` retains the sparse `ResNetBase`, `MinkUNetBase`
+`DexGrasp/models/vendor/mink_unet.py` retains the sparse `ResNetBase`, `MinkUNetBase`
 and `MinkUNet14` definitions from KPGrasp's
 `src/dexgrasp/network/backbones/mink_unet.py`, inspected at commit
 `89716dd5953ff3c88effbad7e7d4312c82653279` of
@@ -22,7 +22,7 @@ The training package does not redistribute full Sharpa models or meshes.
 The simulation diversity evaluator includes a minimal diagnostic keypoint
 mapping; see the source and license details below.
 
-`scripts/patches/minkowski-cuda12.patch` is a compatibility patch for the official
+`scripts/tools/patches/minkowski-cuda12.patch` is a compatibility patch for the official
 [NVIDIA/MinkowskiEngine](https://github.com/NVIDIA/MinkowskiEngine) source at
 `02fc608bea4c0549b0a7b00ca1bf15dee4a0b228`. It adds explicit Thrust includes,
 uses the installed NVTX C++ API when available, and preserves the hash map's
@@ -39,7 +39,7 @@ The Shadow kinematics input is `assets/hand/shadow/right.xml` from [Dexonomy](ht
 
 ## Geometry and force-test evaluation
 
-`dexgrasp/test/physics.py` and `scripts/evaluate_physics.py` independently implement
+`DexGrasp/simulation/pose.py` and `scripts/2026-11-13/evaluate_physics.py` independently implement
 metric definitions described by KPGrasp, Dexonomy and DexGraspBench; no source
 implementation is copied. The reference definitions are attributed in README.
 The adapted single-pose Sharpa protocol is not the original Shadow benchmark.
@@ -52,43 +52,43 @@ object collision meshes retain the archived source mesh identity in manifests.
 
 ## Muon compatibility
 
-`dexgrasp/vendor/muon.py` is PyTorch v2.9.0 `torch/optim/_muon.py`,
+`DexGrasp/models/vendor/muon.py` is PyTorch v2.9.0 `torch/optim/_muon.py`,
 with an absolute optimizer import and a local scalar helper for PyTorch 2.7.
 Source: https://github.com/pytorch/pytorch/blob/v2.9.0/torch/optim/_muon.py
 The full upstream copyright and license are in `licenses/PyTorch-LICENSE.txt`.
 
 ## Optional Dexonomy simulation runtime
 
-`simulation/` is separately installed and derived from Dexonomy (Jiayi Chen,
+`DexGrasp/simulation/` is part of this distribution and derived from Dexonomy (Jiayi Chen,
 Yubin Ke, Lin Peng and He Wang), upstream d561ff9 and integration 9c220bd.
-See `simulation/NOTICE.md`, `simulation/SOURCES.json`, and the complete
-`simulation/licenses/CC-BY-NC-4.0.txt`. The noncommercial upstream terms are
-retained. `simulation/dexonomy/util/torch_util.py` also derives from PyTorch3D;
-its BSD license is in `simulation/licenses/PyTorch3D-BSD.txt`.
+See `DexGrasp/simulation/NOTICE.md`, `DexGrasp/simulation/SOURCES.json`, and the complete
+`DexGrasp/simulation/licenses/CC-BY-NC-4.0.txt`. The noncommercial upstream terms are
+retained. `DexGrasp/simulation/util/torch_util.py` also derives from PyTorch3D;
+its BSD license is in `DexGrasp/simulation/licenses/PyTorch3D-BSD.txt`.
 Full hand models, annotation packages, templates and object assets are not
 redistributed. The minimal diversity landmark mapping is the exception
 documented below, with its source and license retained.
 
 ## Sharpa diversity landmark mapping
 
-`simulation/dexonomy/diversity/resources/sharpa21_v1.json` contains the team's
+`DexGrasp/Evaluation/diversity/resources/sharpa21_v1.json` contains the team's
 21 diagnostic landmarks and the kinematic offsets needed to use them with
 Dexonomy's Sharpa V2 model. It is extracted from `sharpa_21point_v1`, derived
 from [Sharpa's URDF](https://github.com/sharpa-robotics/sharpa-urdf-usd-xml) at
 `d323b371d02f4fc04a0873c19c5234cae6d803dd`. Source file SHA256 values are retained
 in the JSON. Copyright 2025 Sharpa Group; the original LICENSE and NOTICE
 and full Apache-2.0 text are retained beside that resource. See also
-[simulation attribution](simulation/NOTICE.md). This is a project-defined
+[simulation attribution](DexGrasp/simulation/NOTICE.md). This is a project-defined
 kinematic representation, not a manufacturer-defined 21-point standard,
 measured contact surface or hardware calibration. Full assets remain external.
 
-Image build adaptation: `scripts/patches/minkowski-isaac-cu128.patch` applies to the
+Image build adaptation: `scripts/tools/patches/minkowski-isaac-cu128.patch` applies to the
 checksum-pinned NVIDIA MinkowskiEngine 0.5.4 source in `minkowski-source.json`.
 It includes CUDA 12/CCCL/GCC compatibility and links the image scipy-openblas32
 BLAS symbols. It is a complete alternative to `minkowski-cuda12.patch`, not an
 additional patch to apply on top. NVIDIA MIT license: `licenses/MinkowskiEngine-LICENSE.txt`.
 
-The single-pose control adapter in `dexgrasp/test/dexonomy_control.py` adapts
+The single-pose control adapter in `DexGrasp/simulation/controllers/dexonomy.py` adapts
 the pregrasp margin rollout and contact-QP squeeze calculation from
 `dexonomy/op/gen_grasp.py` in Dexonomy by Jiayi Chen, Yubin Ke, Lin Peng and
 He Wang. The local adapter starts at a supplied grasp and records a hold fallback
@@ -97,5 +97,5 @@ CC BY-NC 4.0. [Dexonomy source and license](https://github.com/JYChen18/Dexonomy
 
 The native source-task evaluator calls the integrated Dexonomy resident refinement,
 contact QP, Floating and Tabletop implementations listed in
-`simulation/SOURCES.json`. Their original notices and license are included in
-`simulation/NOTICE.md` and `simulation/licenses/`.
+`DexGrasp/simulation/SOURCES.json`. Their original notices and license are included in
+`DexGrasp/simulation/NOTICE.md` and `DexGrasp/simulation/licenses/`.

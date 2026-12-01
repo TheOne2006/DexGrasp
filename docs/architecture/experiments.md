@@ -1,0 +1,86 @@
+# 训练批次与模型权重
+
+日期取批次启动时的北京时间。表中步数以权重内的 `step`、训练指标或完结回执为依据。一次结构可以对应多个优化器、数据集和初始化。C1、C2 等别名沿用原批次的命名。各模型的输入、输出和结构图见[架构索引](README.md)。
+
+## 模型与启动入口
+
+| 日期与模型 | 当前入口 | 历史运行或配方 |
+| --- | --- | --- |
+| 11-10 Full FM 与 FlowMap | 单机 `python -m DexGrasp train --execute --config …`，多卡 FM 走 [DDP 启动脚本](../../scripts/2026-11-10/train_fm_ddp.py) | [FM](../../config/train/fm.json) · [FlowMap](../../config/train/flowmap.json) |
+| 11-11 起的 A/B/C/D 单帧及 11-13 修复 | [DDP 启动脚本](../../scripts/2026-11-10/train_fm_ddp.py) 接收各组配置。[调度脚本](../../scripts/2026-11-13/schedule_experiments.py) 选定 GPU 与队列。 | [按组的正式配方](../../config/train/formal/) · [修复批次实际启动代码](../../../outputs/2026-11-13/recovery_20261113/launch.py) |
+| 11-18 A1/A2/B1/B2/D1/D2 与 G7 | [DDP 启动脚本](../../scripts/2026-11-10/train_fm_ddp.py) 接收联合三帧或冻结残差模型配置。 | [七组实际调度器](../../../outputs/2026-11-18/floating_v2_full_300k_20261118/lane.py) · [B2 完整配方](../../config/train/formal/Full300_B2.json) |
+| 11-27 A1 Loop、A1 Middle Pair 与 11-28 Tabletop V3 | [DDP 启动脚本](../../scripts/2026-11-10/train_fm_ddp.py) 使用各自的回环或场景条件配方。 | [回环模型配置](../../config/models/loop/) · [合并数据续训脚本](../../../outputs/2026-11-27/a1_loop_merged_b750_20261127/handoff.py) |
+| 11-27 ApproachBC、Direct、Residual 与 GripOptions | [数据准备](../../scripts/2026-11-27/prepare_grip_rl.py) 和 [BC、策略训练与回放](../../scripts/2026-11-27/train_grip_rl.py)。GripOptions 的拟合按基础、接触与延迟三个归档脚本区分。 | [抓取控制批次](../../../outputs/2026-11-27/grip_rl_four_gpu_20261127/) |
+
+同一份 DDP 脚本跨多个批次复用，脚本目录日期记录它的来源。下文的批次日期、已保存步数和训练终点分别有对应的运行证据。
+
+## 2026-11-10 · Full FM 与 FlowMap
+
+| 数据与模型 | 已执行的训练 | 运行依据 |
+| --- | --- | --- |
+| 12 条合成运动学样本，Full | 8 条 train 上先做 800 步 FM，再以新 AdamW 细调 2,400 步。两个独立的 400 步 FlowMap 学生分别使用 Heun32、Euler20 教师轨迹，后者从前者的选中权重启动。 | 当时的 `python -m dexgrasp train --execute`、各 run 的局部步数与选中权重摘要见[原提交的过拟合记录](https://github.com/TheOne2006/DexGrasp/blob/28a2cc2a53f78f9fde5f2376c0ac372faf361c3b/docs/overfit-v1.md)。 |
+| 1,000 条 Dexonomy→Sharpa 重定向样本，Full | 20 个物体按物体划为 800/100/100。记录含随机初始化 FM、从其权重初始化的 FlowMap，以及 32 条训练样本的 FM 和细调对照。小数据诊断使用当时的 train/val/test 划分。 | [历史结果与配置](https://github.com/TheOne2006/DexGrasp/blob/28a2cc2a53f78f9fde5f2376c0ac372faf361c3b/docs/sharpa-1k.md) |
+| 同一批次的八卡 FM | `fm_batch256_continue19k/last.pt` 内为第 1,000 步。`fm_ddp8_batch2048` 从该模型权重开始，新 run 的保存终点为 18,000 步。腕轴标签修订的 `fm_wrist_z_ddp8_10k` 独立随机初始化，保留到 10,000 步。 | [DDP 入口](../../scripts/2026-11-10/train_fm_ddp.py) · [18k 权重](../../../checkpoints/2026-11-10/sharpa_dexonomy_1k_v1/fm_ddp8_batch2048/step_018000.pt) · [腕轴修订的 10k 权重](../../../checkpoints/2026-11-10/sharpa_dexonomy_1k_wrist_z_v2/fm_wrist_z_ddp8_10k/step_010000.pt) |
+
+Full 使用独立的物体与场景编码器、方向几何偏置、连续掌距。FM 回归单时刻速度，FlowMap 学生读起止两个时刻并预测区间终点。两种方法均有上述早期训练记录。仓库中的通用训练配置可指定数据、教师和输出目录。[Full](2026-11-10/full.md) · [FlowMap](2026-11-10/flowmap.md) · [现行训练配置](../../config/train/)
+
+## 2026-11-11 与 11-13 · 单帧 A/B/C/D
+
+四组均为物体单编码器、无掌距输入，输出 grasp 的 21 个关键点。原 A、B 的权重目录分别保留到 90,000、115,000 步。原批次评估策略选用的上限分别为 40,000、90,000 步。11 月 13 日修复把自注意力切为 centered FP32，A、B 分别从上述两个上限接续优化器与采样状态。C、D 从随机初始化训练。每组最终都有可核实的第 200,000 步权重。另有四步的开发环境恢复检查。[原批次筛选记录](../../../checkpoints/2026-11-11/sharpa_formal_20261111/evaluation_policy.json) · [恢复协议](../../../outputs/2026-11-13/recovery_20261113/protocol.json) · [真实启动器](../../../outputs/2026-11-13/recovery_20261113/launch.py) · [开发检查权重](../../../checkpoints/2026-11-11/dev_training_audit_20261111/)
+
+| 训练别名 | 方向条件 | 优化器 | 冻结权重 |
+| --- | --- | --- | --- |
+| A / A_fixed | 方向相对几何生成 cross-attention 偏置 | AdamW | [200k](../../../checkpoints/2026-11-13/recovery_20261113/A_fixed/step_200000.pt) |
+| B / B_fixed | 方向向量调制 AdaLN | AdamW | [200k](../../../checkpoints/2026-11-13/recovery_20261113/B_fixed/step_200000.pt) |
+| C / C_fixed | 同 A | Muon 与配套 AdamW 参数组 | [200k](../../../checkpoints/2026-11-13/recovery_20261113/C_fixed/step_200000.pt) |
+| D / D_fixed | 同 B | Muon 与配套 AdamW 参数组 | [200k](../../../checkpoints/2026-11-13/recovery_20261113/D_fixed/step_200000.pt) |
+
+场景分支去掌距 `full_h_less`、目标分支同时用方向 AdaLN 与掌距 `object_direction_adaln` 均有可加载的消融配置。以上四组的训练清单里没有这两种组合。[消融配置](../../config/train/ablations/) · [单帧正式配置](../../config/train/formal/)
+
+## 2026-11-18 · 单帧深度对照与三帧联合生成
+
+**单帧 C_h32。** 在 C 的方向几何偏置和 Muon 设置上增加连续掌距，随机初始化。四卡运行的 `C_h32` 与较小微批的 `C_h32-micro320` 分别留有到 50、9,230 步的指标。归档中另有与第 5,000 步权重绑定的深度扫描和恢复身份核对。用于对照的 AdamW 加 h32 训练配置未找到相应正式权重。[设计](../../../outputs/2026-11-18/depth_h32_20261118/design.json) · [训练指标](../../../outputs/2026-11-18/depth_h32_20261118/C_h32-micro320/metrics.jsonl) · [5k 恢复核对](../../../outputs/2026-11-18/depth_h32_20261118/resume_source_verification.json)
+
+早期 `1_geometry`、`2_geometry_h32`、`3_direction_adaln`、`4_direction_adaln_h32` 是四个三帧绝对坐标配方，几何偏置组默认使用各阶段状态。本次七组正式训练使用后续六个联合配方及 G7。下表的几何偏置取决于本次带噪 grasp，由三帧共享。残差目标在积分后把端点位移加回同一个 grasp。[早期编号配方](../../config/models/three_stage/) · [正式联合模型配方](../../config/models/paired/) · [B2 完整训练配置](../../config/train/formal/Full300_B2.json) · [双路残差配方](../../config/models/frozen_residual/)
+
+| 正式别名 | 生成目标 | 方向与深度条件 | 实际完成的优化器步数 |
+| --- | --- | --- | ---: |
+| A1 | 三帧绝对坐标 | 几何偏置 | 300,000 |
+| A2（C2） | pregrasp、squeeze 相对 grasp 的位移，加上绝对 grasp | 几何偏置 | 300,000 |
+| B1 | 三帧绝对坐标 | 方向 AdaLN | 300,000 |
+| B2（C1） | 两端位移与绝对 grasp | 方向 AdaLN | 300,000 |
+| D1 | 两端位移与绝对 grasp | 方向 AdaLN、h32 | 300,000 |
+| D2 | 两端位移与绝对 grasp | 几何偏置、h32 | 300,000 |
+| G7 | 冻结 B_fixed 200k 的单帧 grasp 主干，pregrasp 和 squeeze 各训练 4 层 × 320 维、5 头的残差 FM | 残差分支读取 grasp 终点隐状态和物体 tokens | 254,180 |
+
+四个相邻实验目录中的 `200k`、`10k`、`300k` 均是当时的预算标签。实际执行顺序和终点如下。
+
+1. 前缀集 70,624 条的 200k 队列已停止。四个正式运行目录的最后指标分别为 A1 350、B1 470、D2 340、G7 1,600 步。A2、B2、D1 留有独立的预检记录。[前缀协议](../../../outputs/2026-11-18/floating_v2_200k_20261118/protocol.json) · [运行指标目录](../../../outputs/2026-11-18/floating_v2_200k_20261118/runs/) · [停机记录](../../../outputs/2026-11-18/floating_v2_200k_20261118/stop.json)
+2. 全量 10k 健全性计划在启动前被替换，回执登记 0 步。随后的全量 200k 队列中，A1、B1、D2、G7 留有训练指标，G7 保留到 20,000 步的权重；该队列随后转入 300k 批次。[10k 回执](../../../outputs/2026-11-18/floating_v2_full_10k_20261118/superseded.json) · [200k 运行](../../../outputs/2026-11-18/floating_v2_full_200k_20261118/runs/) · [200k 交接](../../../outputs/2026-11-18/floating_v2_full_200k_20261118/superseded.json)
+3. 全量 300k 批次冻结 3,824,433 条，其中 train 3,091,851、test 732,582。A1、A2、B1、B2、D1、D2 最终每卡 750、四卡、累积 1。G7 从 45,000 步权重恢复，两个可训练分支改用 centered FP32，每卡由 840 改为 1,024，终点共消费 1,008,001,280 条样本。C1 与 B2、C2 与 A2 各共享一套权重。[划分回执](../../../outputs/2026-11-18/floating_v2_full_300k_20261118/full_data_verified.json) · [分队列启动器](../../../outputs/2026-11-18/floating_v2_full_300k_20261118/lane.py) · [七个终点](../../../outputs/2026-11-18/floating_v2_full_300k_20261118/final_verified.json) · [G7 故障和恢复](../../../outputs/2026-11-18/floating_v2_full_300k_20261118/numerical_recovery/Full300_G7_step047794/README.md)
+
+G7 的 `2×256` 有真实优化器更新、恢复及性能验证，`4×256` 是宽深对照配方。正式 G7 采用表中的 `4×320`。D2 跑通过短程 FlowMap 蒸馏与一步采样，七个正式运行配置均选择 FM。其他模型可配置的场景条件也须逐批查证。[合成数据验证入口](../../scripts/2026-11-18/smoke_paired.py) · [历史验证记录](https://github.com/TheOne2006/DexGrasp/blob/95398853e968833f6d4fd3fcde072d7356590477/README.md) · [G7 宽深配置](../../config/models/frozen_residual/)
+
+## 2026-11-27 · A1 回环与抓取控制策略
+
+| 模型和数据 | 实际执行 | 证据 |
+| --- | --- | --- |
+| A1 Loop，Objaverse | 四个独立 block，两个核心 block 重复三次，带 xSA 与多轮深监督。单源运行保留第 200 步权重，日志指标至第 850 步，随后改训合并数据。 | [启动器](../../../outputs/2026-11-27/a1_loop_objaverse_20261127/start.py) · [取消记录及原命令](../../../outputs/2026-11-27/a1_loop_objaverse_20261127/loop.json) |
+| A1 Loop，DGN + Objaverse | 6,528,981 条合并记录。前 5,000 步四卡 × 512 后接四卡 × 750。第二阶段最后指标为 203,500，203,506 步触发梯度保护且未更新，最近保存为 200,000 步。 | [5k 交接](../../../outputs/2026-11-27/a1_loop_merged_20261127/loop.json) · [续训脚本](../../../outputs/2026-11-27/a1_loop_merged_b750_20261127/handoff.py) · [失败步](../../../outputs/2026-11-27/a1_loop_merged_b750_20261127/runs/A1_Loop_Merged_B750/numerical_failure.json) · [最后保存的权重](../../../checkpoints/2026-11-27/a1_loop_merged_b750_20261127/A1_Loop_Merged_B750/step_200000.pt) |
+| A1 Middle Pair，DGN + Objaverse | 八个独立 block，第 4、5 层作一对重复三次，合计十二次 block 前向，只监督最终速度。从随机权重开始，四卡 × 750 完成 300,000 步。协议中的普通 A1 权重用于验证一次循环的等价性。 | [运行协议](../../../outputs/2026-11-27/a1_middle_pair_20261127/实验协议.md) · [DDP 调度记录](../../../outputs/2026-11-27/a1_middle_pair_20261127/runs/A1_MiddlePair3_Merged_process.json) · [300k 权重](../../../checkpoints/2026-11-27/a1_middle_pair_20261127/A1_MiddlePair3_Merged/step_300000.pt) |
+| ApproachBC、Direct、Residual | 输入来自冻结的 Full300_A1 和训练集示范。BC 首轮 200、扩量后 600 次更新。直接与残差策略用六向回报优化，原试验各 12 次更新，扩大后各 48 次。每个扩大试验做 6,144 个候选回放。 | [训练入口](../../scripts/2026-11-27/train_grip_rl.py) · [首轮方案](../../../outputs/2026-11-27/grip_rl_four_gpu_20261127/plan.json) · [扩量启动脚本](../../../outputs/2026-11-27/grip_rl_four_gpu_20261127/expanded.sh) |
+| GripOptions | 冻结 BC 接近段，从 8 个闭合动作中选一个。`options64` 为 grasp 时决策，`contact64` 增加接触观测，`late64` 延迟到收紧阶段决策。拟合脚本用配对物理回放表做 ridge 回归，权重名中的 `step_000048` 沿用这一批的回放预算。 | [基础选择器](../../../outputs/2026-11-27/grip_rl_four_gpu_20261127/fit_options.py) · [接触特征](../../../outputs/2026-11-27/grip_rl_four_gpu_20261127/fit_contact.py) · [延迟选择器](../../../outputs/2026-11-27/grip_rl_four_gpu_20261127/fit_late.py) · [策略权重](../../../checkpoints/2026-11-27/grip_rl/grip_rl_four_gpu_20261127/) |
+
+控制策略使用自己的回放包、训练程序和权重格式。A1 的输出是三帧关键点。GripPolicy 的六个动作分量控制腕与五指的轨迹进度，GripOptions 输出离散动作选择。[配对物理回放记录](../../../outputs/2026-11-27/grip_rl_four_gpu_20261127/结果.md)
+
+## 2026-11-28 · Tabletop V3
+
+Tabletop V3 沿用 A1 Middle Pair 的八个独立 block 与十二次执行，在明确启用 `scene_conditioning` 的三帧结构中同时编码物体与桌面场景。每路独立 MinkUNet 产生 128 个 token。目标为三帧绝对坐标，几何偏置取 grasp，未使用 h32。`step_045000.pt` 记录 `family=keypoint_flow`、`schema=dexgrasp-v2`、八卡 × 125、300,000 步预算，训练提交为 `803e8fb2408e63e493d4199e92cd255e183e71b5`。本次读取该权重并严格加载全部 822 个状态项，使用双路输入获得有限的 `[1,3,21,3]` 速度输出。[结构配置](../../config/models/loop/A1_middle_pair_scene.json) · [训练时源码](https://github.com/TheOne2006/DexGrasp/tree/803e8fb2408e63e493d4199e92cd255e183e71b5) · [45k 权重](../../../checkpoints/2026-11-28/tabletop_v3_20261128/step_045000.pt)
+
+桌面数据有 1,510,124 条 train 和 166,176 条 test，物体和场景均隔离。云端运行入口为当时源码的 `scripts/train_fm_ddp.py`。数据准备回执记录了真实数据的八卡 60 步预检与正式启动。可读正式权重序列到 45,000 步。团队盘上另有 11 月 30 日的续训目录，本次账号无法读取其中的元数据，因此后续更新数与最终权重仍待核实。[数据与训练回执](../../../data/2026-11-28/tabletop_data_v2_20261128_seed42/PREPARATION_STATUS.json) · [正式权重序列](../../../checkpoints/2026-11-28/tabletop_v3_20261128/)
+
+## 2026-11-30 · 分支配方与数据准备
+
+项目实验分支保留了 Floating C S10 的四个 A1 示例，覆盖从头训练、从已有 A1 300k 只载入权重，以及这两条路径的计时。分支记录给出四卡 × 750 和 300,000 步训练设置。工作区可读的运行回执和权重未能独立核对这两个 run 的最终步数。[原分支说明和配方](https://github.com/TheOne2006/DexGrasp/tree/a429cc49cd51b226da773ede20cb8c6f25e84215/configs/floating_c_s10)
+
+同日 `a1-data-lora-ablation-20261130` 的 `s10_equal`、`s12`、`s14` 已有打包清单，训练行数分别为 2,378,015、2,378,015、1,595,540。可读产物证明了数据准备，尚缺能确认 LoRA 模型结构、实际训练进度的 run 或 checkpoint。[S10 清单](../../../data/2026-11-30/a1-data-lora-ablation-20261130/s10_equal/packed.json) · [S12 清单](../../../data/2026-11-30/a1-data-lora-ablation-20261130/s12/packed.json) · [S14 清单](../../../data/2026-11-30/a1-data-lora-ablation-20261130/s14/packed.json)

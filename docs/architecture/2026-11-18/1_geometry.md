@@ -6,4 +6,4 @@
 
 三帧都以同一物体中心和 0.2 m 尺度表示，积分到终点后分别反归一化成米制关键点。
 
-[结构配置](../../../configs/three_stage_v2/1_geometry.json)
+[结构配置](../../../config/models/three_stage/1_geometry.json)

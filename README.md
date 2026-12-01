@@ -1,12 +1,14 @@
 # DexGrasp
 
+[源码与文件职责](docs/architecture/source-layout.md) · [训练批次、脚本与权重](docs/architecture/experiments.md) · [重构验收](docs/architecture/validation.md)
+
 新实验使用 `../outputs/YYYY-MM-DD/<子实验>/`，日期取北京时间的启动日。跨日恢复使用同一目录。训练配置中的 `run_dir` 填入该次实验的完整路径。
 
 ## 生成抓取的默认物理评测
 
 自 2026-11-24 起，三帧生成抓取统一采用无手指角度上下限的 IK 和 MuJoCo **3.12.0** 的 DexGraspBench 浮空六向回放。此前 Native / Dexonomy 的 0.10 秒回放和旧的有限位 IK 结果保存在历史报告中。
 
-从项目根目录运行 `scripts/evaluate_generated_grasps.sh FROZEN_BUNDLE OUTPUT CPU_WORKERS`。输入是归档的预测关键点及原始 paired 条件索引。直接采样沿用 1,039 个物体各 10 条互异条件。C1 引用 B2，C2 引用 A2。GT 直接使用源 pregrasp 首帧、grasp、squeeze 控制目标，只做正向运动学一致性检查。G7_GT 从真值 grasp 关键点作为锚的模型三帧关键点重新求解。
+从项目根目录运行 `scripts/2026-11-24/evaluate_generated_grasps.sh FROZEN_BUNDLE OUTPUT CPU_WORKERS`。输入是归档的预测关键点及原始 paired 条件索引。直接采样沿用 1,039 个物体各 10 条互异条件。C1 引用 B2，C2 引用 A2。GT 直接使用源 pregrasp 首帧、grasp、squeeze 控制目标，只做正向运动学一致性检查。G7_GT 从真值 grasp 关键点作为锚的模型三帧关键点重新求解。
 
 掌部刚体配准后，22 个手指角采用原初始化和解析 Jacobian 最小二乘，无角度边界、不回绕、不投影。每帧报告 21 个三维关键点中**最大欧氏距离 ≤5 mm** 的比例，另报三帧同时达标率。越限按原 URDF 静态限位判断，一帧任一关节越限即计一次；默认对浮点存储使用 1e-6 rad 容差，CSV 另留严格计数。所有三帧有限的控制目标进入物理测评。初始穿透和六向测试采用上游判定，缺失、非有限或回放异常保留在分母中。警告与异常另存。
 
@@ -16,10 +18,10 @@
 
 直接采样的 `verified.json` 发布后，使用同一 frozen bundle，将下列命令的输出目录设为 `OUTPUT/ranked`：
 
-1. 对 A1、A2、B1、B2、D1、D2、G7 分别运行 `scripts/rank_heldout_candidates.py BUNDLE OUTPUT/ranked MODEL --lane L --lanes N`。每条原始记录固定点云、腕部方向及模型需要的 h32。100 个独立 CPU 生成器采用种子 `112503000000 + 100 * 原始行号 + 候选编号`；每个生成器先产生高斯噪声再产生固定 Rademacher 探针。复用原 5 步 Euler 与 CNF 似然积分，G7 按 grasp 和两个条件残差的对数密度加总。按得分降序稳定排序，平分时较小候选编号优先。每 16 条条件写一份原子分片，记录全部 100 个候选的编号、种子、得分、排名及入选十个的关键点。保存完整排序后才执行 IK 和物理回放。
-2. `scripts/decode_ranked_heldout.py decode BUNDLE OUTPUT/ranked --workers W --lane L --lanes N` 可边生成边解码。只解每条条件的十个入选三帧，保存姿态、最大误差、有限/缺失/非有限状态及排名输入摘要。全部完成后执行同一脚本的 `assemble` 模式形成连续结果索引。
-3. `scripts/replay_ranked_heldout.py BUNDLE OUTPUT/ranked --lane L --weights W0,W1,... --workers W` 在 CPU 上消费已就绪条件。每个条件的全部模型在同一场景下重放；原子记录含排名顺序、回放判定、异常、告警、越执行器范围标记和每个 IK 输入分片摘要。中断后复用同协议的已核验分片。
-4. `scripts/summarize_generated_grasps.py OUTPUT/ranked` 从逐候选判定复算 GSR、三帧均达标子集的 GSR 和按原始条件统计的 OSR@10，并复核每条条件的 100 个编号、种子、排序、十个唯一入选候选和输入摘要。直接采样的 OSR@10 以物体计。直接采样用原 20 步生成，前十用 5 步生成和似然排序，两列 GSR 的差值反映整套设置的变化。 CPU 空闲时可运行 `scripts/assist_ranked_replay.py BUNDLE OUTPUT/ranked --workers W --seed S` 协助尚未认领的条件；逐条件文件锁和输入摘要与正式进程共用。保存的逐条件分数和已选关键点是复算名次与物理结果的依据。GPU 重新编码点云可能有浮点差异，单凭噪声种子不保证逐位复现。 最后执行 `scripts/report_generated_grasps.py OUTPUT` 生成中文分子分母总表。
+1. 对 A1、A2、B1、B2、D1、D2、G7 分别运行 `scripts/2026-11-24/rank_heldout_candidates.py BUNDLE OUTPUT/ranked MODEL --lane L --lanes N`。每条原始记录固定点云、腕部方向及模型需要的 h32。100 个独立 CPU 生成器采用种子 `112503000000 + 100 * 原始行号 + 候选编号`；每个生成器先产生高斯噪声再产生固定 Rademacher 探针。复用原 5 步 Euler 与 CNF 似然积分，G7 按 grasp 和两个条件残差的对数密度加总。按得分降序稳定排序，平分时较小候选编号优先。每 16 条条件写一份原子分片，记录全部 100 个候选的编号、种子、得分、排名及入选十个的关键点。保存完整排序后才执行 IK 和物理回放。
+2. `scripts/2026-11-24/decode_ranked_heldout.py decode BUNDLE OUTPUT/ranked --workers W --lane L --lanes N` 可边生成边解码。只解每条条件的十个入选三帧，保存姿态、最大误差、有限/缺失/非有限状态及排名输入摘要。全部完成后执行同一脚本的 `assemble` 模式形成连续结果索引。
+3. `scripts/2026-11-24/replay_ranked_heldout.py BUNDLE OUTPUT/ranked --lane L --weights W0,W1,... --workers W` 在 CPU 上消费已就绪条件。每个条件的全部模型在同一场景下重放；原子记录含排名顺序、回放判定、异常、告警、越执行器范围标记和每个 IK 输入分片摘要。中断后复用同协议的已核验分片。
+4. `python -m DexGrasp.Evaluation.generated.summary OUTPUT/ranked` 从逐候选判定复算 GSR、三帧均达标子集的 GSR 和按原始条件统计的 OSR@10，并复核每条条件的 100 个编号、种子、排序、十个唯一入选候选和输入摘要。直接采样的 OSR@10 以物体计。直接采样用原 20 步生成，前十用 5 步生成和似然排序，两列 GSR 的差值反映整套设置的变化。 CPU 空闲时可运行 `scripts/2026-11-24/assist_ranked_replay.py BUNDLE OUTPUT/ranked --workers W --seed S` 协助尚未认领的条件；逐条件文件锁和输入摘要与正式进程共用。保存的逐条件分数和已选关键点是复算名次与物理结果的依据。GPU 重新编码点云可能有浮点差异，单凭噪声种子不保证逐位复现。 最后执行 `python -m DexGrasp.Evaluation.generated.report OUTPUT` 生成中文分子分母总表。
 
 2026-11-24 项目的结果入口是 `../outputs/2026-11-24/final_unbounded_bench_20261124/physics-bench/`。直接采样见 `直接采样.md`，前十逐条件结果见 `ranked/`，两组并列见 `评测总表.md` 和 `评测总表.csv`。
 
@@ -28,7 +30,7 @@ EPIC 的 Sharpa 21 点抓姿生成与评测代码。单帧基线的四个 200k F
 
 深度对照在 C 的配置上额外输入连续 `palm_gap`。仓库也保留原模型设计中的场景编码与 FlowMap 蒸馏入口。四模型冻结配置、物理控制及验收进度见[实验报告](../outputs/2026-11-18/gsr_osr_200k/验收报告.md)。
 
-本批四模型六向力主表以 pregrasp 与有效 squeeze 同时求出为条件，并列出求解覆盖、条件 GSR 和原始预算下的条件 OSR。自有 Test 按物体计，公开 Test 的 OSR@10 按物体×尺度计。可在外层工作区运行 `python DexGrasp/scripts/summarize_solved_force.py outputs/2026-11-18/gsr_osr_200k paired` 重建自有主表；公开与随机方向使用 `official`、`random`。分子、分母和排除规则见[条件指标结果](../outputs/2026-11-18/gsr_osr_200k/conditional/)。
+本批四模型六向力主表以 pregrasp 与有效 squeeze 同时求出为条件，并列出求解覆盖、条件 GSR 和原始预算下的条件 OSR。自有 Test 按物体计，公开 Test 的 OSR@10 按物体×尺度计。可在外层工作区运行 `python DexGrasp/scripts/2026-11-19/summarize_solved_force.py outputs/2026-11-18/gsr_osr_200k paired` 重建自有主表；公开与随机方向使用 `official`、`random`。分子、分母和排除规则见[条件指标结果](../outputs/2026-11-18/gsr_osr_200k/conditional/)。
 
 ## RL 握紧控制与 GPU 并行仿真
 
@@ -44,20 +46,21 @@ EPIC 的 Sharpa 21 点抓姿生成与评测代码。单帧基线的四个 200k F
 以下命令从内层仓库根目录执行。安装脚本为 Kingsoft 的 Python 3.12、R570 驱动与 RTX 5090 配置 MuJoCo Warp 4.0.1、MuJoCo Core 4.0.1 和 Warp 1.19.0+cu12。私有虚拟环境从镜像只读加载支持 sm_120 的 PyTorch。[MuJoCo Warp 版本](https://pypi.org/project/mujoco-warp/4.0.1/) · [NVIDIA Warp CUDA 12 构建](https://github.com/NVIDIA/warp/releases/tag/v1.19.0)
 
 ```bash
-scripts/setup_grip_rl.sh
+scripts/tools/setup_grip_rl.sh
 py=.venv-rl-warp/bin/python
-pack=../data/grip_rl_train_example
-PYTHONPATH=. scripts/python.sh scripts/prepare_grip_rl.py "$pack" --count 64 --seed 27
-CUDA_VISIBLE_DEVICES=0 "$py" scripts/train_grip_rl.py smoke "$pack" ../outputs/"$(TZ=Asia/Shanghai date +%F)"/grip_smoke --batch 1
+day=$(TZ=Asia/Shanghai date +%F)
+pack="../data/$day/grip_rl_train_example"
+scripts/tools/python.sh scripts/2026-11-27/prepare_grip_rl.py "$pack" --count 64 --seed 27
+CUDA_VISIBLE_DEVICES=0 "$py" scripts/2026-11-27/train_grip_rl.py smoke "$pack" ../outputs/"$(TZ=Asia/Shanghai date +%F)"/grip_smoke --batch 1
 ```
 
 准备器按 `train_rows.npy` 选取训练行，复用 DexGraspBench 的手、物体网格和物理参数。默认用源三帧做输入。对冻结生成器的候选训练控制器时，准备命令用 `--generated PATH.npz` 替换 `--count 64`。该文件包含同一冻结数据集的整数 `rows[N]` 和解码后的 `qpos[N,3,29]`，允许同一行多个候选。每帧依次为世界平移（米）、wxyz 四元数和 hand_spec 顺序的 22 个关节角（弧度）。BC 始终配对源示范的起点与轨迹。
 
 ```bash
-CUDA_VISIBLE_DEVICES=0 "$py" scripts/train_grip_rl.py bc "$pack" ../outputs/"$(TZ=Asia/Shanghai date +%F)"/grip_bc --updates 100
+CUDA_VISIBLE_DEVICES=0 "$py" scripts/2026-11-27/train_grip_rl.py bc "$pack" ../outputs/"$(TZ=Asia/Shanghai date +%F)"/grip_bc --updates 100
 export CUDA_VISIBLE_DEVICES=0,1 OMP_NUM_THREADS=1
 export NCCL_P2P_DISABLE=1 NCCL_CUMEM_ENABLE=0 NCCL_CUMEM_HOST_ENABLE=0 NCCL_IB_DISABLE=1
-launcher=("$py" -m torch.distributed.run --standalone --nproc-per-node=2 scripts/train_grip_rl.py)
+launcher=("$py" -m torch.distributed.run --standalone --nproc-per-node=2 scripts/2026-11-27/train_grip_rl.py)
 "${launcher[@]}" residual "$pack" ../outputs/"$(TZ=Asia/Shanghai date +%F)"/grip_residual --bc ../checkpoints/2026-11-27/grip_rl/grip_bc/bc.pt --updates 100
 "${launcher[@]}" direct "$pack" ../outputs/"$(TZ=Asia/Shanghai date +%F)"/grip_direct --updates 100
 ```
@@ -72,9 +75,9 @@ launcher=("$py" -m torch.distributed.run --standalone --nproc-per-node=2 scripts
 
 普通版和 Loop 版在每个块增加独立的场景交叉注意力。G7 继续加载并冻结原单帧 grasp 检查点；一个可训练的独立 MinkUNet 将场景编码成 tokens，与物体 tokens 沿序列维拼接，供冻结 grasp 和两个残差分支共同关注。开启时对 grasp 速度和前后帧残差速度的三个 FM 损失取均值，让场景编码器也从 grasp 标签学习。关闭时沿用前后帧两个残差损失。旧 G7 检查点按原配置加载，场景版从原单帧 grasp 检查点初始化后训练。
 
-训练模板的 `model_config` 可指向 [A1 MiddlePair 场景版](configs/loop/A1_middle_pair_scene.json)。它沿用 [A1 MiddlePair](configs/loop/A1_middle_pair.json) 的抓取方向条件和三帧速度头。8 个独立 Transformer 块中，第 4、5 块连续执行三轮，共执行 12 层。每层先关注目标 tokens，再关注场景 tokens，两路都由带噪 grasp 帧计算方向偏置。
+训练模板的 `model_config` 可指向 [A1 MiddlePair 场景版](config/models/loop/A1_middle_pair_scene.json)。它沿用 [A1 MiddlePair](config/models/loop/A1_middle_pair.json) 的抓取方向条件和三帧速度头。8 个独立 Transformer 块中，第 4、5 块连续执行三轮，共执行 12 层。每层先关注目标 tokens，再关注场景 tokens，两路都由带噪 grasp 帧计算方向偏置。
 
-调用 `dexgrasp.test.inference.predict` 时，提供同一坐标系下的米制 `object_points[B,1024,3]`、`scene_points[B,2048,3]`、逐点 `scene_mask[B,2048]` 和 `grasp_direction_cmd[B,3]`。物体独立采样 1024 点。场景重新采样 512 个目标表面点（标记 1）和 1536 个周围物体或桌面点（标记 0）。两路共用目标中心与 0.2 m 尺度，各自用独立 MinkUNet 和 FPS 编码为 128 个 tokens。返回米制关键点 `[B, candidates, 3, 21, 3]`，阶段顺序为 pregrasp、grasp、squeeze。
+调用 `DexGrasp.inference.predict.predict` 时，提供同一坐标系下的米制 `object_points[B,1024,3]`、`scene_points[B,2048,3]`、逐点 `scene_mask[B,2048]` 和 `grasp_direction_cmd[B,3]`。物体独立采样 1024 点。场景重新采样 512 个目标表面点（标记 1）和 1536 个周围物体或桌面点（标记 0）。两路共用目标中心与 0.2 m 尺度，各自用独立 MinkUNet 和 FPS 编码为 128 个 tokens。返回米制关键点 `[B, candidates, 3, 21, 3]`，阶段顺序为 pregrasp、grasp、squeeze。
 
 在 DataV2 HDF5 的 `observations/` 下按观测行存放 `scene_points`（float32）和 `scene_mask`（uint8），与 `object_points` 共用抓姿的 `observation_index`。网格场景可用 `dexgrasp.geometry.mesh.sample_observation` 生成三组对齐字段。已有仅含目标点云的数据可继续使用原配置；训练场景版需要带真实环境表面的观测。
 
@@ -91,13 +94,13 @@ launcher=("$py" -m torch.distributed.run --standalone --nproc-per-node=2 scripts
 | D1 | 前后帧位移及 grasp 坐标 | 方向 AdaLN | h32 |
 | D2 | 前后帧位移及 grasp 坐标 | grasp 几何偏置 | h32 |
 
-六组使用 63-token 联合主干和三个速度头。每层的几何偏置由当次带噪的 grasp 帧计算，按关键点编号在三帧复用。残差组学习 `(pregrasp − grasp, grasp, squeeze − grasp)`，完成 FM 积分后加回本次生成的 grasp，再反归一化。C1 和 C2 分别链接到 B2 和 A2，共用权重和训练记录。早期四个编号配置保留其逐阶段几何偏置语义。[当前六组结构](configs/paired_1125/) · [历史四组结构](configs/three_stage_v2/)
+六组使用 63-token 联合主干和三个速度头。每层的几何偏置由当次带噪的 grasp 帧计算，按关键点编号在三帧复用。残差组学习 `(pregrasp − grasp, grasp, squeeze − grasp)`，完成 FM 积分后加回本次生成的 grasp，再反归一化。C1 和 C2 分别链接到 B2 和 A2，共用权重和训练记录。早期四个编号配置保留其逐阶段几何偏置语义。[当前六组结构](config/models/paired/) · [历史四组结构](config/models/three_stage/)
 
 结构配置中的 `conditioning` 可以是所有 Transformer 层共用的对象，也可以是长度等于层数的数组。每层可独立设置 `direction_adaln`、`geometry_bias` 和 `depth`。关闭该层的 `adaln` 后使用普通 pre-LN 残差，时间和启用的深度以加法注入。方向 AdaLN 需要同层开启 `adaln`。
 
-第七组冻结已有单帧 FM 和物体编码器。训练时把真实 grasp 在 τ=1 送入冻结主干，取速度头之前的逐点特征。当前 pregrasp 与 squeeze 各用 4 层、320 维、5 头的残差 FM，噪声、时间和参数独立。每个分支有 9,160,835 个参数。两个分支合计训练 18,321,670 个参数，加上冻结的 B_fixed 共 83,298,281 个。可在相同主干上用 [2 层、256 维](configs/frozen_residual/B_fixed_2x256.json) 和 [4 层、256 维](configs/frozen_residual/B_fixed_4x256.json) 分别对照深度和宽度。采样时物体只编码一次，先生成 grasp，再做一次终点前向，两路积分后的位移分别加回同一个 grasp。checkpoint 内含冻结权重及两路可训练权重。训练配置中设置 `initialization="frozen_grasp"` 和 `initial_checkpoint`，后者指向与手型标定及结构一致的单帧模型。本次软件验证使用 B_fixed 的第 200,000 步。[双路残差结构](configs/frozen_residual/B_fixed.json)
+第七组冻结已有单帧 FM 和物体编码器。训练时把真实 grasp 在 τ=1 送入冻结主干，取速度头之前的逐点特征。当前 pregrasp 与 squeeze 各用 4 层、320 维、5 头的残差 FM，噪声、时间和参数独立。每个分支有 9,160,835 个参数。两个分支合计训练 18,321,670 个参数，加上冻结的 B_fixed 共 83,298,281 个。可在相同主干上用 [2 层、256 维](config/models/frozen_residual/B_fixed_2x256.json) 和 [4 层、256 维](config/models/frozen_residual/B_fixed_4x256.json) 分别对照深度和宽度。采样时物体只编码一次，先生成 grasp，再做一次终点前向，两路积分后的位移分别加回同一个 grasp。checkpoint 内含冻结权重及两路可训练权重。训练配置中设置 `initialization="frozen_grasp"` 和 `initial_checkpoint`，后者指向与手型标定及结构一致的单帧模型。本次软件验证使用 B_fixed 的第 200,000 步。[双路残差结构](config/models/frozen_residual/B_fixed.json)
 
-训练配置用 `model_config` 引用结构文件，路径相对该训练配置。A1–D2 的四卡 5090 模板使用每卡 840、梯度累积 1、全局 3,360，反向时重算前 2 个 Transformer block。训练步数和正式数据清单待登记。冻结双路模型复用模板时，将 `checkpoint_transformer_blocks` 设为 0，并填写冻结主干的初始化设置。全局 batch 等于每卡微批 × 卡数 × 梯度累积步数。采样返回每个候选三帧米制关键点，`decode` 逐帧运行 SVD/IK，`test` 汇总几何诊断。[5090 训练模板](configs/train/three_stage_v2.template.json)
+训练配置用 `model_config` 引用结构文件，路径相对该训练配置。A1–D2 的四卡 5090 模板使用每卡 840、梯度累积 1、全局 3,360，反向时重算前 2 个 Transformer block。训练步数和正式数据清单待登记。冻结双路模型复用模板时，将 `checkpoint_transformer_blocks` 设为 0，并填写冻结主干的初始化设置。全局 batch 等于每卡微批 × 卡数 × 梯度累积步数。采样返回每个候选三帧米制关键点，`decode` 逐帧运行 SVD/IK，`test` 汇总几何诊断。[5090 训练模板](config/train/three_stage_v2.template.json)
 
 ### 四卡 5090 复现
 
@@ -109,19 +112,19 @@ export NCCL_P2P_DISABLE=1 NCCL_CUMEM_ENABLE=0 NCCL_CUMEM_HOST_ENABLE=0 NCCL_IB_D
 export TORCHINDUCTOR_COMPILE_THREADS=2
 
 # 真实 DDP 更新、保存、第 2 步续训、采样及三帧 IK。每次选择新的 name。
-./scripts/python.sh scripts/smoke_paired.py --name example-D2 --model configs/paired_1125/D2.json
-./scripts/python.sh scripts/smoke_paired.py --name example-dual --model configs/frozen_residual/B_fixed.json \
+./scripts/tools/python.sh scripts/2026-11-18/smoke_paired.py --name example-D2 --model config/models/paired/D2.json
+./scripts/tools/python.sh scripts/2026-11-18/smoke_paired.py --name example-dual --model config/models/frozen_residual/B_fixed.json \
   --frozen-grasp ../checkpoints/2026-11-13/recovery_20261113/B_fixed/step_200000.pt \
   --hand-spec ../data/2026-11-11/sharpa_formal_20261111/local_cache/hand/hand_spec.json
 
 # 四卡稳态吞吐与逐卡显存
-./scripts/python.sh -m torch.distributed.run --standalone --nproc-per-node=4 \
-  scripts/benchmark_fake.py --model configs/paired_1125/A2.json --batch 256 \
+./scripts/tools/python.sh -m torch.distributed.run --standalone --nproc-per-node=4 \
+  scripts/tools/benchmark_fake.py --model config/models/paired/A2.json --batch 256 \
   --compile --checkpoint-bias --warmup 3 --steps 12 --output ../outputs/"$(TZ=Asia/Shanghai date +%F)"/example-A2-b256.json
 
 # 从离 --start 最近的每卡档位开始，先测 2^n 或 5×2^n（等距取小档）
-./scripts/python.sh scripts/sweep_fake_batches.py --ranks 4 --start 1024 \
-  --model configs/paired_1125/A2.json --compile --checkpoint-bias --output-dir ../outputs/"$(TZ=Asia/Shanghai date +%F)"/example-A2-capacity
+./scripts/tools/python.sh scripts/tools/sweep_fake_batches.py --ranks 4 --start 1024 \
+  --model config/models/paired/A2.json --compile --checkpoint-bias --output-dir ../outputs/"$(TZ=Asia/Shanghai date +%F)"/example-A2-capacity
 ```
 
 容量报告同时记录每卡微批、四卡或实际卡数对应的总 batch，以及实测 OOM 的相邻上档。比较速度时采用通过实测的档位，例如每卡 640 对应四卡 2,560，每卡 1,280 对应四卡 5,120。每卡 1,024 出现 OOM 时，额外按 1,000、960、840、800 的顺序试跑，供多模型统一比较。诊断整数边界时可显式使用 `--exact`。
@@ -150,8 +153,8 @@ A1–D2 通过同一 DataV2 HDF5 夹具循环读取两个合成训练候选，�
 若需复测指定批次，在四卡环境下执行以下命令，替换模型、HDF5 夹具和新输出目录。
 
 ```bash
-./scripts/python.sh scripts/sweep_fake_batches.py --ranks 4 --batches 800 840 \
-  --model configs/paired_1125/A2.json --synthetic-hdf5 ../data/2026-11-18/synthetic_smoke/paired-D2-v20 \
+./scripts/tools/python.sh scripts/tools/sweep_fake_batches.py --ranks 4 --batches 800 840 \
+  --model config/models/paired/A2.json --synthetic-hdf5 ../data/2026-11-18/synthetic_smoke/paired-D2-v20 \
   --compile --checkpoint-bias --checkpoint-blocks 2 --warmup 4 --steps 16 \
   --output-dir ../outputs/"$(TZ=Asia/Shanghai date +%F)"/compare-800-840-A2
 ```
@@ -201,23 +204,7 @@ A1–D2 通过同一 DataV2 HDF5 夹具循环读取两个合成训练候选，�
 
 ## 文件夹职责
 
-```text
-DexGrasp/                         自有 Git 仓库
-├── dexgrasp/
-│   ├── data/                     Data v1：表面采样、HDF5、划分与数据审计
-│   ├── models/                   两路 MinkUNet + 条件 Transformer + FM/FlowMap 输出
-│   ├── geometry/                 手模型标定接口、FK/Jacobian、掌面测量、SVD/IK
-│   ├── train/                    FM/蒸馏目标、训练、验证、检查点和断点恢复
-│   ├── test/                     生成、几何解码、条件误差和外部物理结果汇总
-│   └── vendor/                   保留许可证的 MinkUNet 稀疏网络定义
-├── configs/                      FM、FlowMap、八卡训练、手模型模板与参考索引
-├── tests/                        软件测试；合成夹具不用于研究结论
-├── scripts/                      数据制作、关键点评估、八卡训练与软件检查
-├── simulation/                   独立安装的 Dexonomy 仿真、数据生成与物理评估
-├── docs/                         model v1 架构（含原始输入）与 data 说明
-├── licenses/                     第三方许可证
-└── .github/                      CI
-```
+Python 导入根为 `DexGrasp`。仓库根的 `config/` 保存数据、模型、训练和仿真配方，`scripts/YYYY-MM-DD/` 保存可复现实验入口，`scripts/tools/` 保存可跨批使用的工具。仿真和 RL 共用训练产物，独立的 `tests/` 运行软件回归。文件级设计、公开入口和新模型的接入方式见[源码导览](docs/architecture/source-layout.md)。
 
 实际数据、权重和结果仍分别放在外层 `../data/`、`../checkpoints/`、`../outputs/`；参考源码留在 `../reference/`。数据展示板及其服务、展示导出工具位于同级的 [`../site/`](../site/README.md)，独立于本实验代码仓库。模型架构见 [按日期归档的架构说明](docs/architecture/README.md)，数据协议与来源见 [data](docs/data.md)。
 
@@ -225,10 +212,10 @@ DexGrasp/                         自有 Git 仓库
 
 | 任务 | 入口 | 实现与协议 |
 | --- | --- | --- |
-| data · 准备和核验数据 | `python -m dexgrasp` 的 `prepare-data` 和 `audit-data` 子命令（Data v1） | [Data v1 读写与审计](dexgrasp/data/) · [正式 packed 数据与划分](docs/data.md#2026-11-11-正式-object-only-数据) |
-| train · 训练与恢复 | `python -m dexgrasp` 的 `plan` 和 `train` 子命令（单卡），多卡 FM 用 `torchrun` 启动 [train_fm_ddp.py](scripts/train_fm_ddp.py) | [训练实现](dexgrasp/train/) · [四组正式配置](configs/formal_20261111/) |
-| test · 关键点生成与 IK | [evaluate_formal.py](scripts/evaluate_formal.py)（固定条件抽样）或 [evaluate_final.py](scripts/evaluate_final.py)（全量 test 与 26 方向） | [运动学指标](dexgrasp/test/metrics.py) · [分片解码与回执](dexgrasp/test/frozen.py) |
-| test · 物理回放 | [evaluate_source_tasks.py](scripts/evaluate_source_tasks.py)（原场景任务）或 [replay_source_scenes.py](scripts/replay_source_scenes.py)（批量回放） | [Floating 与 Tabletop 执行协议](simulation/docs/generation-evaluation.md#两个固定物理协议) |
+| data · 准备和核验数据 | `python -m DexGrasp` 的 `prepare-data` 和 `audit-data` 子命令（Data v1） | [Data v1 读写与审计](DexGrasp/data/) · [正式 packed 数据与划分](docs/data.md#2026-11-11-正式-object-only-数据) |
+| train · 训练与恢复 | `python -m DexGrasp` 的 `plan` 和 `train` 子命令（单卡），多卡 FM 用 `torchrun` 启动 [train_fm_ddp.py](scripts/2026-11-10/train_fm_ddp.py) | [训练实现](DexGrasp/train/) · [四组正式配置](config/train/formal/) |
+| test · 关键点生成与 IK | [evaluate_formal.py](scripts/2026-11-13/evaluate_formal.py)（固定条件抽样）或 [evaluate_final.py](scripts/2026-11-18/evaluate_final.py)（全量 test 与 26 方向） | [运动学指标](DexGrasp/Evaluation/metrics.py) · [分片解码与回执](DexGrasp/Evaluation/frozen.py) |
+| test · 物理回放 | [evaluate_source_tasks.py](scripts/2026-11-18/evaluate_source_tasks.py)（原场景任务）或 [replay_source_scenes.py](scripts/2026-11-18/replay_source_scenes.py)（批量回放） | [Floating 与 Tabletop 执行协议](DexGrasp/simulation/docs/generation-evaluation.md#两个固定物理协议) |
 
 ## 镜像执行环境
 
@@ -236,16 +223,16 @@ DexGrasp/                         自有 Git 仓库
 不再要求建立 `.venv` 与 `.venv-simulation`。在仓库根目录执行：
 
 ```bash
-./scripts/setup_image_environment.sh
-./scripts/python.sh -m dexgrasp plan --config configs/fm.json
-./scripts/python.sh -m dexonomy.preflight
-./scripts/python.sh -m dexonomy.prediction_eval --help
+./scripts/tools/setup_image_environment.sh
+./scripts/tools/python.sh -m DexGrasp plan --config config/train/fm.json
+./scripts/tools/python.sh -m DexGrasp.simulation.preflight
+./scripts/tools/python.sh -m DexGrasp.Evaluation.prediction_eval --help
 ```
 
 `python.sh` 使用镜像解释器，并仅对该进程移除 WebIDE 注入的旧 SQLite 库路径；
 子进程继承修正后的环境。可通过 `DEXGRASP_PYTHON` 显式覆盖解释器。
 安装脚本冻结镜像核心包后补齐或更新项目辅助依赖，版本冲突时报错。
-环境约束见 `simulation/environments/isaacsim-6.2.txt`。
+环境约束见 `config/simulation/environments/isaacsim-6.2.txt`。
 训练包、仿真包与展示板统一 NumPy **2.3.1**；展示板轻量环境约束位于同级
 `../site/requirements.txt`，默认服务入口也复用镜像解释器。
 2026-11-17 已核对 PyPI：Isaac Sim 6.2.0.0 为当前发行版；其 kernel/core
@@ -254,11 +241,11 @@ DexGrasp/                         自有 Git 仓库
 这些核心包不能在保持 Isaac 依赖一致的同时独立追新。项目辅助包更新为
 qpsolvers 4.13.0、hydra-core 1.3.8、ruamel.yaml 0.19.1；安装脚本允许
 这三个包按已核对的约束升级，其余已安装包继续冻结。
-下文命令中的 `python` 请使用 `./scripts/python.sh`，避免调用不支持 RTX5090 的系统 Torch。
+下文命令中的 `python` 请使用 `./scripts/tools/python.sh`，避免调用不支持 RTX5090 的系统 Torch。
 
 镜像上的真实 MinkowskiEngine 0.5.4 已用 CUDA 12.8 / sm_120 编译，GPU 前后向通过。
-复建入口：`./scripts/python.sh scripts/build_image_minkowski.py`；源码、工具链 SHA-256
-和兼容补丁保存在 `scripts/patches/`，不修改系统驱动或安装系统 CUDA。
+复建入口：`./scripts/tools/python.sh scripts/tools/build_image_minkowski.py`；源码、工具链 SHA-256
+和兼容补丁保存在 `scripts/tools/patches/`，不修改系统驱动或安装系统 CUDA。
 Warp 使用 NVIDIA 官方 **1.19.0+cu12**；普通 PyPI 1.19 CUDA 13 wheel 不适用于当前 R570 驱动。
 混合场景适配器支持镜像 MJWarp 3.12，已验证不同网格/缺失 geom 槽位的 CPU/GPU 接触步进和重新绑定。
 当前 Floating / Tabletop 评估及生产生成协议原本就固定 `noslip_iterations=0`，
@@ -270,7 +257,7 @@ Warp 使用 NVIDIA 官方 **1.19.0+cu12**；普通 PyPI 1.19 CUDA 13 wheel 不�
 历史正式数据入口为 `../data/2026-11-11/sharpa_formal_20261111/local_cache`；七个数组按原哈希恢复，
 较新的 floating 增量仅登记为源包，不混入旧划分。
 本机四组配置在 `../outputs/2026-11-17/isaac_environment_adaptation/configs/`，仅重新绑定路径；
-仓库历史配置保留原样。生产资产为 `../data/2026-11-13/simulation_assets`，35 类模板和 100 文件清单已校验。
+仓库内的历史配方按数据集和模型拆分。生产资产为 `../data/2026-11-13/simulation_assets`，35 类模板和 100 文件清单已校验。
 
 ## 运行
 
@@ -278,26 +265,26 @@ Warp 使用 NVIDIA 官方 **1.19.0+cu12**；普通 PyPI 1.19 CUDA 13 wheel 不�
 
 ```bash
 # 在内层仓库中执行；先检查真实数据、手模型标定与依赖。
-python -m dexgrasp plan --config configs/fm.json
-python -m dexgrasp plan --config configs/flowmap.json
+python -m DexGrasp plan --config config/train/fm.json
+python -m DexGrasp plan --config config/train/flowmap.json
 
 # 读取已准备好的原始 assets、scenes、hand 并生成 HDF5 与 splits。
-python -m dexgrasp prepare-data --root ../data/dataset_v1
-python -m dexgrasp audit-data --root ../data/dataset_v1
+python -m DexGrasp prepare-data --root ../data/2026-11-10/dataset_v1
+python -m DexGrasp audit-data --root ../data/2026-11-10/dataset_v1
 
 # 不带 --execute 只显示计划。FM 完成后再使用其检查点训练 FlowMap。
-python -m dexgrasp train --config configs/fm.json --execute
-python -m dexgrasp train --config configs/flowmap.json --execute
+python -m DexGrasp train --config config/train/fm.json --execute
+python -m DexGrasp train --config config/train/flowmap.json --execute
 
-python -m dexgrasp sample --checkpoint ../checkpoints/v1/flowmap/best.pt \
-  --dataset-root ../data/dataset_v1 --output ../outputs/2026-11-10/v1/flowmap_samples.h5 \
+python -m DexGrasp sample --checkpoint ../checkpoints/2026-11-10/v1/flowmap/best.pt \
+  --dataset-root ../data/2026-11-10/dataset_v1 --output ../outputs/2026-11-10/v1/flowmap_samples.h5 \
   --steps 1 --device cuda:0
-python -m dexgrasp decode --samples ../outputs/2026-11-10/v1/flowmap_samples.h5 \
+python -m DexGrasp decode --samples ../outputs/2026-11-10/v1/flowmap_samples.h5 \
   --output ../outputs/2026-11-10/v1/decoded.jsonl
-python -m dexgrasp test --decoded ../outputs/2026-11-10/v1/decoded.jsonl
+python -m DexGrasp test --decoded ../outputs/2026-11-10/v1/decoded.jsonl
 ```
 
-配置内路径相对于配置文件，URDF 路径相对于 `hand_spec.json`。恢复使用同一配置加 `--resume /absolute/path/last.pt`。运行前写入源码、配置、划分、手模型和教师指纹；拒绝覆盖已有运行目录。
+`dataset_config` 和 `model_config` 指向相对于训练配方的 JSON。数据路径相对于数据配方，其余运行路径相对于训练配置，URDF 路径相对于 `hand_spec.json`。恢复使用同一配置加 `--resume /absolute/path/last.pt`。运行前写入源码、配置、划分、手模型和教师指纹；拒绝覆盖已有运行目录。
 
 数值修复续训可通过 DDP 的 `--fork-from /absolute/path/step_XXXXXX.pt` 创建独立运行：
 保留权重、优化器矩、逐 rank RNG、数据游标与原学习率日程，记录父 checkpoint SHA256 和父源码；
@@ -310,21 +297,21 @@ python -m dexgrasp test --decoded ../outputs/2026-11-10/v1/decoded.jsonl
 
 ## 当前边界
 
-- `configs/hand_spec.template.json` 是未标定模板。实际 Sharpa URDF、22 个关节顺序、21 个关键点 link/局部坐标、刚性掌部锚点、掌面射线区域和固定参考长度需要真实数值。
+- `config/data/hand_spec.template.json` 是未标定模板。实际 Sharpa URDF、22 个关节顺序、21 个关键点 link/局部坐标、刚性掌部锚点、掌面射线区域和固定参考长度需要真实数值。
 - 当前 Data v1 采用你最新指定的**完整 mesh 表面积均匀采样**；不是可见表面的单视角渲染协议。相机信息保留在场景 JSON，不参与本版采样。
 - FlowMap 使用训练 split 条件下冻结 FM 的真实 ODE 轨迹，默认 Heun32，并混入完整 `(0,1)` 区间；学生有独立参数。
 - 碰撞与抓稳结果由外部评估器提供。没有外部结果时物理成功率返回 `null`，不会把 IK 成功当作物理成功。
 
 ## 验证
 
-从内层仓库运行软件测试。后两组仿真测试使用已安装 `simulation/` 的项目环境。
+从内层仓库运行软件测试。仿真套件使用安装了项目仿真依赖的解释器。
 
 ```bash
 (
   set -e
   export PYTHONDONTWRITEBYTECODE=1 CUDA_VISIBLE_DEVICES='' OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
-  for suite in tests simulation/tests simulation/scripts/grouped_production; do
-    ./scripts/python.sh -m unittest discover -s "$suite" -v
+  for suite in tests tests/simulation; do
+    ./scripts/tools/python.sh -m unittest discover -s "$suite" -v
   done
 )
 ```
@@ -339,27 +326,27 @@ python -m dexgrasp test --decoded ../outputs/2026-11-10/v1/decoded.jsonl
 
 ## 配置与实验记录
 
-`configs/` 保留 FM、FlowMap 通用配置、八卡 FM 配置、手模型模板、参考索引，以及 `ablations/` 中六个已定义结构的对照配置。通用配置需填写实际数据路径；各配置的初始化方式以 `initialization` 字段为准。新增具体运行配置与日志放入外层 `../outputs/` 的对应实验目录，配置路径按配置文件所在目录解析。
+`config/data/` 保存数据绑定与手标定，`config/models/` 保存模型结构，`config/train/` 保存 FM、FlowMap、分布式和消融训练配方。新增运行配置与日志放入外层 `../outputs/YYYY-MM-DD/<批次>/`。训练配方相对于自身路径解析数据和模型配置，其 `initialization` 字段指定初始化方式。
 
-通过 `model.variant` 选择 `full`、`full_h_less`、`object_only`、`object_only_h_less`、`object_direction_adaln` 或 `object_direction_adaln_h_less`。省略时默认为 `full`，兼容原有模型权重。各版本的分支、方向注入和输入要求见 [模型说明](docs/architecture/2026-11-10/full.md#对照实验版本)。例如，`python -m dexgrasp plan --config configs/ablations/object_direction_adaln_h_less.json` 只检查配置和依赖，不启动训练。六份对照配置统一随机初始化、数据划分和训练预算，输出路径互相独立；正式八卡运行使用 `scripts/train_fm_ddp.py`。
+通过 `model.variant` 选择 `full`、`full_h_less`、`object_only`、`object_only_h_less`、`object_direction_adaln` 或 `object_direction_adaln_h_less`。省略时默认为 `full`，兼容原有模型权重。各版本的分支、方向注入和输入要求见 [模型说明](docs/architecture/2026-11-10/full.md#对照实验版本)。例如，`python -m DexGrasp plan --config config/train/ablations/object_direction_adaln_h_less.json` 只检查配置和依赖，不启动训练。六份对照配置统一随机初始化、数据划分和训练预算，输出路径互相独立；正式八卡运行使用 `scripts/2026-11-10/train_fm_ddp.py`。
 
 单卡与多卡训练每 1,000 个 optimizer step 保留 `step_001000.pt`、`step_002000.pt` 等完整检查点（模型、优化器和恢复状态），训练结束时也保留最终版本；`last.pt` 继续指向最新保存结果。历史检查点不自动清理。保存使用原子替换与同目录硬链接，更新 `last.pt` 不会覆盖已归档版本。这里按 optimizer step 计数，不按遍历数据集的 epoch 计数。
 
-对于已启动、仍使用旧保存逻辑的训练，可以运行 `python scripts/archive_live_checkpoints.py --checkpoint <last.pt> --pid <训练进程 PID>`：每两秒检查一次已完成的原子保存，按检查点内的步数归档，训练进程退出后做最后检查并结束。它不修改训练状态或源版本信息；旧进程的严格断点恢复仍需匹配其记录的源代码版本。
+对于已启动、仍使用旧保存逻辑的训练，可以运行 `python scripts/tools/archive_live_checkpoints.py --checkpoint <last.pt> --pid <训练进程 PID>`：每两秒检查一次已完成的原子保存，按检查点内的步数归档，训练进程退出后做最后检查并结束。它不修改训练状态或源版本信息；旧进程的严格断点恢复仍需匹配其记录的源代码版本。
 
 历史合成过拟合、32 条排错及批量／续训配置已移出代码仓库，清理时的临时归档和旧合成实验输出已删除。现有 Sharpa 实验的配置身份、指标与评估结果仍保留在对应运行目录。
 
-`dexgrasp/train/` 实现训练，`dexgrasp/test/` 实现生成与评估，根目录 `tests/` 验证软件行为。`licenses/` 与 `THIRD_PARTY_NOTICES.md` 保存第三方代码许可证和来源。
+`DexGrasp/train/` 实现训练，`DexGrasp/inference/` 生成和解码抓取，`DexGrasp/Evaluation/` 组织评测，根目录 `tests/` 验证软件行为。`licenses/` 与 `THIRD_PARTY_NOTICES.md` 保存第三方代码许可证和来源。
 
 ### 正式 packed checkpoint 的运动学评估
 
-`scripts/evaluate_formal.py` 支持正式 object-only、h-less FM 权重。先冻结按物体均衡的
+`scripts/2026-11-13/evaluate_formal.py` 支持正式 object-only、h-less FM 权重。先冻结按物体均衡的
 train 诊断或 test 条件清单，再对各 checkpoint 使用相同条件、噪声和 Euler 步数：
 
 ```bash
-./scripts/python.sh scripts/evaluate_formal.py prepare --root <formal-packed-root> \
+./scripts/tools/python.sh scripts/2026-11-13/evaluate_formal.py prepare --root <formal-packed-root> \
   --output <selection.json> --split test --conditions 4
-./scripts/python.sh scripts/evaluate_formal.py run --checkpoint <step_XXXXXX.pt> \
+./scripts/tools/python.sh scripts/2026-11-13/evaluate_formal.py run --checkpoint <step_XXXXXX.pt> \
   --selection <selection.json> --output <new-output-directory> \
   --device cuda:0 --candidates 8 --batch-size 8 --workers 8 --steps 20
 ```
@@ -381,7 +368,7 @@ IK 从关节限位中点初始化，不借用 GT q；求解器收敛状态与现
 
 ## 通用 DDP 与性能核验
 
-`scripts/train_fm_ddp.py` 支持单机任意卡数；`batch_size` 是**每卡、每个 microbatch** 的样本数。
+`scripts/2026-11-10/train_fm_ddp.py` 支持单机任意卡数；`batch_size` 是**每卡、每个 microbatch** 的样本数。
 全局 batch = `batch_size × WORLD_SIZE × accumulation`。当前两个 object-only 对照固定每卡 1280、累积 1：双卡全局 batch 是 2560，四卡是 5120；
 改变每卡 batch 也会改变优化器更新的全局 batch，不能只当成无关的性能选项。两种模型对照应使用相同的卡数、batch 和累积次数。
 
@@ -412,15 +399,15 @@ MinkowskiEngine CUDA 稀疏计算的独立重复运行并不逐位一致，因�
 
 ```bash
 OMP_NUM_THREADS=4 TORCHINDUCTOR_COMPILE_THREADS=4 \
-./scripts/python.sh -m torch.distributed.run --standalone --nproc_per_node=2 \
-  scripts/benchmark_ddp.py --config <config.json> --output <result.json> --updates
+./scripts/tools/python.sh -m torch.distributed.run --standalone --nproc_per_node=2 \
+  scripts/tools/benchmark_ddp.py --config <config.json> --output <result.json> --updates
 ```
 
 `benchmark_ddp.py` 测量真实骨干、DDP 同步、流式输入和可选的真实优化器更新；每轮取最慢 rank 的耗时，检查所有参数梯度有限且跨 rank 完全一致。
 默认不更新权重，`--updates` 仅作短程软件核验，不保存正式训练模型。GPU 算子回归测试：
 
 ```bash
-DEXGRASP_GPU_TESTS=1 PYTHONPATH=tests ./scripts/python.sh -m unittest test_execution -v
+DEXGRASP_GPU_TESTS=1 PYTHONPATH=tests ./scripts/tools/python.sh -m unittest test_execution -v
 ```
 
 显存选项 `checkpoint_direction_bias=true` 仅重算方向几何偏置 MLP 的激活，不重算整个 Transformer；
@@ -431,20 +418,19 @@ DEXGRASP_GPU_TESTS=1 PYTHONPATH=tests ./scripts/python.sh -m unittest test_execu
 百万级数据应先在进程组外做一次完整审计，再设置配置的 `data_audit` 指向审计结果：
 
 ```bash
-./scripts/python.sh scripts/audit_training_data.py --dataset-root <data-v1-root> --output <audit.json>
+./scripts/tools/python.sh scripts/tools/audit_training_data.py --dataset-root <data-v1-root> --output <audit.json>
 ```
 
 DDP 会重新检查审计代码、手模型、划分和所有 shard 的 SHA-256，不会仅凭 READY 文件跳过内容验证。
 未经完整审计、协议适配或划分冻结的新归档不能直接训练。
 
-本机 5090 的双卡验证使用以下进程级通信设置（没有改系统或共享环境）：
+本机 RTX 5090 的多卡验证使用镜像内的 NCCL 和以下进程级通信设置。
 
 ```bash
 OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=1 TORCHINDUCTOR_COMPILE_THREADS=4 \
-NCCL_P2P_DISABLE=1 NCCL_CUMEM_HOST_ENABLE=0 \
-LD_PRELOAD="$PWD/.venv/nccl-runtime/nvidia/nccl/lib/libnccl.so.2" \
-./scripts/python.sh -m torch.distributed.run --standalone --nproc_per_node=2 \
-  scripts/train_fm_ddp.py --config <validated-config.json>
+NCCL_P2P_DISABLE=1 NCCL_IB_DISABLE=1 NCCL_CUMEM_ENABLE=0 NCCL_CUMEM_HOST_ENABLE=0 \
+./scripts/tools/python.sh -m torch.distributed.run --standalone --nproc_per_node=2 \
+  scripts/2026-11-10/train_fm_ddp.py --config <validated-config.json>
 ```
 
 四卡运行把 nproc_per_node 改成 4；两个四卡任务分别用 CUDA_VISIBLE_DEVICES=0,1,2,3 与 4,5,6,7。
@@ -474,7 +460,9 @@ LD_PRELOAD="$PWD/.venv/nccl-runtime/nvidia/nccl/lib/libnccl.so.2" \
 当前原始数据适配器可这样构建训练表（输出目录必须不存在）：
 
 ```bash
-TMPDIR=../data ./scripts/python.sh scripts/pack_object_corpus.py --source <raw-corpus-root> --output ../data/<new-packed-directory>
+day=$(TZ=Asia/Shanghai date +%F)
+mkdir -p "../data/$day"
+TMPDIR="../data/$day" ./scripts/tools/python.sh scripts/2026-11-13/pack_object_corpus.py --source <raw-corpus-root> --output "../data/$day/<new-packed-directory>"
 ```
 
 它选择一个 frozen base 及有排重证明的增量，排除重叠首批，完整校验源清单，保留真实 h32 和 +Z 方向。
@@ -509,16 +497,16 @@ GPU→CPU 约 0.41 秒，共享盘序列化写入及 fsync 约 2.40 秒，按每
 
 ## 崩溃前已保存 checkpoint 的测评
 
-`scripts/evaluate_checkpoint_sweep.py prepare` 盘点正式 A/B 的所有 `step_*.pt`，记录权重 SHA-256，
+`scripts/2026-11-13/evaluate_checkpoint_sweep.py prepare` 盘点正式 A/B 的所有 `step_*.pt`，记录权重 SHA-256，
 核对 `last.pt` 是否为已盘点版本，冻结选择清单与评估源码。相同权重、选择、采样和指标代码的完整结果可以复用。
 它只读取权重，不训练、不清理历史版本，也不按 test 指标选择 checkpoint。
 
 ```bash
-./scripts/python.sh scripts/evaluate_checkpoint_sweep.py prepare \
+./scripts/tools/python.sh scripts/2026-11-13/evaluate_checkpoint_sweep.py prepare \
   --checkpoints ../checkpoints/2026-11-11/sharpa_formal_20261111 \
   --selection ../outputs/2026-11-12/ckpt_metrics_20261112/selection.json \
   --reuse-root ../outputs/2026-11-12/ckpt_metrics_20261112 --output <new-sweep-directory>
-./scripts/python.sh scripts/evaluate_checkpoint_sweep.py run \
+./scripts/tools/python.sh scripts/2026-11-13/evaluate_checkpoint_sweep.py run \
   --plan-path <new-sweep-directory>/plan.json --gpus 0 1 2 3 --workers 12
 ```
 
@@ -537,14 +525,14 @@ A 仅保留 ≤40k、B ≤90k，共 26 个、338,624 个候选。排除依据是
 
 ## 复用 inference 的几何与物理评估
 
-`scripts/evaluate_physics.py` 接在 `evaluate_formal.py` 之后，读取保存的 `candidates.jsonl`
+`scripts/2026-11-13/evaluate_physics.py` 接在 `evaluate_formal.py` 之后，读取保存的 `candidates.jsonl`
 中的 `R/t/q`，恢复逐条件物体中心与缩放，不再 inference。准备碰撞资产、评估、汇总可分别执行：
 
 ```bash
-./scripts/python.sh scripts/evaluate_physics.py prepare \
+./scripts/tools/python.sh scripts/2026-11-13/evaluate_physics.py prepare \
   --selection ../outputs/2026-11-12/ckpt_sweep_20261112/selection.json \
   --assets ../data/2026-11-13/eval_physics_sharpa_v1 --workers 12
-./scripts/python.sh scripts/evaluate_physics.py run \
+./scripts/tools/python.sh scripts/2026-11-13/evaluate_physics.py run \
   --selection ../outputs/2026-11-12/ckpt_sweep_20261112/selection.json \
   --assets ../data/2026-11-13/eval_physics_sharpa_v1 \
   --runs ../outputs/2026-11-12/ckpt_metrics_20261112/A_040000 ../outputs/2026-11-12/ckpt_metrics_20261112/B_090000 \
@@ -611,13 +599,13 @@ A/B 为几何方向偏置/AdaLN + AdamW；C/D 为相同两结构 + Muon/辅助 A
 weight decay=0、grad_clip=1、seed=42。每 5k 永久保留 checkpoint，结束保留 step_200000。
 `last.pt` 原子替换，学习率由已完成的 optimizer step 确定，混合优化器两分支共同恢复。
 
-配置源位于 `configs/formal_20261111/`。已验证代码和启动配置另行冻结在外层
+配置源位于 `config/train/formal/`。已验证代码和启动配置另行冻结在外层
 `outputs/2026-11-11/formal_schedule_20261111/{source,configs}/`；训练从冻结源码执行，后续工作区修改不会影响它。
 `plan.json` 定义两条队列；`lane_AD.json`、`lane_BC.json` 与 `supervisor.json` 记录实际状态。
 后台调度器是持久进程，不是系统启动服务；训练异常仅在已有可恢复 checkpoint 时最多重试三次，
 失败时保留日志并阻止该队列后继，其它队列继续。不能把已提交调度当成四组已完成。
 
-在外层工作区，用现有项目 Python 运行冻结的 `source/scripts/schedule_experiments.py --plan <plan.json>`。
+在外层工作区，用现有项目 Python 运行冻结的 `source/scripts/2026-11-13/schedule_experiments.py --plan <plan.json>`。
 启动前核对 supervisor 和训练进程，勿启动第二个管理器。持久锁防止重复调度器；已有活跃 worker 时拒绝重复启动。
 该批次运行时从节点的 `/var/tmp` 读取训练表。严格续训会检查冻结配置中记录的绝对路径、代码、数据、运行环境和每组四卡。
 现行配置通过工作区软链接读取团队盘数据。源包在 `../data/2026-11-17/source_packages/`，正式训练表与冻结划分在 `../data/2026-11-11/sharpa_formal_20261111/local_cache/`（从仓库根目录访问）。
@@ -625,47 +613,47 @@ weight decay=0、grad_clip=1、seed=42。每 5k 永久保留 checkpoint，结束
 
 ## 预测物理评估与数据生成
 
-抓取执行协议以 [Floating / Tabletop 协议](simulation/docs/generation-evaluation.md#两个固定物理协议)
-及其 `simulation/dexonomy/prediction_eval.py` 入口为准。两套评估用途如下：
+抓取执行协议以 [Floating / Tabletop 协议](DexGrasp/simulation/docs/generation-evaluation.md#两个固定物理协议)
+及其 `DexGrasp/Evaluation/prediction_eval.py` 入口为准。两套评估用途如下：
 
 | 入口 | 用途与边界 |
 | --- | --- |
-| `scripts/evaluate_physics.py` / `sharpa-single-pose-force-test-v1` | 历史单姿态诊断；没有 pregrasp/squeeze，移除桌面，结果不能替代完整抓取执行成功率 |
-| `dexonomy.prediction_eval` → `dexgrasp test-physics` | 显式提供完整控制轨迹和坐标变换，执行 Floating 六向或 Tabletop 抬升后六向测试，保留无效输入与模拟异常 |
+| `scripts/2026-11-13/evaluate_physics.py` / `sharpa-single-pose-force-test-v1` | 历史单姿态诊断；没有 pregrasp/squeeze，移除桌面，结果不能替代完整抓取执行成功率 |
+| `DexGrasp.Evaluation.prediction_eval` → `dexgrasp test-physics` | 显式提供完整控制轨迹和坐标变换，执行 Floating 六向或 Tabletop 抬升后六向测试，保留无效输入与模拟异常 |
 
 接入新入口不代表已有 checkpoint 已通过物理验收。必须先提供版本明确的
 pregrasp/squeeze 控制，核对手标定、场景资产、源码与 checkpoint 身份，再验证 GT 和
 预测候选；不能从旧单姿态报告换名得到新协议结果。IK 拟合成功不替代物理成功，
 与论文比较还须对齐数据划分、候选预算和执行协议。
 
-新增独立仿真环境和可直接调用的 Sharpa 评估入口，支持 Floating 六向与
+Sharpa 仿真支持 Floating 六向与
 Tabletop Slide 后六向协议，以及有界单卡 Init → Refine → Eval / 恢复。
-参见 [接口、安装与验证边界](simulation/docs/generation-evaluation.md)。
-模型 checkpoint 必须匹配训练源码；IK 拟合成功不等于物理抓取成功。
+参见 [接口、安装与验证边界](DexGrasp/simulation/docs/generation-evaluation.md)。
+正式 packed 评测记录训练与评测两份源码指纹，几何拟合率和物理成功率分别汇报。
 
-`simulation/` 保留独立 `dexonomy` 命名空间和依赖环境，避免仿真 NumPy 2 依赖进入训练环境。
+项目 wheel 提供 `DexGrasp.simulation` 和 `DexGrasp.Evaluation`。安装 `.[simulation]` 可启用 MuJoCo、Warp 和 Hydra 仿真依赖。
 `test-physics --decoded decoded.jsonl --report physics.json` 校验 decoded SHA256 与候选身份，
 汇总 `dexgrasp-physics-result/v1`，保留异常和未测状态；旧 `test --verdicts` 接口保持不变。
 Data v1 的场景点云、射线 h 与单物体 h32 协议不可混用。
 
 ## 最终四组全量 test 与 26 方向评测
 
-`./scripts/python.sh scripts/evaluate_final.py prepare --output ../outputs/"$(TZ=Asia/Shanghai date +%F)"/<new-run>` 校验当前正式 packed 数据、冻结全部 429,119 条 test 行与 ABCD 修复后的 200k 权重。随后 `run --output ../outputs/"$(TZ=Asia/Shanghai date +%F)"/<new-run> --workers 96` 启动 8 个推理进程，A/B/C/D 分别使用 GPU 0–1 / 2–3 / 4–5 / 6–7；两卡按奇偶索引分片。每卡实测 batch 128/256/512/1024，选择吞吐最高的设置，遇显存不足减半。20 步 Euler、BF16 模型计算、FP32 状态累计，不更新权重。
+`./scripts/tools/python.sh scripts/2026-11-18/evaluate_final.py prepare --output ../outputs/"$(TZ=Asia/Shanghai date +%F)"/<new-run>` 校验当前正式 packed 数据、冻结全部 429,119 条 test 行与 ABCD 修复后的 200k 权重。随后 `run --output ../outputs/"$(TZ=Asia/Shanghai date +%F)"/<new-run> --workers 96` 启动 8 个推理进程，A/B/C/D 分别使用 GPU 0–1 / 2–3 / 4–5 / 6–7；两卡按奇偶索引分片。每卡实测 batch 128/256/512/1024，选择吞吐最高的设置，遇显存不足减半。20 步 Euler、BF16 模型计算、FP32 状态累计，不更新权重。
 
 每条原始 test 条件生成一个候选，噪声由 `8401 + packed_row` 固定，四组一致。方向测试覆盖全部 407 个 test 物体，每个物体选择最小 packed test 行，固定点云与噪声，遍历 6 个面法向、12 个面对角线和 8 个体对角线；额外生成同噪声的原标注方向对照，单独统计。该方向测试不是每条 test 条件的 26 倍展开。
 
 GPU 推理结束后，CPU 进程池执行全部 IK。保存预测关键点、逐行解码 R/t/q 与指标、分片索引、吞吐测试、原子进度和物体等权汇总。失败保留在通过率分母。没有碰撞或物理仿真；单候选不报告固定条件多样性。`decode --output ... --workers 96` 续跑时按回执核验已有解码文件的行数与 SHA-256，完成剩余分片，并补写缺失的汇总。
 
-可追加 `scripts/evaluate_quality_gpu.py` 的 `prepare`、`diversity`、`run --root ../outputs/<run>` 阶段，使用 8 卡、每批 512 姿态进行静态碰撞查询。CDC 是五指最近有符号距离的极差，未接触距离截断至 10 mm；PD 是最大手物穿透；两者物体等权汇总。每个几何组最多抽检 8 姿态，GPU 与原 CPU 查询偏差超过 0.2 mm 时整组回退 CPU。全量姿态 PCA 使用平移（m）、手腕旋转向量（rad）和 22 关节角（rad），不标准化、不按物理成功过滤；它是跨条件多样性，不能等同固定条件的采样多样性。协议与校验值保存在 `quality/`，不计算 GSR/OSR，也不与 KPGrasp 论文作同协议排名。
+可追加 `scripts/2026-11-18/evaluate_quality_gpu.py` 的 `prepare`、`diversity`、`run --root ../outputs/YYYY-MM-DD/<run>` 阶段，使用 8 卡、每批 512 姿态进行静态碰撞查询。CDC 是五指最近有符号距离的极差，未接触距离截断至 10 mm；PD 是最大手物穿透；两者物体等权汇总。每个几何组最多抽检 8 姿态，GPU 与原 CPU 查询偏差超过 0.2 mm 时整组回退 CPU。全量姿态 PCA 使用平移（m）、手腕旋转向量（rad）和 22 关节角（rad），不标准化、不按物理成功过滤；它是跨条件多样性，不能等同固定条件的采样多样性。协议与校验值保存在 `quality/`，不计算 GSR/OSR，也不与 KPGrasp 论文作同协议排名。
 
 ### 冻结预测的物理复测与条件多样性
 
 完整 test 先运行 `evaluate_final.py` 并准备 `quality/protocol.json` 的碰撞资产。
-`scripts/evaluate_frozen_force.py --root <final-run> --output <force-run> --workers 64`
+`scripts/2026-11-18/evaluate_frozen_force.py --root <final-run> --output <force-run> --workers 64`
 用原生 MuJoCo 保留单姿态六向协议的 noslip 参数，按几何组复用模型。输入和输出均在实验目录。
 `summary.json` 的 GSR 按候选计数，OSR 按至少成功一次的物体计数。比较 OSR 时须同时给出每物体候选预算。
 
-`scripts/evaluate_random_directions.py` 的 `--mode random` 为同一物体固定噪声、均匀采球面方向，
+`scripts/2026-11-18/evaluate_random_directions.py` 的 `--mode random` 为同一物体固定噪声、均匀采球面方向，
 `--mode noise` 为同一观测固定真实标签方向、独立采生成噪声。两种实验均接受
 `--root <final-run> --output <trial-run> --count N`。用 `evaluate_frozen_force.py`
 追加 `--inputs <trial-run> --mode random` 或 `--mode noise` 复测动力学。
@@ -673,7 +661,7 @@ GPU 推理结束后，CPU 进程池执行全部 IK。保存预测关键点、逐
 `--root <final-run> --inputs <trial-run> --force <force-run>`。
 后者在手腕局部坐标系度量指尖差异，并报告同一条件下可组成成功姿态对的物体数。
 
-自有 GT 的生产六向证据用 `scripts/audit_source_force.py --root <final-run>
+自有 GT 的生产六向证据用 `scripts/2026-11-18/audit_source_force.py --root <final-run>
 --packages <source-packages> --output <source-audit>` 逐行核验，保留 Floating FC 和 Tabletop
 Slide → FC 的分母及每条来源记录。独立回放同源 GT 需要源 Refine 的完整控制。
 `prepare_self_force.py` 从冻结解码和源手姿准备场景；
@@ -692,16 +680,16 @@ rollout 生成三阶段位置控制，同一候选分别调用 Dexonomy eval_fc 
 多进程执行原生 QP 时设置 `RAYON_NUM_THREADS=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1`，
 防止每个 worker 再创建节点级线程池。
 
-`scripts/evaluate_palm_depth.py` 用原始三角形网格复算 formal h32；
-`scripts/evaluate_depth_control.py` 在相同观测、方向与噪声下扫描五个训练集深度分位数。
-深度条件对照 `configs/formal_20261111/C_object_only_h32_muon.json` 与 C 的 h-less 模型配对。
+`scripts/2026-11-18/evaluate_palm_depth.py` 用原始三角形网格复算 formal h32；
+`scripts/2026-11-18/evaluate_depth_control.py` 在相同观测、方向与噪声下扫描五个训练集深度分位数。
+深度条件对照 `config/train/formal/C_object_only_h32_muon.json` 与 C 的 h-less 模型配对。
 
-在已有 32 次固定条件噪声实验上，`scripts/evaluate_noise_scale.py` 可选同一批物体和噪声向量，改变初始标准差，1.0 档直接读取同一候选的缓存。物理回放复用 `evaluate_conditioned_force.py`，手型比较复用 `analyze_noise_diversity.py`。
+在已有 32 次固定条件噪声实验上，`scripts/2026-11-18/evaluate_noise_scale.py` 可选同一批物体和噪声向量，改变初始标准差，1.0 档直接读取同一候选的缓存。物理回放复用 `evaluate_conditioned_force.py`，手型比较复用 `analyze_noise_diversity.py`。
 
-`scripts/evaluate_source_tasks.py` 的 `prepare`、`controls`、`run`、`summarize` 依次准备原世界坐标场景、冻结单帧输入与回退控制、执行原任务、统计结果。在生产环境中运行；`run` 支持每卡一个进程的 `--rank` 和 `--world-size`。每个物体默认十条，`prepare --all-rows` 使用冻结 test 全部条件。此入口复用 Weilun 的 resident 接触求解、pregrasp、Floating FC、Tabletop Slide→FC。一律保留给定的抓姿，控制构造失败的候选计入分母，原始交付的轨迹和重建的轨迹分别记录。
+`scripts/2026-11-18/evaluate_source_tasks.py` 的 `prepare`、`controls`、`run`、`summarize` 依次准备原世界坐标场景、冻结单帧输入与回退控制、执行原任务、统计结果。在生产环境中运行；`run` 支持每卡一个进程的 `--rank` 和 `--world-size`。每个物体默认十条，`prepare --all-rows` 使用冻结 test 全部条件。此入口复用 Weilun 的 resident 接触求解、pregrasp、Floating FC、Tabletop Slide→FC。一律保留给定的抓姿，控制构造失败的候选计入分母，原始交付的轨迹和重建的轨迹分别记录。
 
-大批量回放使用 `scripts/replay_source_scenes.py --inputs <上述输入目录> --output <结果目录> --rank <卡序号> --world-size <卡数>`。每个进程读取已就绪的场景控制文件，复用仿真模型与 CUDA 计算图，把控制求解状态和逐候选物理判定写到 `controller/`、`verdicts/`。各进程在 `protocol-*.json` 留存批次配置与代码摘要，支持按已完成场景续跑。
+大批量回放使用 `scripts/2026-11-18/replay_source_scenes.py --inputs <上述输入目录> --output <结果目录> --rank <卡序号> --world-size <卡数>`。每个进程读取已就绪的场景控制文件，复用仿真模型与 CUDA 计算图，把控制求解状态和逐候选物理判定写到 `controller/`、`verdicts/`。各进程在 `protocol-*.json` 留存批次配置与代码摘要，支持按已完成场景续跑。
 
-冻结的随机方向和噪声预测可通过 `scripts/prepare_conditioned_source.py` 绑定到自有 test 的原始物体位姿。随后复用上述 `controls` 和大批量回放入口。`scripts/summarize_conditioned_source.py` 按各组的原始行号核对输出，并计算方向与物理联合成功率、标签覆盖和成功抓姿的手型差异。
+冻结的随机方向和噪声预测可通过 `scripts/2026-11-18/prepare_conditioned_source.py` 绑定到自有 test 的原始物体位姿。随后复用上述 `controls` 和大批量回放入口。`scripts/2026-11-18/summarize_conditioned_source.py` 按各组的原始行号核对输出，并计算方向与物理联合成功率、标签覆盖和成功抓姿的手型差异。
 
-生产协议对照可用 `scripts/setup_dexonomy_benchmark.sh sharpa-production-replay` 建立独立的 MuJoCo/MJWarp 3.17 + Warp 1.16 环境。生产回执、恢复原始三段控制的独立回放以及从单帧重建控制的试验分别记分。
+生产协议对照可用 `scripts/tools/setup_dexonomy_benchmark.sh sharpa-production-replay` 建立独立的 MuJoCo/MJWarp 3.17 + Warp 1.16 环境。生产回执、恢复原始三段控制的独立回放以及从单帧重建控制的试验分别记分。

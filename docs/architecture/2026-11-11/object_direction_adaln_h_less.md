@@ -6,6 +6,6 @@
 
 200k 批次中，B 使用 AdamW，D 使用 Muon。G7 使用 B_fixed 作为冻结主干。
 
-[结构配置](../../../configs/ablations/object_direction_adaln_h_less.json)
+[结构配置](../../../config/train/ablations/object_direction_adaln_h_less.json)
 
 [B 的第 200,000 步权重](../../../../checkpoints/2026-11-13/recovery_20261113/B_fixed/step_200000.pt) · [D 的第 200,000 步权重](../../../../checkpoints/2026-11-13/recovery_20261113/D_fixed/step_200000.pt)

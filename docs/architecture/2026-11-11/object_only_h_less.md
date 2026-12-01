@@ -6,6 +6,6 @@
 
 200k 批次中，A 使用 AdamW，C 使用 Muon。
 
-[结构配置](../../../configs/ablations/object_only_h_less.json)
+[结构配置](../../../config/train/ablations/object_only_h_less.json)
 
 [A 的第 200,000 步权重](../../../../checkpoints/2026-11-13/recovery_20261113/A_fixed/step_200000.pt) · [C 的第 200,000 步权重](../../../../checkpoints/2026-11-13/recovery_20261113/C_fixed/step_200000.pt)

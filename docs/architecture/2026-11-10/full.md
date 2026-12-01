@@ -28,9 +28,9 @@ FM 与 FlowMap 共用下面的结构开关，蒸馏时教师与学生要求版�
 生成结果记录 `model_variant` 和 `palm_gap_conditioned`；`h_less` 的样本文件仍保留 h 标签用于
 共同评价协议下的参考误差，它不是送给模型的控制命令。现有 gap 误差和几何通过率评价口径不变。
 
-`configs/ablations/` 提供六份 Sharpa wrist-z-v2 FM 对照配置：同一数据集、seed 42、
+`config/train/ablations/` 提供六份 Sharpa wrist-z-v2 FM 对照配置：同一数据集、seed 42、
 8×256 全局 batch 2048、10,000 optimizer steps、BF16、随机初始化；每个版本有独立输出及 checkpoint 目录。
-这里的八卡 batch 解释适用于 `scripts/train_fm_ddp.py`；普通单进程入口使用本地 batch 256。
+这里的八卡 batch 解释适用于 `scripts/2026-11-10/train_fm_ddp.py`；普通单进程入口使用本地 batch 256。
 配置只是实验准备，不表示已经训练或取得结果。结构移除后参数量不同，固定 seed 不保证共有模块初值逐元素相同。
 
 `full` 保持原有参数名称、张量形状及计算路径，可严格加载旧 full 权重；跨版本权重初始化会被拒绝。

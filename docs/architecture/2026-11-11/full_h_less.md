@@ -4,4 +4,4 @@
 
 对每个关键点与点云 token，沿腕轴的投影和垂直距离经逐层 MLP 转为 cross-attention logits 偏置。模型省去掌距通道。八层、宽度 512 的主干输出 21×3 关键点速度，FM 积分得到单帧 grasp。
 
-[结构配置](../../../configs/ablations/full_h_less.json)
+[结构配置](../../../config/train/ablations/full_h_less.json)

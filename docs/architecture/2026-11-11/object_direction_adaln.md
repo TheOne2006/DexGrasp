@@ -4,4 +4,4 @@
 
 方向经 MLP 嵌入后加入时间条件，调制各层 AdaLN。连续掌距也进入 AdaLN。八层、宽度 512 的主干输出 21×3 关键点速度，FM 积分得到单帧 grasp。
 
-[结构配置](../../../configs/ablations/object_direction_adaln.json)
+[结构配置](../../../config/train/ablations/object_direction_adaln.json)

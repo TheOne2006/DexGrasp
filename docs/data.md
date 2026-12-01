@@ -38,7 +38,7 @@ mesh NPZ 字段为 `vertices[N,3]` 和整数 `faces[F,3]`；其他网格格式�
 
 ## 手模型与标签
 
-从 `configs/hand_spec.template.json` 填写真实数据，不得仅把 `calibrated` 改为 true：
+从 `config/data/hand_spec.template.json` 填写真实数据，不得仅把 `calibrated` 改为 true：
 
 - `urdf`、`root_link`、`joint_order[22]`；适配器支持有界 revolute/prismatic 与 fixed，遇到 mimic/continuous 等未支持关节明确拒绝。需要扩展时，依据真实 Sharpa 资产验证关节定义。
 - `keypoints[21]` 各含 `name、link、local_xyz_m、palm_anchor`；至少 3 个不共线锚点必须对 root 刚性固定。
@@ -110,8 +110,8 @@ Shadow root 为 xyz + wxyz 四元数，之后为原 XML 遍历顺序的 22 个�
 在仓库根目录执行：
 
 ```bash
-python -m dexgrasp prepare-data --root ../data/dataset_v1
-python -m dexgrasp audit-data --root ../data/dataset_v1
+python -m DexGrasp prepare-data --root ../data/2026-11-10/dataset_v1
+python -m DexGrasp audit-data --root ../data/2026-11-10/dataset_v1
 ```
 
 模型输入、条件注入与生成架构见 [模型架构索引](architecture/README.md)。数据展示板独立位于外层 `../site/`，启动方式见 [site README](../../site/README.md)。
@@ -127,7 +127,7 @@ python -m dexgrasp audit-data --root ../data/dataset_v1
 ## 2026-11-11 正式 object-only 数据
 
 全量 surface-meanh（4,168,807）加独立 tabletop 增量（159,922），总计 4,328,729；首批子集不重复加入。
-从仓库根目录运行 `TMPDIR=../data ./scripts/python.sh scripts/pack_object_corpus.py --source <source> --output ../data/<新数据集目录> --formal --seed 42`。打包临时文件和最终训练表都经 `data/` 软链接写入王唐欣宇在团队盘上的 DexGrasp 目录。
+从仓库根目录运行 `TMPDIR=../data ./scripts/tools/python.sh scripts/2026-11-13/pack_object_corpus.py --source <source> --output ../data/<新数据集目录> --formal --seed 42`。打包临时文件和最终训练表都经 `data/` 软链接写入王唐欣宇在团队盘上的 DexGrasp 目录。
 逐文件 SHA-256 校验后，全量核验唯一 sample ID、有限值、关节限位、旋转、方向与 URDF FK。
 本次 50,407 个源文件通过，4,328,729 行 FK 最大绝对误差 3.045e-8 m。
 

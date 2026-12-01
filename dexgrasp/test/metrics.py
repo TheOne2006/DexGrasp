@@ -48,7 +48,6 @@ def decode_metrics(keypoints, hand, direction, *, threshold_m=0.005, max_nfev=10
                    legacy_rmse3mm_ik_success=decoded['ik_success'],
                    ik_nfev=decoded['ik_nfev'],
                    palm_registration_error_mm=1000*decoded['palm_registration_error_m'])
-        row['fit_success'] = bool(row['fit_success'] and decoded['joint_limits_valid'])
     except (ValueError, FloatingPointError, np.linalg.LinAlgError) as exc:
         row['error'] = str(exc)
     row['ik_seconds'] = time.perf_counter()-started

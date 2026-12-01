@@ -13,3 +13,5 @@
 - 自有数据仅保留 train/test；原 val 合并入 test。训练诊断只读取 train，不使用 test 选 checkpoint。
 
 - 已冻结 A/B/C/D 四个 200k 模型后续六向力汇报采用外层 AGENTS.md 的 pregrasp、squeeze 同时求出条件。运行 scripts/summarize_solved_force.py 汇总该批数据的条件 GSR、OSR、求解覆盖和分子分母。
+
+- 当前三帧生成评测走 README 的「生成抓取的默认物理评测」和 scripts/evaluate_generated_grasps.sh。自有留出集默认逐候选无手指角度边界 IK、5 mm 只统计、MuJoCo 3.12.0 DexGraspBench 0.40 秒回放；旧 200k 条件指标限于历史实验。

@@ -84,7 +84,14 @@ class GeometryTests(unittest.TestCase):
         points[3:] += [0, 0, 3]
         result = decode_keypoints(points, self.hand, [0, 0, 1], max_nfev=5)
         self.assertFalse(result['ik_success'])
-        self.assertTrue(result['joint_limits_valid'])
+
+    def test_generated_ik_allows_outside_joint_targets(self):
+        q = (self.hand.lower + self.hand.upper) / 2
+        q[0] = self.hand.upper[0] + .2
+        points = self.hand.fk(q)
+        result = decode_keypoints(points, self.hand, [0, 0, 1], q_initial=q)
+        np.testing.assert_allclose(result['reconstructed_keypoints'], points, atol=1e-9)
+        self.assertFalse(result['joint_limits_valid'])
 
     def test_float32_joint_limit_roundoff_is_not_false_violation(self):
         self.hand.upper[:] = .3

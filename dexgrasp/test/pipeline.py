@@ -144,13 +144,16 @@ def generate(checkpoint, dataset_root, output, *, split='test', steps=None, cand
 
 
 def decode_stages(keypoints, hand, direction, depth_mesh, requested_depth, *, tolerance_m, max_nfev, order=STAGE_ORDER):
+    from .metrics import reconstruction_metrics
     stages = {}
     for name, points in zip(order, keypoints, strict=True):
         try:
             decoded = decode_keypoints(points, hand, direction, tolerance_m=tolerance_m, max_nfev=max_nfev)
+            fit = reconstruction_metrics(points, decoded['reconstructed_keypoints'])
+            decoded.update(fit_5mm=fit['fit_success'], max_keypoint_error_mm=fit['max_keypoint_error_mm'])
             stages[name] = {k: v.tolist() if isinstance(v, np.ndarray) else v for k, v in decoded.items()}
         except (ValueError, FloatingPointError, np.linalg.LinAlgError) as exc:
-            stages[name] = dict(ik_success=False, joint_limits_valid=False, error=str(exc))
+            stages[name] = dict(ik_success=False, fit_5mm=False, joint_limits_valid=False, error=str(exc))
     grasp = stages['grasp']
     raw_angle = raw_anchor_direction_error(keypoints[order.index('grasp')], hand, direction)
     result = dict(stages=stages, ik_success=all(s['ik_success'] for s in stages.values()),
@@ -291,6 +294,13 @@ def evaluate(decoded, *, gap_tolerance_m=0.005, direction_tolerance_deg=10., ver
         for metric, key in [('raw_direction_pass_rate', 'raw_direction_error_deg'),
                             ('decoded_direction_pass_rate', 'direction_error_deg')]:
             stage_metrics[metric] = sum(r.get(key) is not None and r[key] <= direction_tolerance_deg for r in rows) / n
+        if all('fit_5mm' in r['stages'][stage] for r in rows for stage in STAGE_ORDER):
+            stage_metrics['stage_fit_5mm_rate'] = {
+                stage: sum(r['stages'][stage]['fit_5mm'] for r in rows) / n for stage in STAGE_ORDER
+            }
+            stage_metrics['all_three_fit_5mm_rate'] = sum(
+                all(r['stages'][stage]['fit_5mm'] for stage in STAGE_ORDER) for r in rows
+            ) / n
         stage_metrics['stage_ik_success_rate'] = {
             stage: sum(r['stages'][stage]['ik_success'] for r in rows) / n for stage in STAGE_ORDER
         }

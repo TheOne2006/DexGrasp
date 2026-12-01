@@ -1,4 +1,4 @@
-"""Proper rigid registration followed by bounded finger IK; no physical-success claim."""
+"""Proper rigid registration followed by unconstrained finger IK; no physical-success claim."""
 import numpy as np
 from .direction import hand_direction
 
@@ -32,11 +32,11 @@ def decode_keypoints(keypoints_m, hand, direction, *, q_initial=None, tolerance_
     fingers = np.ones(21, dtype=bool)
     fingers[hand.palm_indices] = False
     initial = (hand.lower+hand.upper)/2 if q_initial is None else np.asarray(q_initial, float)
-    if initial.shape != (22,) or not np.isfinite(initial).all() or (initial < hand.lower).any() or (initial > hand.upper).any():
-        raise ValueError('IK initial joint angles outside limits')
+    if initial.shape != (22,) or not np.isfinite(initial).all():
+        raise ValueError('22 finite initial joint angles required')
     result = least_squares(lambda q: (hand.fk(q)[fingers]-target_local[fingers]).ravel(), initial,
                            jac=lambda q: hand.fk(q, jacobian=True)[1][fingers].reshape(-1, 22),
-                           bounds=(hand.lower, hand.upper), max_nfev=max_nfev,
+                           max_nfev=max_nfev,
                            ftol=1e-9, xtol=1e-9, gtol=1e-9)
     rebuilt = hand.world_keypoints(rotation, translation, result.x)
     error = float(np.sqrt(np.mean(np.sum((rebuilt-k)**2, -1))))

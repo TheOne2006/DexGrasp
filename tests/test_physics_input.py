@@ -21,6 +21,23 @@ class PhysicsExport(unittest.TestCase):
                 export_request(source, root/'other.json', protocol='floating', hand_xml='hand.xml',
                     joint_names=[f'j{i}' for i in range(22)], scenes={'scene':'scene.npy'}, controls={}, control_source='explicit-v1', frame_transforms={})
 
+    def test_three_finite_stages_reach_physics_even_if_fit_and_limits_fail(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            eye = [[1,0,0],[0,1,0],[0,0,1]]
+            pose = dict(R=eye, t=[0,0,0], q=[3.0]*22, ik_success=False,
+                        joint_limits_valid=False, fit_5mm=False)
+            row = dict(sample_index=0, candidate_index=0, scene_id='s', ik_success=False,
+                       joint_limits_valid=False, stages={k:pose for k in ('pregrasp','grasp','squeeze')})
+            (root/'decoded.jsonl').write_text(json.dumps(row)+'\n')
+            transform = dict(world_from_input_R=eye, world_from_input_t=[0,0,0], official_from_decoded_R=eye)
+            request = export_request(root/'decoded.jsonl',root/'out.json',protocol='floating',
+                    hand_xml='hand.xml',joint_names=[f'j{i}' for i in range(22)],
+                    scenes={'s':'s.npy'},frame_transforms={'s':transform})
+            candidate = request['candidates'][0]
+            for stage in row['stages']:
+                self.assertEqual(candidate[stage]['q'],pose['q'])
+
     def test_duplicate_id_rejected(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);source=root/'input.jsonl'

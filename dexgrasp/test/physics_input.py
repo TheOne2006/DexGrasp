@@ -5,6 +5,7 @@ require explicit pregrasp and squeeze controls. Object scale belongs to the scen
 """
 import hashlib
 import json
+import numpy as np
 from pathlib import Path
 from ..models.config import STAGE_ORDER
 
@@ -39,11 +40,18 @@ def export_request(decoded, output, *, protocol, hand_xml, joint_names, scenes,
             raise ValueError('duplicate candidate identity')
         seen.add(key)
         item = dict(sample_index=key[0], candidate_index=key[1], scene=scenes[row['scene_id']])
-        if row.get('ik_success') is not True or row.get('joint_limits_valid') is not True:
+        if staged:
+            decoded_stages = row['stages']
+            finite = all(np.asarray(decoded_stages.get(stage, {}).get(k, [])).shape == shape
+                         and np.isfinite(decoded_stages[stage][k]).all()
+                         for stage in STAGE_ORDER for k, shape in (('R', (3, 3)), ('t', (3,)), ('q', (22,))))
+            if finite:
+                transform = frame_transforms[row['scene_id']]
+                item.update({stage: world_hand_pose(decoded_stages[stage], **transform) for stage in STAGE_ORDER})
+            else:
+                item['invalid_reason'] = 'missing_or_nonfinite_stage'
+        elif row.get('ik_success') is not True or row.get('joint_limits_valid') is not True:
             item['invalid_reason'] = 'decode_or_joint_limits_failed'
-        elif staged:
-            transform = frame_transforms[row['scene_id']]
-            item.update({stage: world_hand_pose(row['stages'][stage], **transform) for stage in STAGE_ORDER})
         else:
             supplied = controls[key]
             item.update(grasp=world_hand_pose(row, **frame_transforms[row['scene_id']]),
@@ -66,7 +74,6 @@ def world_hand_pose(pose, *, world_from_input_R, world_from_input_t, official_fr
     Controls supplied to export_request are separately defined in world/official
     hand coordinates, and are not transformed by this helper.
     """
-    import numpy as np
     rotations = [np.asarray(x, float) for x in
                  (pose['R'], world_from_input_R, official_from_decoded_R)]
     for R in rotations:

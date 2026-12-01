@@ -1,5 +1,27 @@
 # DexGrasp
 
+## 生成抓取的默认物理评测
+
+自 2026-11-24 起，三帧生成抓取统一采用无手指角度上下限的 IK 和 MuJoCo **3.12.0** 的 DexGraspBench 浮空六向回放。此前 Native / Dexonomy 的 0.10 秒回放和旧的有限位 IK 结果保存在历史报告中。
+
+从项目根目录运行 `scripts/evaluate_generated_grasps.sh FROZEN_BUNDLE OUTPUT CPU_WORKERS`。输入是归档的预测关键点及原始 paired 条件索引。直接采样沿用 1,039 个物体各 10 条互异条件。C1 引用 B2，C2 引用 A2。GT 直接使用源 pregrasp 首帧、grasp、squeeze 控制目标，只做正向运动学一致性检查。G7_GT 从真值 grasp 关键点作为锚的模型三帧关键点重新求解。
+
+掌部刚体配准后，22 个手指角采用原初始化和解析 Jacobian 最小二乘，无角度边界、不回绕、不投影。每帧报告 21 个三维关键点中**最大欧氏距离 ≤5 mm** 的比例，另报三帧同时达标率。越限按原 URDF 静态限位判断，一帧任一关节越限即计一次；默认对浮点存储使用 1e-6 rad 容差，CSV 另留严格计数。所有三帧有限的控制目标进入物理测评。初始穿透和六向测试采用上游判定，缺失、非有限或回放异常保留在分母中。警告与异常另存。
+
+`reference/DexGraspBench` 的 `fc_mocap` 和默认 `config/task/eval.yaml` 决定测试。每段 10 个等分指令，各运行 10 个 4 ms 子步，接近与收紧各 0.40 秒。两端之间使用手腕位置线性插值、旋转 SLERP 和执行器目标线性插值。IK 解到 `data.ctrl` 完整保留，MuJoCo 在计算驱动力时执行 actuator ctrlrange 裁剪。机械关节限位、执行器参数、接触、摩擦、初始穿透门槛以及六向力保持原配置。初始化因接触约束工作内存不足而原生退出时，可在独立进程仅增大 arena 容量复试；这些行在回执中标出。
+
+### 每条条件的似然前十
+
+直接采样的 `verified.json` 发布后，使用同一 frozen bundle，将下列命令的输出目录设为 `OUTPUT/ranked`：
+
+1. 对 A1、A2、B1、B2、D1、D2、G7 分别运行 `scripts/rank_heldout_candidates.py BUNDLE OUTPUT/ranked MODEL --lane L --lanes N`。每条原始记录固定点云、腕部方向及模型需要的 h32。100 个独立 CPU 生成器采用种子 `112503000000 + 100 * 原始行号 + 候选编号`；每个生成器先产生高斯噪声再产生固定 Rademacher 探针。复用原 5 步 Euler 与 CNF 似然积分，G7 按 grasp 和两个条件残差的对数密度加总。按得分降序稳定排序，平分时较小候选编号优先。每 16 条条件写一份原子分片，记录全部 100 个候选的编号、种子、得分、排名及入选十个的关键点。保存完整排序后才执行 IK 和物理回放。
+2. `scripts/decode_ranked_heldout.py decode BUNDLE OUTPUT/ranked --workers W --lane L --lanes N` 可边生成边解码。只解每条条件的十个入选三帧，保存姿态、最大误差、有限/缺失/非有限状态及排名输入摘要。全部完成后执行同一脚本的 `assemble` 模式形成连续结果索引。
+3. `scripts/replay_ranked_heldout.py BUNDLE OUTPUT/ranked --lane L --weights W0,W1,... --workers W` 在 CPU 上消费已就绪条件。每个条件的全部模型在同一场景下重放；原子记录含排名顺序、回放判定、异常、告警、越执行器范围标记和每个 IK 输入分片摘要。中断后复用同协议的已核验分片。
+4. `scripts/summarize_generated_grasps.py OUTPUT/ranked` 从逐候选判定复算 GSR、三帧均达标子集的 GSR 和按原始条件统计的 OSR@10，并复核每条条件的 100 个编号、种子、排序、十个唯一入选候选和输入摘要。直接采样的 OSR@10 以物体计。直接采样用原 20 步生成，前十用 5 步生成和似然排序，两列 GSR 的差值反映整套设置的变化。 最后执行 `scripts/report_generated_grasps.py OUTPUT` 生成中文分子分母总表。
+
+2026-11-24 项目的结果入口是 `../outputs/final_unbounded_bench_20261124/physics-bench/`。直接采样见 `直接采样.md`，前十逐条件结果见 `ranked/`，两组并列见 `评测总表.md` 和 `评测总表.csv`。
+
+
 EPIC 的 Sharpa 21 点抓姿生成与评测代码。单帧基线的四个 200k Flow Matching 模型使用 1,024 个目标物体表面点和指定方向，输出整手关键点，再经掌部 SVD 与有界手指 IK 恢复 `R,t,q[22]`。几何方向 bias / AdaLN 与 AdamW / Muon 构成单帧对照。
 
 深度对照在 C 的配置上额外输入连续 `palm_gap`。仓库也保留原模型设计中的场景编码与 FlowMap 蒸馏入口。四模型冻结配置、物理控制及验收进度见[实验报告](../outputs/gsr_osr_200k/验收报告.md)。

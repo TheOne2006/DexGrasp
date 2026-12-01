@@ -19,10 +19,10 @@ GROUPS=('A1','A2','B1','B2','D1','D2','G7')
 BLOCK=16
 
 
-def run_one(i, expanded):
+def run_one(i, expanded, *, wait_for_lock=True):
     dst=direct.chunks/f'{i:05d}.npz'
     with (lockdir/f'{i:05d}.lock').open('a') as lock:
-        try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        try:fcntl.flock(lock,fcntl.LOCK_EX if wait_for_lock else fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError:return
         if dst.exists():
             with np.load(dst) as z:

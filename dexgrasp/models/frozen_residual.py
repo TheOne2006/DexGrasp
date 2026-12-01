@@ -5,8 +5,9 @@ from functools import cached_property
 import torch
 from torch import nn
 from .config import ModelConfig
+from .encoders import GeometryEncoder
 from .execution import configure_keypoint_execution
-from .keypoint import ConditionalBlock, KeypointModel, time_embedding
+from .keypoint import ConditionalBlock, KeypointModel, cache_fps_indices, scene_inputs, time_embedding
 from .sampling import evaluation, repeat_context
 
 
@@ -22,6 +23,7 @@ class FrozenResidualConfig:
     residual_width: int = 256
     residual_heads: int = 4
     residual_self_attention_backend: str = 'auto'
+    scene_conditioning: bool = False
     checkpoint_schema = 'dexgrasp-frozen-residual-v1'
     state_shape = (3, 21, 3)
     stages = 3
@@ -36,9 +38,12 @@ class FrozenResidualConfig:
 
     @property
     def condition_keys(self):
-        return tuple('h32' if key == 'palm_gap' else key for key in self.parent.condition_keys)
+        keys = tuple('h32' if key == 'palm_gap' else key for key in self.parent.condition_keys)
+        return keys + ('scene_points', 'scene_mask') if self.scene_conditioning else keys
 
     def __post_init__(self):
+        if type(self.scene_conditioning) is not bool:
+            raise ValueError('scene_conditioning must be boolean')
         if self.parent.stages != 1 or self.parent.use_scene or self.parent.target != 'absolute':
             raise ValueError('frozen grasp requires a single-pose object-conditioned FM parent')
         if self.parent.use_gap and self.parent_depth_label != 'h32':
@@ -79,7 +84,7 @@ class ResidualFM(nn.Module):
 
 
 class FrozenResidualModel(nn.Module):
-    def __init__(self, cfg, method='fm', **options):
+    def __init__(self, cfg, method='fm', *, encoder_factory=GeometryEncoder):
         super().__init__()
         if method != 'fm':
             raise ValueError('dual residual heads use FM')
@@ -87,7 +92,8 @@ class FrozenResidualModel(nn.Module):
         branch = ModelConfig(depth=cfg.residual_depth, width=cfg.residual_width,
                              heads=cfg.residual_heads, conditioning={},
                              self_attention_backend=cfg.residual_self_attention_backend)
-        self.grasp = KeypointModel(cfg.parent, method, **options).requires_grad_(False).eval()
+        self.grasp = KeypointModel(cfg.parent, method, encoder_factory=encoder_factory).requires_grad_(False).eval()
+        self.scene_encoder = encoder_factory(cfg.parent) if cfg.scene_conditioning else None
         self.pregrasp = ResidualFM(cfg.parent.width, branch)
         self.squeeze = ResidualFM(cfg.parent.width, branch)
 
@@ -96,28 +102,50 @@ class FrozenResidualModel(nn.Module):
         self.grasp.eval()
         return self
 
+    def feature_encoders(self):
+        encoders = self.grasp.feature_encoders()
+        return encoders if self.scene_encoder is None else (*encoders, self.scene_encoder)
+
     def cache_condition_indices(self, condition):
         self.grasp.cache_condition_indices(condition)
+        if self.scene_encoder is not None:
+            cache_fps_indices(condition, 'scene', self.cfg.parent.tokens)
 
-    @torch.no_grad()
     def encode(self, condition, *, cache_kv=False):
         if self.grasp.cfg.use_gap:
             condition = dict(condition, palm_gap=condition['h32'])
-        return self.grasp.encode(condition, cache_kv=cache_kv)
+        if cache_kv and (self.training or torch.is_grad_enabled()):
+            raise ValueError('K/V caching is inference-only; call eval() under no_grad')
+        with torch.no_grad():
+            context = self.grasp.encode(condition, cache_kv=cache_kv and self.scene_encoder is None)
+        if self.scene_encoder is not None:
+            points, mask = scene_inputs(condition, len(condition['object_points']))
+            options = {'indices': condition['scene_fps_indices']} if 'scene_fps_indices' in condition else {}
+            tokens, centers = self.scene_encoder(points, mask, **options)
+            # Extend the existing cross-attention memory so frozen grasp weights load unchanged.
+            context.tokens = (torch.cat((context.tokens[0], tokens), dim=1),)
+            context.centers = (torch.cat((context.centers[0], centers), dim=1),)
+            if cache_kv:
+                context.kv = tuple(block.prepare_kv(context.tokens) for block in self.grasp.blocks)
+        return context
 
     def training_loss(self, batch):
         from ..train.objectives import fm_pair
         pre, grasp, squeeze = batch['keypoints_gt'].unbind(1)
-        with torch.no_grad():
-            context = self.encode(batch['condition'])
-            hidden = self.grasp.features(grasp, grasp.new_ones(len(grasp)), context)
+        context = self.encode(batch['condition'])
+        hidden = self.grasp.features(grasp, grasp.new_ones(len(grasp)), context)
         losses = []
+        if self.scene_encoder is not None:
+            # Supervise how scene tokens condition the frozen grasp velocity field.
+            state, time, target = fm_pair(grasp)
+            prediction = self.grasp(state, time, context)
+            losses.append((prediction.float() - target).square().mean())
         for flow, absolute in ((self.pregrasp, pre), (self.squeeze, squeeze)):
             state, time, target = fm_pair(absolute - grasp)
             features = flow.prepare(hidden, context.tokens[0], False)
             prediction = flow(state, time, grasp, features)
             losses.append((prediction.float() - target).square().mean())
-        return (losses[0] + losses[1]) * .5
+        return sum(losses) / len(losses)
 
 
 def integrate_residual(flow, state, grasp, hidden, tokens, steps, cache_kv):
@@ -171,7 +199,7 @@ def sample_residual(model, condition, *, steps, candidates=1, noise=None, cache_
 
 
 def configure_residual_execution(model, cfg):
-    configure_keypoint_execution(model.grasp, cfg)
+    configure_keypoint_execution(model.grasp, cfg, extra_encoders=(model.scene_encoder,))
     if model.cfg.residual_self_attention_backend == 'centered_fp32':
         torch.set_float32_matmul_precision('highest')
         torch.backends.cuda.matmul.allow_tf32 = False

@@ -1,4 +1,5 @@
 {
+  "scene_conditioning": false,
   "family": "keypoint_flow",
   "width": 512,
   "depth": 8,

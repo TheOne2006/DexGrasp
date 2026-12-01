@@ -109,6 +109,36 @@ def floating_cpu(host, scene, data):
     return dict(passes=all(d['passes'] for d in directions), direction_results=directions)
 
 
+def evaluate_three_pose_predictions(request, cfg, protocol, world_limit):
+    """Replay explicitly decoded model endpoints through the production evaluator."""
+    from .op.eval_force_closure_warp_mixed import MixedForceClosureBatcher
+    from .op.three_pose_eval import evaluate_endpoints
+    import numpy as np
+    if request['protocol'] != 'floating':
+        raise ValueError("Three-pose floating evaluation requires floating scenes")
+    if Path(cfg.hand.xml_path).resolve() != Path(request['hand_xml']).resolve():
+        raise ValueError("Model and replay hand differ")
+    hosts = MixedForceClosureBatcher(cfg, world_limit)
+    inputs, results = [], {}
+    for row in request['candidates']:
+        key = f"{row['sample_index']}/{row['candidate_index']}"
+        if row.get('invalid_reason'):
+            results[key] = dict(status='INVALID', reason=row['invalid_reason'])
+            continue
+        path = row['scene']
+        if path not in hosts.environments:
+            hosts._make_scene_environment(path)
+        native = candidate_data(row, request['joint_names'], hosts.environments[path][1])
+        targets = [native[s+'_qpos'] for s in ('pregrasp','grasp','squeeze')]
+        if any(q.shape != (1,29) for q in targets):
+            raise ValueError("Expected exactly one pose per endpoint")
+        inputs.append((key,path,np.concatenate(targets)))
+    rows, work = evaluate_endpoints(inputs, cfg, protocol, world_limit)
+    results.update(rows)
+    return dict(protocol=protocol, control='model_eval_three_endpoints_v1', results=results,
+                launched_eval_world_steps=work)
+
+
 def evaluate(request, *, backend='cpu', batch_size=6):
     import importlib.metadata
     import numpy as np
@@ -185,6 +215,7 @@ def main():
     p.add_argument('request'); p.add_argument('--output', required=True)
     p.add_argument('--backend', choices=('cpu','warp'), default='cpu')
     p.add_argument('--batch-size', type=int, default=6)
+    p.add_argument('--three-pose-config', help='Use the same versioned floating controller and evaluator as generation')
     p.add_argument('--trusted-scenes', action='store_true', help='Authorize reading local pickle-backed Dexonomy scene files')
     p.add_argument('--check-only', action='store_true')
     a = p.parse_args()
@@ -194,7 +225,16 @@ def main():
     else:
         if not a.trusted_scenes:
             p.error('existing Dexonomy scenes use pickle; pass --trusted-scenes only for trusted local assets')
-        result = evaluate(request, backend=a.backend, batch_size=a.batch_size)
+        if a.three_pose_config:
+            if a.backend != 'warp':
+                p.error('Three-pose production replay requires --backend warp')
+            from omegaconf import OmegaConf
+            from dexgrasp.data.generation.config import load_config
+            config, _, recipe = load_config(a.three_pose_config)
+            result = evaluate_three_pose_predictions(request, OmegaConf.create(recipe['eval_config']),
+                config['pipeline']['eval']['protocol'], a.batch_size)
+        else:
+            result = evaluate(request, backend=a.backend, batch_size=a.batch_size)
     result['request_sha256'] = hashlib.sha256(Path(a.request).read_bytes()).hexdigest()
     import numpy as np
     def serial(value):

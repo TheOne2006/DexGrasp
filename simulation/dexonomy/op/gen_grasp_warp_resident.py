@@ -9,7 +9,7 @@ import logging
 
 import numpy as np
 
-from dexonomy.op.gen_grasp import GraspFilter, _normalize_grasp_data
+from dexonomy.op.gen_grasp import AdjustmentOnlyFilter, GraspFilter, _normalize_grasp_data
 from dexonomy.sim import HandCfg, MuJoCo_OptCfg, MuJoCo_OptEnv
 from dexonomy.sim.mujoco_env import physics_stage_arena_memory_bytes
 from dexonomy.util.file_util import load_scene_cfg
@@ -216,6 +216,15 @@ def _refine_grasp_batch_once(grasp_data_list, cfg, *, source_names=None, allocat
     """
     if not grasp_data_list:
         return []
+    policy = str(cfg.get("refine_policy", "native"))
+    if policy not in ("native", "adjustment_only"):
+        raise ValueError(f"Unknown refinement policy: {policy}")
+    adjustment_only = policy == "adjustment_only"
+    if adjustment_only and (cfg.get("refine_algorithm", "traditional") != "traditional"
+                            or cfg.get("refine_qp_backend", "cpu") != "cpu"
+                            or int(cfg.get("refine_cpu_qp_workers", 0)) != 0):
+        raise ValueError("adjustment_only requires traditional refinement with serial CPU QP")
+    filter_type = AdjustmentOnlyFilter if adjustment_only else GraspFilter
     _validate_pregrasp_filter(cfg.op.pregrasp)
     from dexonomy.sim.mujoco_warp_resident_env import ResidentRefinementBatch
 
@@ -300,7 +309,7 @@ def _refine_grasp_batch_once(grasp_data_list, cfg, *, source_names=None, allocat
                         if packed_model is not None else _contacts(host, exported["contacts"], i))
             host.get_contacts = lambda _margin=None, value=contacts: value
             item["grasp_qpos"] = np_array32(host.get_hand_qpos())[None]
-            filt = GraspFilter(cfg.op.grasp.filter, host, names[i] + " grasp")
+            filt = filter_type(cfg.op.grasp.filter, host, names[i] + " grasp")
             qp_original = filt._qp_filter
             def timed_qp(*args, _original=qp_original):
                 begin = time.perf_counter()
@@ -325,6 +334,8 @@ def _refine_grasp_batch_once(grasp_data_list, cfg, *, source_names=None, allocat
             contact_sets.append(ho if passed else None)
             metrics = {"passes": False, "failure_stage": "grasp", "grasp_qpos": item["grasp_qpos"][0].tolist(),
                        "grasp_iterations": int(batch.grasp_iterations[i]), "pregrasp_iterations": 0}
+            if adjustment_only:
+                metrics["adjustment_diagnostics"] = filt.diagnostics
             results.append({"success": False, "output_data": None, "metrics": metrics})
             if passed and not parallel_qp:
                 count = len(item["hand_cbody"])
@@ -409,7 +420,9 @@ def _refine_grasp_batch_once(grasp_data_list, cfg, *, source_names=None, allocat
             collision = cfg.op.pregrasp.filter.collision
             valid = (host.check_qpos_limit(cfg.op.pregrasp.filter.limit.thre)
                      and pre["hh"][i] >= collision.hh_thre and pre["ho"][i] >= collision.ho_thre)
-            if not valid:
+            if adjustment_only:
+                metrics["diagnostic_pregrasp_legal"] = bool(valid)
+            elif not valid:
                 metrics["failure_stage"] = "pregrasp"
                 continue
             item = data[i]

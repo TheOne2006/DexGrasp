@@ -76,6 +76,49 @@ class GraspFilter:
 
 
 
+class AdjustmentOnlyFilter(GraspFilter):
+    """C policy: preserve quality diagnostics and accept executable squeeze targets."""
+
+    def forward(self, info):
+        ho, hh = self.sim_env.get_contacts(self.cfg.contact.thre)
+        bodies = set(ho["bn1"])
+        required = info["required_cbody"]
+        missing = [list(group) for group in required if bodies.isdisjoint(group)]
+        self.diagnostics = {
+            "contact_count": len(ho["dist"]),
+            "actual_contact_bodies": sorted(bodies),
+            "required_groups": [list(group) for group in required],
+            "missing_required_groups": missing,
+            "template_contact_match": bool(len(ho["dist"])) and not missing,
+            "hand_object_min_distance": float(min(ho["dist"])) if len(ho["dist"]) else None,
+            "hand_hand_min_distance": float(min(hh["dist"])) if len(hh["dist"]) else None,
+            "old_collision_pass": self._collision_filter(ho, hh, slience=True),
+            "old_joint_limit_pass": bool(self._limit_filter()),
+        }
+        if not len(ho["dist"]):
+            self.diagnostics["structural_status"] = "NO_CONTACT_CANNOT_GENERATE_SQUEEZE"
+            return False, ho
+        return self._qp_filter(ho, info["ext_wrench"], info["ext_center"]), ho
+
+    def _qp_filter(self, ho, ext_wrench, ext_center):
+        cfg = self.cfg.qp
+        wrench, error = ContactQP(miu_coef=cfg.miu_coef).solve(
+            ho["pos"], ho["normal"], ext_wrench, ext_center
+        )
+        finite_error = bool(np.isfinite(error))
+        self.diagnostics["qp_error"] = float(error) if finite_error else None
+        self.diagnostics["old_qp_quality_pass"] = bool(wrench is not None and finite_error and error <= cfg.thre)
+        if wrench is None:
+            self.diagnostics["structural_status"] = "QP_INFEASIBLE_CANNOT_GENERATE_SQUEEZE"
+            return False
+        if not finite_error or not np.isfinite(wrench).all():
+            self.diagnostics["structural_status"] = "QP_NONFINITE_CANNOT_GENERATE_SQUEEZE"
+            return False
+        ho["wrench"] = 10 * wrench
+        self.diagnostics["structural_status"] = "FINITE_QP_SQUEEZE_EXECUTABLE"
+        return True
+
+
 def _normalize_grasp_data(grasp_data: dict, cfg: dict) -> tuple[dict, None]:
     """Preserve current-format candidate data without modifying the caller."""
     if cfg.legacy_api:

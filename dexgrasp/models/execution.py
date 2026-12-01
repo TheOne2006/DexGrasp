@@ -8,7 +8,7 @@ def configure_attention_precision(model):
         torch.backends.cuda.matmul.allow_tf32 = False
 
 
-def configure_keypoint_execution(model, cfg=None):
+def configure_keypoint_execution(model, cfg=None, *, extra_encoders=()):
     configure_attention_precision(model)
     if cfg is None:
         return
@@ -19,7 +19,7 @@ def configure_keypoint_execution(model, cfg=None):
     model.checkpoint_transformer_blocks = count
     for i, block in enumerate(model.blocks):
         block.checkpoint_direction_bias = i in order[count:] and cfg['checkpoint_direction_bias']
-    for encoder in (model.object_encoder, model.scene_encoder):
+    for encoder in (model.object_encoder, model.scene_encoder, *extra_encoders):
         if encoder is not None:
             encoder.fps_backend = cfg['fps_backend']
             encoder.select_tokens_before_slice = cfg['select_tokens_before_slice']

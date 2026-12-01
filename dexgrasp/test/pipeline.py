@@ -68,7 +68,10 @@ def generate(checkpoint, dataset_root, output, *, split='test', steps=None, cand
         if direction.shape != (3,) or not np.isfinite(direction).all() or np.linalg.norm(direction) < 1e-8:
             raise ValueError('direction override must be a finite nonzero 3-vector')
         direction = direction/np.linalg.norm(direction)
-    dataset = hdf5_dataset(dataset_format)(dataset_root, split, model.cfg.coord_scale_m)
+    dataset_type = hdf5_dataset(dataset_format)
+    # Evaluation also exports direction and depth labels for unconditioned ablations.
+    keys = tuple(dict.fromkeys((*dataset_type.default_conditions, *model.cfg.condition_keys)))
+    dataset = dataset_type(dataset_root, split, model.cfg.coord_scale_m, condition_keys=keys)
     depth_key = dataset.depth_key
     use_depth = depth_key in model.cfg.condition_keys
     loader = DataLoader(dataset, batch_size=batch_size, shuffle=False,
@@ -84,6 +87,7 @@ def generate(checkpoint, dataset_root, output, *, split='test', steps=None, cand
             f.attrs.update(schema='dexgrasp-samples-v2' if paired else 'dexgrasp-samples-v1', method=model.method, split=split,
                            model_family=model.cfg.family,
                            model_variant=variant, palm_gap_conditioned=use_depth,
+                           scene_conditioned='scene_points' in model.cfg.condition_keys,
                            direction_conditioned='grasp_direction_cmd' in model.cfg.condition_keys,
                            checkpoint_sha256=sha256(checkpoint), dataset_root=str(Path(dataset_root).resolve()),
                            hand_spec_sha256=state['hand_spec_sha256'], hand_urdf_sha256=identity['hand_urdf_sha256'],

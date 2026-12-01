@@ -330,6 +330,15 @@ class ResidentRefinementBatch:
         self._margin(float(self.cfg.op.grasp.cdist))
         self._copy(self.saved, to_saved=True)
 
+    def _physics(self, substeps):
+        # Stock MJWarp cannot skip individual worlds. Restart padded worlds
+        # from their saved stopping state rather than letting them drift.
+        wp.launch(invert_mask, self.nworld, inputs=[self.active, self.inactive])
+        self._copy(self.saved, to_saved=False, mask=self.inactive)
+        for _ in range(int(substeps)):
+            mjw.step(self.m, self.d)
+            self._errors()
+
     def refine(self):
         cfg = self.cfg.op.grasp
         def force():
@@ -340,14 +349,6 @@ class ResidentRefinementBatch:
             self.d.qfrc_applied.zero_()
             mjw.xfrc_accumulate(self.m, self.d, self.d.qfrc_applied)
             self.d.xfrc_applied.zero_()
-        def physics():
-            # Stock MJWarp cannot skip individual worlds. Restart padded worlds
-            # from their saved stopping state rather than letting them drift.
-            wp.launch(invert_mask, self.nworld, inputs=[self.active, self.inactive])
-            self._copy(self.saved, to_saved=False, mask=self.inactive)
-            for _ in range(int(cfg.substep)):
-                mjw.step(self.m, self.d)
-                self._errors()
         def query_forward():
             self._copy(self.query_saved, to_saved=True)
             self._margin(float(cfg.filter.contact.thre))
@@ -361,7 +362,7 @@ class ResidentRefinementBatch:
         # allocation nodes inside an outer conditional body. Submit a fixed
         # schedule and mask/restore worlds instead; internal solver conditionals
         # still execute on device, and no CPU readback is introduced.
-        self._capture("physics", physics)
+        self._capture("physics", lambda: self._physics(cfg.substep))
         self._capture("contact_query", query_forward)
         self._capture("snapshot", lambda: self._copy(self.saved, to_saved=True, mask=self.newly_done))
         started = time.perf_counter()
@@ -434,6 +435,10 @@ class ResidentRefinementBatch:
             self.d.qfrc_applied, wp.array(divisor, dtype=float), squeezed])
         self.d.qfrc_applied.zero_()
         self.trace = wp.zeros((self.nworld, int(cfg.step), self.hand_nq), dtype=float)
+        physics_graph = "physics"
+        if cfg.substep != self.cfg.op.grasp.substep:
+            physics_graph = "pregrasp_physics_steps"
+            self._capture(physics_graph, lambda: self._physics(cfg.substep))
         self._capture("pregrasp_control", self._controls)
         self._capture("pregrasp_contacts", lambda: self._reduce_contacts(self.active))
         self._capture("pregrasp_snapshot", lambda: (
@@ -447,7 +452,7 @@ class ResidentRefinementBatch:
             self._set_margin_array()
             self._summary()
             self._launch("pregrasp_control")
-            self._launch("physics", "pregrasp_physics")
+            self._launch(physics_graph, "pregrasp_physics")
             self._enqueue("pregrasp_trace", lambda: wp.launch(k.store_pregrasp_trace,
                 (self.nworld, self.hand_nq), inputs=[self.active, self.d.qpos, iteration, self.trace]))
             self._launch("pregrasp_contacts")

@@ -56,6 +56,7 @@ class ModelConfig:
     target: str = 'absolute'  # 'grasp' selects the middle frame of DataV2.
     geometry_source: str = 'per_stage'
     geometry_bias_scale: float = 1.0
+    scene_conditioning: bool = False
     core_repeats: int = 1  # depth counts unique blocks, with one entry and one exit block.
     repeat_middle_pair: bool = False
     loop_xsa: bool = False
@@ -99,7 +100,7 @@ class ModelConfig:
 
     @property
     def use_scene(self):
-        return self.variant in ('full', 'full_h_less')
+        return self.scene_conditioning or self.variant in ('full', 'full_h_less')
 
     @property
     def block_conditions(self):
@@ -167,8 +168,8 @@ class ModelConfig:
             raise ValueError('residual targets require three stages and grasp geometry')
         if self.geometry_source not in ('grasp', 'per_stage') or not math.isfinite(self.geometry_bias_scale):
             raise ValueError('invalid geometry bias configuration')
-        if self.stages == 3 and self.use_scene:
-            raise ValueError('three-stage generation requires an object-only encoder')
+        if type(self.scene_conditioning) is not bool or (self.scene_conditioning and self.variant != 'configured'):
+            raise ValueError('scene_conditioning is a boolean option for explicit conditioning recipes')
         for key in ('width', 'depth', 'heads', 'tokens', 'backbone_channels', 'keypoints'):
             if type(getattr(self, key)) is not int or getattr(self, key) < 1:
                 raise ValueError(f'{key} must be a positive integer')

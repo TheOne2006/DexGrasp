@@ -118,14 +118,21 @@ def checkpoint_identity_matches(saved, current, root):
         return False
 
 
+def validate_scene_mask(mask):
+    if (mask.shape[-1:] != (2048,) or mask.dtype != np.uint8 or not np.isin(mask, [0, 1]).all()
+            or not (mask.sum(axis=-1) == 512).all()):
+        raise ValueError('scene_mask must be uint8 with 512 target points per observation')
+
+
 def validate_observation(obs):
     for key in ('object_points', 'scene_points'):
         x = np.asarray(obs[key])
         if x.shape != FLOAT_SHAPES[key] or x.dtype != np.float32 or not np.isfinite(x).all():
             raise ValueError(f'invalid {key}: expected finite float32 {FLOAT_SHAPES[key]}')
     mask = np.asarray(obs['scene_mask'])
-    if mask.shape != (2048,) or mask.dtype != np.uint8 or not np.isin(mask, [0, 1]).all() or mask.sum() != 512:
-        raise ValueError('scene_mask must be uint8 with 512 target points')
+    if mask.ndim != 1:
+        raise ValueError('scene_mask must be a vector per observation')
+    validate_scene_mask(mask)
     for key in ('scene_id', 'view_id', 'object_id'):
         if not text(obs[key]):
             raise ValueError(f'missing {key}')
@@ -150,6 +157,7 @@ def validate_grasp(grasp, ray_count, direction_axis=(0., 0., 1.)):
 
 
 class GraspDataset(Dataset):
+    optional_conditions = ()
     obs_keys = OBS_KEYS
     grasp_fields = {k: k for k in GRASP_KEYS}
     depth_key = 'palm_gap'
@@ -164,7 +172,7 @@ class GraspDataset(Dataset):
             raise ValueError('batched_tensors is for training-only rows')
         self.condition_keys = self.default_conditions if condition_keys is None else tuple(condition_keys)
         if ('object_points' not in self.condition_keys
-                or set(self.condition_keys) - set(self.default_conditions)):
+                or set(self.condition_keys) - set(self.default_conditions + self.optional_conditions)):
             raise ValueError('invalid dataset condition keys')
         if not np.isfinite(coord_scale_m) or coord_scale_m <= 0:
             raise ValueError('coordinate scale must be positive')
@@ -299,7 +307,9 @@ class GraspDataset(Dataset):
             if 'scene_points' in self.condition_keys:
                 clouds['scene_points'] = (f['observations/scene_points'][obs_unique]-centers[:, None])/self.scale
             if 'scene_mask' in self.condition_keys:
-                clouds['scene_mask'] = f['observations/scene_mask'][obs_unique].astype(bool)
+                mask = f['observations/scene_mask'][obs_unique]
+                validate_scene_mask(mask)
+                clouds['scene_mask'] = mask.astype(bool)
             grasps = f['grasps']
             targets = grasps[self.grasp_fields['K']][unique]
             origin = centers[obs_inverse].reshape(len(unique), *([1] * (targets.ndim - 2)), 3)
@@ -353,6 +363,7 @@ def check_stage_order(value):
 
 class ThreeStageDataset(GraspDataset):
     """One observation and one candidate row supply all three control targets."""
+    optional_conditions = ('scene_points', 'scene_mask')
     obs_keys = ('object_points', 'scene_id', 'view_id')
     grasp_fields = dict(observation_index='observation_index', grasp_id='candidate_id',
                         R='R', t='t', q='q', K='keypoints_gt', d='grasp_direction_cmd', h='h32')
@@ -372,6 +383,13 @@ class ThreeStageDataset(GraspDataset):
                            ('grasps/grasp_direction_cmd', (3,)), ('grasps/h32', (1,))]:
             if f[key].shape[1:] != shape or f[key].dtype != np.float32:
                 raise ValueError(f'{key} must contain float32 rows of shape {shape}')
+        obs = f['observations']
+        if any(key in obs or key in self.condition_keys for key in self.optional_conditions):
+            count = len(obs['object_points'])
+            for key, shape, dtype in [('scene_points', (count, 2048, 3), np.float32),
+                                      ('scene_mask', (count, 2048), np.uint8)]:
+                if key not in obs or obs[key].shape != shape or obs[key].dtype != dtype:
+                    raise ValueError(f'observations/{key} must have shape {shape} and dtype {np.dtype(dtype)}')
         indices = f['grasps/observation_index']
         if indices.ndim != 1 or indices.dtype != np.int64:
             raise ValueError('observation_index must contain scalar int64 references')
@@ -388,7 +406,10 @@ class ThreeStageDataset(GraspDataset):
     def _observation(self, f, oi):
         obs = {k: f[f'observations/{k}'][oi] for k in self.obs_keys}
         obs['object_id'] = self.object_id(f, oi)
-        if not np.isfinite(obs['object_points']).all() or not all(text(obs[k]) for k in ('object_id', 'scene_id', 'view_id')):
+        if 'scene_points' in f['observations']:
+            obs.update({k: f[f'observations/{k}'][oi] for k in self.optional_conditions})
+            validate_observation(obs)
+        elif not np.isfinite(obs['object_points']).all() or not all(text(obs[k]) for k in ('object_id', 'scene_id', 'view_id')):
             raise ValueError('invalid three-stage observation')
         return obs
 

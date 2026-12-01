@@ -4,6 +4,7 @@ Object/group labels are descriptive provenance only. All selected records,
 including singleton conditions, participate in every valid global pair.
 """
 from collections import Counter
+from dataclasses import replace
 import hashlib
 from pathlib import Path
 import tempfile
@@ -13,17 +14,24 @@ import numpy as np
 from ._version import __version__
 from .data import clear_caches, discover_grasps, load_grasp, register_candidate_identity
 from .defaults import configured_parameters, PROFILE_RESOURCE_SHA256
-from .features import features_from_records
+from .features import FeatureConfig, features_from_records
+from .v1c import V1_C_NAME, load_v1c_profile, profile_weights, v1c_features_from_v1a
+from .v11c import V1_1_C_NAME, load_v11c_profile, profile_weights as v11c_weights
+from .v1d import V1_D_NAME, load_v1d_profile, profile_weights as v1d_weights, v1d_features_from_v1a
 from .hand import (DEFAULT_KEYPOINT_COUNT, DEFAULT_KEYPOINT_SCHEME,
                    LANDMARK_RESOURCE_SHA256, SharpaHand)
-from .metrics import _options, _integer, evaluate_pair_features
+from .names import DEFAULT_METRIC, V1_A_NAME, canonical_metric_name
+from .metrics import _options, _integer, _execution_options, evaluate_pair_features
 
 
 def evaluate_dataset(inputs, *, asset_root, config=None, protocol='auto', selection='success',
                      mode='exact', pairs_per_grasp=100, num_pairs=None, seed=0,
-                     batch_size=16384, feature_batch_size=1024, temp_dir=None,
-                     diagnostics=True, save_features=None, progress=None):
+                     batch_size=None, feature_batch_size=1024, temp_dir=None,
+                     diagnostics=True, save_features=None, progress=None,
+                     device='cpu', prefetch=True, metric=DEFAULT_METRIC):
     """Read native records once and evaluate one global feature array.
+
+    V1-D is the default; metric="A" selects the frozen V1-A definition.
 
     Batched FK descriptors are staged as a contiguous temporary file, then read
     into one float64 RAM array. Memory is O(N*D + batch_size*D), never O(N^2).
@@ -31,7 +39,29 @@ def evaluate_dataset(inputs, *, asset_root, config=None, protocol='auto', select
     candidate identity rejection use the same established data contract.
     """
     started = time.monotonic()
+    metric = canonical_metric_name(metric)
+    if metric not in (V1_A_NAME, V1_C_NAME, V1_1_C_NAME, V1_D_NAME):
+        raise ValueError(f"Unsupported native diversity metric: {metric!r}")
+    include_h32 = metric in (V1_C_NAME, V1_1_C_NAME, V1_D_NAME)
+    if include_h32 and config is not None and config != FeatureConfig():
+        raise ValueError(f"{metric} uses the frozen calibration and standard V1-A base descriptor")
     config, profile = configured_parameters(config)
+    if include_h32:
+        from .h32 import H32Evaluator
+        depth_evaluator = H32Evaluator()
+        if metric == V1_D_NAME:
+            profile = load_v1d_profile()
+            weights = v1d_weights(profile)
+        elif metric == V1_1_C_NAME:
+            profile = load_v11c_profile()
+            weights = v11c_weights(profile)
+            # Multiplying physical translation in metres by sqrt(w_t_m_inv2)
+            # directly avoids encoding and then reversing the per-record radius.
+            config = replace(config, fixed_ell_t=1., w_t=weights[0], w_R=weights[1], w_h=weights[2])
+        else:
+            profile = load_v1c_profile()
+            weights = profile_weights(profile)
+    batch_size = _execution_options(device, batch_size, prefetch)
     _options(mode, pairs_per_grasp, num_pairs, seed, batch_size)
     if not isinstance(diagnostics, bool):
         raise ValueError('diagnostics must be boolean')
@@ -51,7 +81,7 @@ def evaluate_dataset(inputs, *, asset_root, config=None, protocol='auto', select
     if temp_dir is not None:
         Path(temp_dir).mkdir(parents=True, exist_ok=True)
     hand = None
-    dimension = 12 + 3 * DEFAULT_KEYPOINT_COUNT
+    dimension = 12 + 3 * DEFAULT_KEYPOINT_COUNT + int(include_h32)
     records = []
     candidate_sources = {}
     groups = {}
@@ -66,6 +96,14 @@ def evaluate_dataset(inputs, *, asset_root, config=None, protocol='auto', select
         with staged.open('wb') as stream:
             def flush(batch):
                 z = features_from_records(hand, batch, config)
+                if include_h32:
+                    h32 = depth_evaluator.measure_records(batch)
+                    if metric == V1_D_NAME:
+                        z = v1d_features_from_v1a(z, h32, np.array([r.object_radius for r in batch]), weights)
+                    elif metric == V1_1_C_NAME:
+                        z = np.column_stack((z, np.sqrt(weights[3]) * h32))
+                    else:
+                        z = v1c_features_from_v1a(z, h32, weights)
                 if z.shape != (len(batch), dimension):
                     raise ValueError('Unexpected native descriptor shape')
                 z.astype('<f8', copy=False).tofile(stream)
@@ -76,6 +114,8 @@ def evaluate_dataset(inputs, *, asset_root, config=None, protocol='auto', select
                             'task_key': record.task_key, 'mesh_path': str(record.mesh_path),
                             'object_center_scaled_m': record.object_center.tolist(), 'object_rms_radius_m': record.object_radius,
                             'translation_length_m': config.fixed_ell_t or config.eta_t * record.object_radius, 'n_records': 0}
+                    if metric == V1_D_NAME:
+                        groups[record.group_key].pop('translation_length_m', None)
                     groups[record.group_key]['n_records'] += 1
                     objects[record.object_key] += 1
                     scales[tuple(record.scale)] += 1
@@ -97,7 +137,7 @@ def evaluate_dataset(inputs, *, asset_root, config=None, protocol='auto', select
                         raise ValueError('Only sharpa_v2 is supported')
                     if hand is None:
                         hand = SharpaHand(asset_root)
-                        dimension = 12 + 3 * len(hand.keypoint_names)
+                        dimension = 12 + 3 * len(hand.keypoint_names) + int(include_h32)
                     records.append(record)
                     counts['included_grasps'] += 1
                     if len(records) == feature_batch_size:
@@ -126,7 +166,8 @@ def evaluate_dataset(inputs, *, asset_root, config=None, protocol='auto', select
     feature_seconds = time.monotonic() - started
     metric_started = time.monotonic()
     report = evaluate_pair_features(z, mode=mode, pairs_per_grasp=pairs_per_grasp,
-        num_pairs=num_pairs, seed=seed, batch_size=batch_size, diagnostics=diagnostics)
+        num_pairs=num_pairs, seed=seed, batch_size=batch_size, diagnostics=diagnostics,
+        device=device, prefetch=prefetch, metric=metric)
     counts.update(num_groups=len(groups), num_objects=len(objects), grasps_used=len(z),
                   singleton_condition_groups=sum(g['n_records'] == 1 for g in groups.values()))
     u = report['total_U']
@@ -135,7 +176,7 @@ def evaluate_dataset(inputs, *, asset_root, config=None, protocol='auto', select
     )
     within_objects = sum(n * (n - 1) // 2 for n in objects.values())
     within_scales = sum(n * (n - 1) // 2 for n in scales.values())
-    report.update(schema='dexonomy-global-pair-diversity/v1', counts=counts,
+    report.update(schema='dexonomy-global-pair-diversity/v1', metric_name=metric, counts=counts,
         feature_config=config.metadata(), hand=hand.metadata() if hand is not None else None,
         feature_manifest_sha256=manifest.hexdigest(),
         saved_global_features=feature_artifact,
@@ -155,6 +196,25 @@ def evaluate_dataset(inputs, *, asset_root, config=None, protocol='auto', select
             'cross_object_interpretation': 'Global similarity compares these descriptors directly; native mesh-axis conventions affect pose comparisons across objects.'},
         feature_loading_seconds=feature_seconds, metric_seconds=time.monotonic() - metric_started,
         elapsed_seconds=time.monotonic() - started)
+    if include_h32:
+        report['feature_config'].update(profile['weights'])
+        report['coordinate_semantics']['h32'] = (
+            'Grasp-frame mean unsigned Euclidean distance in metres from the 32 official '
+            'palm points to the scaled target mesh triangle surface.'
+        )
+    if metric == V1_1_C_NAME:
+        report['coordinate_semantics']['translation'] = (
+            'Physical palm position in metres in the object-local frame relative to '
+            'the scaled mesh area-weighted surface centroid. The position coefficient has units 1/m².'
+        )
+    if metric == V1_D_NAME:
+        report['coordinate_semantics'].pop('translation')
+        report['coordinate_semantics']['direction'] = profile['direction_definition']
+        report['feature_config']['position_block'] = 'palm_to_centroid_unit_direction'
+        report['feature_config']['palm_center_local_m'] = profile['palm_center_local_m']
+        report['feature_config']['minimum_center_distance_m'] = profile['minimum_center_distance_m']
+        report['feature_config']['translation_scale_mode'] = 'unit_direction'
+        report['feature_config'].pop('w_t', None)
     hand_metadata = report['hand'] or {}
     profile['current_keypoint_scheme'] = hand_metadata.get('keypoint_scheme', DEFAULT_KEYPOINT_SCHEME)
     profile['current_keypoint_count'] = hand_metadata.get('keypoint_count', DEFAULT_KEYPOINT_COUNT)
@@ -163,4 +223,7 @@ def evaluate_dataset(inputs, *, asset_root, config=None, protocol='auto', select
     report['implementation_version'] = __version__
     report['resource_hashes'] = {'keypoints': LANDMARK_RESOURCE_SHA256,
                                  'frozen_hand50': PROFILE_RESOURCE_SHA256}
+    if include_h32:
+        key = {V1_C_NAME: 'frozen_v1c', V1_1_C_NAME: 'frozen_v11c', V1_D_NAME: 'frozen_v1d'}[metric]
+        report['resource_hashes'][key] = profile['configuration_resource']['sha256']
     return report

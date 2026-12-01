@@ -65,6 +65,34 @@ class FrozenResidualTests(unittest.TestCase):
         torch.testing.assert_close(other[:, 1:], poses[:, 1:], rtol=1e-5, atol=2e-6)
         self.assertFalse(torch.allclose(other[:, 0], poses[:, 0]))
 
+    def test_optional_scene_reaches_three_frames_and_keeps_grasp_weights_frozen(self):
+        cfg = FrozenResidualConfig(scene_conditioning=True, grasp_steps=2, residual_width=32,
+                                   grasp_model=dict(width=32, depth=2, heads=4, tokens=8,
+                                                    backbone_channels=16, variant='object_direction_adaln_h_less'))
+        model = FrozenResidualModel(cfg, encoder_factory=FixtureEncoder)
+        c = condition(batch=1)
+        with self.assertRaisesRegex(ValueError, 'scene_mask'):
+            model.encode({k: v for k, v in c.items() if k != 'scene_mask'})
+        with self.assertRaisesRegex(ValueError, '512 target points'):
+            model.encode(dict(c, scene_mask=torch.zeros_like(c['scene_mask'])))
+        loss = FMLossModule(model)(dict(condition=c, keypoints_gt=torch.randn(1, 3, 21, 3)))
+        loss.backward()
+        self.assertTrue(all(p.grad is None and not p.requires_grad for p in model.grasp.parameters()))
+        for branch in (model.scene_encoder, model.pregrasp, model.squeeze):
+            self.assertTrue(all(p.grad is not None and p.grad.isfinite().all() for p in branch.parameters()))
+            self.assertTrue(any(p.grad.abs().sum() > 0 for p in branch.parameters()))
+        noise = torch.randn(2, 3, 21, 3)
+        before = model.scene_encoder.calls
+        sampled = sample_model(model, c, steps=2, candidates=2, noise=noise)
+        self.assertEqual(model.scene_encoder.calls, before + 1)
+        direct = sample_model(model, c, steps=2, candidates=2, noise=noise, cache_kv=False)
+        torch.testing.assert_close(sampled, direct)
+        shifted = c['scene_points'].clone()
+        shifted[c['scene_mask'] == 0] += .25
+        other = sample_model(model, dict(c, scene_points=shifted), steps=2, candidates=2, noise=noise)
+        for stage in range(3):
+            self.assertFalse(torch.allclose(sampled[:, stage], other[:, stage]))
+
     @unittest.skipUnless(os.environ.get('DEXGRASP_GPU_TESTS') == '1' and torch.cuda.is_available(),
                          'explicit GPU regression requested')
     def test_independent_cuda_streams_match_serial_integration(self):

@@ -9,14 +9,19 @@ from unittest.mock import patch
 import h5py
 import torch
 
-from dexgrasp.config import MODEL_VARIANTS, ModelConfig, load_config, model_config
-from dexgrasp.data.dataset import GraspDataset
-from dexgrasp.models.keypoint import KeypointModel
-from dexgrasp.test.inference import predict
-from dexgrasp.test.pipeline import generate
-from dexgrasp.train.objectives import fm_loss, flowmap_loss, sample_keypoints
-from dexgrasp.train.distributed import cache_training_data, cached_batch, FMLossModule
-from dexgrasp.train.runner import run, load_model, initialize_checkpoint, train_mode
+from DexGrasp.models.keypoint_flow.config import MODEL_VARIANTS, ModelConfig
+from DexGrasp.train.config import load_config, model_config
+from DexGrasp.data.hdf5 import GraspDataset
+from DexGrasp.models.keypoint_flow.model import KeypointModel
+from DexGrasp.inference.predict import predict
+from DexGrasp.inference.generate import generate
+from DexGrasp.train.objectives import fm_loss, flowmap_loss
+from DexGrasp.inference.sampling import sample_model as sample_keypoints
+from DexGrasp.train.batches import cache_training_data, cached_batch
+from DexGrasp.train.distributed import FMLossModule
+from DexGrasp.train.runner import run
+from DexGrasp.models.checkpoint import load_model
+from DexGrasp.train.initialization import initialize_checkpoint, train_mode
 from helpers import FixtureEncoder, condition, small_config, dataset_fixture, run_config
 from test_distributed import CachedFixtureEncoder
 
@@ -83,7 +88,7 @@ class AblationTests(unittest.TestCase):
                 model, c = self.model(variant), condition()
                 c['grasp_direction_cmd'].requires_grad_(True)
                 x, t = torch.randn(2, 21, 3), torch.full((2,), .4)
-                with patch('dexgrasp.models.keypoint.direction_geometry', side_effect=AssertionError('old direction path')):
+                with patch('DexGrasp.models.keypoint_flow.model.direction_geometry', side_effect=AssertionError('old direction path')):
                     output = model(x, t, model.encode(c))
                     other = model(x, t, model.encode({**c, 'grasp_direction_cmd': torch.tensor([[1., 0., 0.]]).repeat(2, 1)}))
                     self.assertFalse(torch.allclose(output, other))
@@ -155,7 +160,7 @@ class AblationTests(unittest.TestCase):
                             initialize_checkpoint(other, legacy, state['data_identity'], state['hand_spec_sha256'])
 
     def test_config_presets_use_equal_budgets_and_separate_outputs(self):
-        folder = Path(__file__).resolve().parents[1]/'configs/ablations'
+        folder = Path(__file__).resolve().parents[1]/'config/train/ablations'
         controls, runs, checkpoints = [], set(), set()
         for variant in MODEL_VARIANTS:
             cfg = load_config(folder/f'{variant}.json')
@@ -171,7 +176,7 @@ class AblationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'variant'):
             ModelConfig(**{**asdict(small_config()), 'variant': 'typo'})
         with tempfile.TemporaryDirectory() as temp:
-            cfg = json.loads((folder/'full.json').read_text())
+            cfg = load_config(folder/'full.json')
             cfg['model']['variant'] = 'typo'
             path = Path(temp)/'bad.json'
             path.write_text(json.dumps(cfg))

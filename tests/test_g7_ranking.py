@@ -2,11 +2,8 @@ import unittest
 
 import torch
 
-from pathlib import Path
-import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from rank_g7_candidates import integrate
+from DexGrasp.inference.likelihood import integrate
 
 
 class RankingTests(unittest.TestCase):

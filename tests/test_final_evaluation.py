@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 import numpy as np
 
-spec=importlib.util.spec_from_file_location('final_eval',Path(__file__).parents[1]/'scripts/evaluate_final.py')
+spec=importlib.util.spec_from_file_location('final_eval',Path(__file__).parents[1]/'scripts/2026-11-18/evaluate_final.py')
 m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
 
 class FullEvaluationTests(unittest.TestCase):
@@ -35,7 +35,7 @@ class FullEvaluationTests(unittest.TestCase):
                 m.decode_all(root, workers=1)
 
     def test_partition_and_cube_controls(self):
-        from dexgrasp.test.directions import cube_directions
+        from DexGrasp.Evaluation.directions import cube_directions
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp);rows=np.array([1,3,5,7,9]);np.save(root/'test_rows.npy',rows)
             np.save(root/'object_indices.npy',np.array([0,0,1,1,1]));np.save(root/'direction_rows.npy',np.array([1,5]))
@@ -56,7 +56,7 @@ class FullEvaluationTests(unittest.TestCase):
                 np.testing.assert_array_equal(block[26],[0,0,1])
 
     def test_aggregate_retains_failures(self):
-        from dexgrasp.test.directions import cube_directions
+        from DexGrasp.Evaluation.directions import cube_directions
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp);(root/'A').mkdir()
             m.save(root/'split_protocol.json',dict(object_groups={'x':'x','y':'y'}))

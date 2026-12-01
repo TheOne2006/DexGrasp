@@ -3,8 +3,8 @@ import tempfile
 import unittest
 from pathlib import Path
 import numpy as np
-from dexgrasp.data.formal_corpus import batched_fk, Groups, verified_packed_identity
-from dexgrasp.geometry.hand import URDFHand
+from DexGrasp.data.formal_corpus import batched_fk, Groups, verified_packed_identity
+from DexGrasp.geometry.hand import URDFHand
 
 class FormalCorpusTests(unittest.TestCase):
     def test_transitive_identity_groups(self):
@@ -20,7 +20,9 @@ class FormalCorpusTests(unittest.TestCase):
         np.testing.assert_allclose(batched_fk(hand,q),np.stack([hand.fk(row) for row in q]),atol=1e-12)
     def test_paired_split_exactly_matches_official_ids(self):
         from helpers import hand_fixture
-        from dexgrasp.data.dataset import STAGE_ORDER, official_test_objects, sha256
+        from DexGrasp.geometry.frames import STAGE_ORDER
+        from DexGrasp.data.audit import official_test_objects
+        from DexGrasp.artifacts import sha256
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             hand = URDFHand(hand_fixture(root))

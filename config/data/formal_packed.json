@@ -1,0 +1,5 @@
+{
+  "dataset_format": "packed",
+  "dataset_root": "../../../data/2026-11-11/sharpa_formal_20261111/local_cache",
+  "hand_spec": "../../../data/2026-11-11/sharpa_formal_20261111/local_cache/hand/hand_spec.json"
+}

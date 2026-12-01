@@ -6,8 +6,8 @@ import tempfile
 import unittest
 import numpy as np
 import torch
-from dexgrasp.data.packed import PackedTrainingDataset
-from dexgrasp.train.distributed import training_collate
+from DexGrasp.data.packed import PackedTrainingDataset
+from DexGrasp.train.batches import training_collate
 
 
 class PackedTests(unittest.TestCase):

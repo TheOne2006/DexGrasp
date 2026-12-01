@@ -13,8 +13,34 @@ dependencies = ["torch>=2.2", "numpy==2.3.1", "h5py>=3.9", "scipy>=1.10"]
 mesh = ["trimesh>=4"]
 eval = ["mujoco>=3.12,<4.1", "trimesh>=4", "rtree", "coacd==1.0.7"]
 
+simulation = [
+    "torch>=2.5.1,<3",
+    "scipy>=1.15.3,<2",
+    "mujoco>=3.12,<3.18",
+    "mujoco-warp>=3.12,<3.18",
+    "warp-lang>=1.16,<1.20",
+    "trimesh>=4.5.3,<5",
+    "rtree>=1.0",
+    "imageio>=2.37,<3",
+    "qpsolvers[clarabel]>=4.13,<5",
+    "clarabel==0.11.1",
+    "transforms3d==0.4.2",
+    "hydra-core>=1.3.8,<1.4",
+    "ruamel.yaml>=0.19.1,<0.20",
+]
+
 [project.scripts]
-dexgrasp = "dexgrasp.__main__:main"
+dexgrasp = "DexGrasp.__main__:main"
+
+dexgrasp-generate = "DexGrasp.simulation.generation:main"
+dexgrasp-diversity = "DexGrasp.Evaluation.diversity.__main__:main"
 
 [tool.setuptools.packages.find]
-include = ["dexgrasp", "dexgrasp.*"]
+include = ["DexGrasp", "DexGrasp.*", "config", "config.simulation"]
+namespaces = false
+
+[tool.setuptools.package-data]
+config = ["**/*.json"]
+"config.simulation" = ["*.yaml", "*.json", "hand/*.yaml", "op/*.yaml", "examples/*/*.json", "environments/*.txt"]
+"DexGrasp.Evaluation.diversity" = ["resources/*.json", "resources/*.txt"]
+"DexGrasp.simulation" = ["NOTICE.md", "SOURCES.json", "licenses/*.txt"]

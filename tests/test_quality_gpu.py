@@ -1,16 +1,13 @@
 """Contact reduction semantics: missing fingers, palm penetration, self contacts."""
 import os
-from pathlib import Path
-import sys
 import unittest
 import numpy as np
-sys.path.insert(0,str(Path(__file__).parents[1]/'scripts'))
 
 @unittest.skipUnless(os.getenv('DEXGRASP_GPU_TESTS')=='1','explicit GPU test opt-in')
 class QualityGPU(unittest.TestCase):
     def test_world_isolation_and_signed_distances(self):
         import warp as wp
-        from quality_kernels import reduce_contacts
+        from DexGrasp.Evaluation.contact_kernels import reduce_contacts
         wp.set_device('cuda:0')
         # Geoms: finger0, finger1, palm, object. Hand-self penetration is ignored.
         cats=wp.array([0,1,-1,5],dtype=int)

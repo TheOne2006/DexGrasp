@@ -1,6 +1,4 @@
 import json
-import shutil
-from copy import deepcopy
 from pathlib import Path
 import pickle
 import tempfile
@@ -9,14 +7,16 @@ import h5py
 import numpy as np
 import torch
 from torch.utils.data import DataLoader
-from dexgrasp.data.dataset import GraspDataset, audit_dataset, read_split, checkpoint_identity_matches, sha256
-from dexgrasp.data.prepare import prepare_dataset
+from DexGrasp.data.hdf5 import GraspDataset
+from DexGrasp.data.audit import audit_dataset
+from DexGrasp.data.splits import read_split
+from DexGrasp.data.prepare import prepare_dataset
 from helpers import dataset_fixture
 
 
 class DataTests(unittest.TestCase):
     def test_deep_audit_receipt_rechecks_contents_and_splits(self):
-        from dexgrasp.data.audit_receipt import create_receipt, verified_identity
+        from DexGrasp.data.audit_receipt import create_receipt, verified_identity
         receipt = create_receipt(self.root)
         path = self.root/'audit.json'
         path.write_text(json.dumps(receipt))
@@ -52,23 +52,7 @@ class DataTests(unittest.TestCase):
         self.root = Path(self.temp.name)/'dataset'
         dataset_fixture(self.root)
 
-    def test_legacy_split_migration_preserves_identity_and_rejects_changes(self):
-        archive = self.root/'split_history/three_way_v1'
-        archive.mkdir(parents=True)
-        shutil.copy2(self.root/'splits/train.jsonl', archive/'train.jsonl')
-        rows = (self.root/'splits/test.jsonl').read_text().splitlines(keepends=True)
-        (archive/'val.jsonl').write_text(rows[0])
-        (archive/'test.jsonl').write_text(rows[1])
-        current = audit_dataset(self.root)
-        old = deepcopy(current)
-        old['samples'] = {'train': 2, 'val': 1, 'test': 1}
-        old['split_sha256'] = {s: sha256(archive/f'{s}.jsonl') for s in old['samples']}
-        self.assertTrue(checkpoint_identity_matches(old, current, self.root))
-        bad = deepcopy(current)
-        bad['hand_spec_sha256'] = 'changed'
-        self.assertFalse(checkpoint_identity_matches(old, bad, self.root))
-        (self.root/'splits/test.jsonl').write_text(rows[0])
-        self.assertFalse(checkpoint_identity_matches(old, current, self.root))
+    def test_validation_is_not_a_named_split(self):
         with self.assertRaisesRegex(ValueError, 'train or test'):
             read_split(self.root, 'val')
 

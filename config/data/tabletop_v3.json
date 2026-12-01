@@ -1,0 +1,5 @@
+{
+  "dataset_format": "data_v2",
+  "dataset_root": "../../../data/2026-11-28/tabletop_data_v2_20261128_seed42",
+  "hand_spec": "../../../data/2026-11-28/tabletop_data_v2_20261128_seed42/hand/hand_spec.json"
+}

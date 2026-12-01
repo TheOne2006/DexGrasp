@@ -4,10 +4,11 @@ import os
 import unittest
 from dataclasses import replace
 import torch
-from dexgrasp.config import DEFAULT_RUN
-from dexgrasp.models.encoders import farthest_point_indices
-from dexgrasp.models.keypoint import ConditionalBlock, KeypointModel
-from dexgrasp.train.execution import configure_execution
+from DexGrasp.train.config import DEFAULT_RUN
+from DexGrasp.models.shared.geometry_encoder import farthest_point_indices
+from DexGrasp.models.shared.transformer import ConditionalBlock
+from DexGrasp.models.keypoint_flow.model import KeypointModel
+from DexGrasp.models.registry import configure_execution
 from helpers import condition, small_config, FixtureEncoder
 
 
@@ -65,7 +66,7 @@ class RematerializedTransformerTests(unittest.TestCase):
 class ExecutionTests(unittest.TestCase):
     def test_selected_sparse_gather_matches_slice_forward_and_backward(self):
         import MinkowskiEngine as ME
-        from dexgrasp.models.encoders import selected_point_features
+        from DexGrasp.models.shared.geometry_encoder import selected_point_features
         torch.manual_seed(42)
         points = torch.randn(2, 1024, 3, device='cuda')*4
         coordinates = torch.cat((torch.arange(2, device='cuda').repeat_interleave(1024)[:, None],
@@ -87,7 +88,7 @@ class ExecutionTests(unittest.TestCase):
         torch.testing.assert_close(grad_actual, grad_expected, rtol=1e-5, atol=1e-6)
 
     def test_fused_fps_matches_reference_including_ties(self):
-        from dexgrasp.models.fps_triton import farthest_point_indices_triton
+        from DexGrasp.models.backends.fps_triton import farthest_point_indices_triton
         torch.manual_seed(42)
         for size in (17, 1024, 2048):
             for kind in ('random', 'zero', 'duplicates'):

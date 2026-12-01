@@ -4,12 +4,13 @@ from pathlib import Path
 import numpy as np
 import torch
 from torch import nn
-from dexgrasp.config import ModelConfig, DEFAULT_RUN
-from dexgrasp.data.dataset import sha256
-from dexgrasp.data.prepare import ShardWriter
-from dexgrasp.geometry.hand import URDFHand
-from dexgrasp.geometry.mesh import sample_observation
-from dexgrasp.models.encoders import farthest_point_indices
+from DexGrasp.models.keypoint_flow.config import ModelConfig
+from DexGrasp.train.config import DEFAULT_RUN
+from DexGrasp.artifacts import sha256
+from DexGrasp.data.prepare import ShardWriter
+from DexGrasp.geometry.hand import URDFHand
+from DexGrasp.geometry.mesh import sample_observation
+from DexGrasp.models.shared.geometry_encoder import farthest_point_indices
 
 torch.set_num_threads(1)
 

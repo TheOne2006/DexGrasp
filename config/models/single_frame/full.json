@@ -1,0 +1,11 @@
+{
+  "width": 512,
+  "depth": 8,
+  "heads": 8,
+  "tokens": 128,
+  "backbone_channels": 512,
+  "keypoints": 21,
+  "coord_scale_m": 0.2,
+  "voxel_size_m": 0.005,
+  "variant": "full"
+}

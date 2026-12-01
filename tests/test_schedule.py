@@ -1,7 +1,7 @@
 import unittest
 from types import SimpleNamespace
-from dexgrasp.config import DEFAULT_RUN
-from dexgrasp.train.schedule import learning_rate, apply_learning_rate
+from DexGrasp.train.config import DEFAULT_RUN
+from DexGrasp.train.schedule import learning_rate, apply_learning_rate
 
 class ScheduleTests(unittest.TestCase):
     def setUp(self):

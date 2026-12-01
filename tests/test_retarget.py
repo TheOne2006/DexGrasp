@@ -3,8 +3,8 @@ import unittest
 import numpy as np
 from scipy.spatial.transform import Rotation
 from helpers import hand_fixture
-from dexgrasp.geometry.hand import URDFHand
-from dexgrasp.data.retarget import retarget, SHADOW_FROM_SHARPA
+from DexGrasp.geometry.hand import URDFHand
+from DexGrasp.data.retarget import retarget, SHADOW_FROM_SHARPA
 
 class RetargetTests(unittest.TestCase):
     def test_bounded_fit_and_world_frame_equivariance(self):

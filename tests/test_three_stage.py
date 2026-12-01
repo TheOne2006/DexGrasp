@@ -12,18 +12,26 @@ import h5py
 import numpy as np
 import torch
 
-from dexgrasp.config import load_config
-from dexgrasp.models.config import BlockConditions, ModelConfig, STAGE_ORDER
-from dexgrasp.data.dataset import ThreeStageDataset, audit_dataset, sha256
-from dexgrasp.geometry.hand import URDFHand
-from dexgrasp.models.keypoint import KeypointModel
-from dexgrasp.models.registry import MODEL_BRANCHES, ModelBranch
-from dexgrasp.test.inference import predict
-from dexgrasp.test.physics_input import export_request
-from dexgrasp.test.pipeline import generate, decode_file, evaluate
-from dexgrasp.train.distributed import FMLossModule, streaming_loader
-from dexgrasp.train.objectives import fm_pair, flowmap_loss
-from dexgrasp.train.runner import load_model, run
+from DexGrasp.train.config import load_config
+from DexGrasp.models.shared.conditioning import BlockConditions
+from DexGrasp.models.keypoint_flow.config import ModelConfig
+from DexGrasp.geometry.frames import STAGE_ORDER
+from DexGrasp.data.hdf5 import ThreeStageDataset
+from DexGrasp.data.audit import audit_dataset
+from DexGrasp.artifacts import sha256
+from DexGrasp.geometry.hand import URDFHand
+from DexGrasp.models.keypoint_flow.model import KeypointModel
+from DexGrasp.models.registry import MODEL_BRANCHES, ModelBranch
+from DexGrasp.inference.predict import predict
+from DexGrasp.Evaluation.physics_input import export_request
+from DexGrasp.inference.generate import generate
+from DexGrasp.inference.decode import decode_file
+from DexGrasp.Evaluation.outcomes import evaluate
+from DexGrasp.train.distributed import FMLossModule
+from DexGrasp.train.batches import streaming_loader
+from DexGrasp.train.objectives import fm_pair, flowmap_loss
+from DexGrasp.models.checkpoint import load_model
+from DexGrasp.train.runner import run
 from helpers import FixtureEncoder, condition, dataset_fixture, small_config, run_config
 
 
@@ -75,7 +83,7 @@ def paired_shard(root, calibrated_hand=None):
 
 class ThreeStageModelTests(unittest.TestCase):
     def test_loop_matches_unrolled_outputs_and_sums_shared_gradients(self):
-        recipe = Path(__file__).resolve().parents[1]/'configs/loop/A1.json'
+        recipe = Path(__file__).resolve().parents[1]/'config/models/loop/A1.json'
         cfg = replace(ModelConfig.from_file(recipe), width=32, heads=4, tokens=8, backbone_channels=16)
         self.assertEqual(cfg.block_order, (0, 1, 2, 1, 2, 1, 2, 3))
         tied = KeypointModel(cfg, encoder_factory=FixtureEncoder)
@@ -110,13 +118,13 @@ class ThreeStageModelTests(unittest.TestCase):
             self.assertEqual(len(outputs), 3)
             torch.testing.assert_close(outputs[-1], tied(state, time, cached))
         batch = dict(condition=inputs, keypoints_gt=state)
-        with patch('dexgrasp.train.objectives.fm_pair', return_value=(state, time, state)):
+        with patch('DexGrasp.train.objectives.fm_pair', return_value=(state, time, state)):
             loss = FMLossModule(tied)(batch)
         expected = sum(w * (v-state).square().mean() for w, v in zip((.25,.25,.5), outputs))
         torch.testing.assert_close(loss, expected)
 
     def test_scene_conditioned_middle_pair_changes_all_three_outputs(self):
-        recipes = Path(__file__).resolve().parents[1]/'configs/loop'
+        recipes = Path(__file__).resolve().parents[1]/'config/models/loop'
         base = ModelConfig.from_file(recipes/'A1_middle_pair.json')
         cfg = ModelConfig.from_file(recipes/'A1_middle_pair_scene.json')
         self.assertEqual(cfg, replace(base, scene_conditioning=True))
@@ -141,8 +149,8 @@ class ThreeStageModelTests(unittest.TestCase):
             self.assertTrue(any(p.grad.abs().sum() > 0 for p in module.parameters()))
 
     def test_november_pair_recipes_and_shared_grasp_bias(self):
-        root = Path(__file__).resolve().parents[1] / 'configs/paired_1125'
-        self.assertEqual({p.stem for p in root.glob('*.json')}, {g+n for g in 'ABCD' for n in '12'})
+        root = Path(__file__).resolve().parents[1] / 'config/models/paired'
+        self.assertEqual({p.stem for p in root.glob('*.json')}, {g+n for g in 'ABD' for n in '12'})
         absolute = torch.randn(2, 3, 21, 3)
         for path in sorted(root.glob('*.json')):
             cfg = ModelConfig.from_file(path, hand_reference_length_m=.204)
@@ -272,13 +280,13 @@ class ThreeStageModelTests(unittest.TestCase):
             replace(cfg, conditioning=dict(direction_adaln=True, adaln=False))
 
     def test_model_files_and_separate_training_config(self):
-        folder = Path(__file__).resolve().parents[1]/'configs/three_stage_v2'
+        folder = Path(__file__).resolve().parents[1]/'config/models/three_stage'
         files = sorted(folder.glob('[1-4]_*.json'))
         presets = [ModelConfig.from_file(path, hand_reference_length_m=.204) for path in files]
         self.assertEqual([(mc.geometry_bias, mc.direction_adaln, mc.use_gap) for mc in presets],
                          [(True, False, False), (True, False, True), (False, True, False), (False, True, True)])
         self.assertEqual(ModelConfig.from_file(files[0]).state_shape, (3, 21, 3))
-        template = folder.parent/'train/three_stage_v2.template.json'
+        template = folder.parents[1]/'train/three_stage_v2.template.json'
         settings = json.loads(template.read_text())
         self.assertEqual((settings['microbatch_size_per_device'], settings['gradient_accumulation_steps'],
                           settings['checkpoint_transformer_blocks']), (840, 1, 2))

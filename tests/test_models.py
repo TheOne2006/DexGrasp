@@ -2,11 +2,13 @@ import importlib.util
 import unittest
 from unittest.mock import patch
 import torch
-from dexgrasp.models.keypoint import KeypointModel, Attention, direction_geometry
-from dexgrasp.models.encoders import farthest_point_indices, GeometryEncoder
-from dexgrasp.train.objectives import (fm_pair, fm_loss, sample_keypoints, ode_trajectory,
-                                       interval_pairs, flowmap_loss)
-from dexgrasp.test.inference import predict
+from DexGrasp.models.keypoint_flow.model import KeypointModel
+from DexGrasp.models.shared.attention import Attention
+from DexGrasp.models.shared.conditioning import direction_geometry
+from DexGrasp.models.shared.geometry_encoder import farthest_point_indices, GeometryEncoder
+from DexGrasp.train.objectives import fm_pair, fm_loss, ode_trajectory, interval_pairs, flowmap_loss
+from DexGrasp.inference.sampling import sample_model as sample_keypoints
+from DexGrasp.inference.predict import predict
 from helpers import FixtureEncoder, condition, small_config
 
 

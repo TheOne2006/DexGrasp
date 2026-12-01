@@ -6,14 +6,14 @@ from pathlib import Path
 from dataclasses import asdict, replace
 import torch
 from torch.nn import functional as F
-from dexgrasp.models.keypoint import centered_attention
-from dexgrasp.train.recovery import validate_recovery
+from DexGrasp.models.shared.attention import centered_attention
+from DexGrasp.train.recovery import validate_recovery
 
 
 class AttentionRecoveryTests(unittest.TestCase):
     def test_checkpoint_load_preserves_numerical_backend_for_inference(self):
-        from dexgrasp.models.keypoint import KeypointModel
-        from dexgrasp.train.runner import load_model
+        from DexGrasp.models.keypoint_flow.model import KeypointModel
+        from DexGrasp.models.checkpoint import load_model
         from helpers import FixtureEncoder, small_config
         model = KeypointModel(replace(small_config(), self_attention_backend='centered_fp32'),
                               encoder_factory=FixtureEncoder)

@@ -1,0 +1,5 @@
+{
+  "dataset_format": "data_v1",
+  "dataset_root": "../../../data/2026-11-10/sharpa_dexonomy_1k_v1",
+  "hand_spec": "../../../data/2026-11-10/sharpa_dexonomy_1k_v1/hand/hand_spec.json"
+}

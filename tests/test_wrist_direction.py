@@ -4,10 +4,12 @@ import tempfile
 import unittest
 import numpy as np
 
-from dexgrasp.geometry.direction import hand_direction, direction_definition, WRIST_Z
-from dexgrasp.geometry.hand import URDFHand, rotation_axis
-from dexgrasp.geometry.decode import decode_keypoints
-from dexgrasp.data.dataset import GraspDataset, validate_grasp, audit_dataset, sha256
+from DexGrasp.geometry.direction import hand_direction, direction_definition, WRIST_Z
+from DexGrasp.geometry.hand import URDFHand, rotation_axis
+from DexGrasp.geometry.inverse_kinematics import decode_keypoints
+from DexGrasp.data.hdf5 import GraspDataset, validate_grasp
+from DexGrasp.data.audit import audit_dataset
+from DexGrasp.artifacts import sha256
 from helpers import dataset_fixture
 import h5py
 

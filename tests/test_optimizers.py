@@ -2,10 +2,10 @@
 from dataclasses import replace
 import unittest
 import torch
-from dexgrasp.config import DEFAULT_RUN
-from dexgrasp.models.keypoint import KeypointModel
-from dexgrasp.train.optimizers import make_optimizer, parameter_groups
-from dexgrasp.vendor.muon import _zeropower_via_newtonschulz, _adjust_lr
+from DexGrasp.train.config import DEFAULT_RUN
+from DexGrasp.models.keypoint_flow.model import KeypointModel
+from DexGrasp.train.optimizers import make_optimizer, parameter_groups
+from DexGrasp.models.vendor.muon import _zeropower_via_newtonschulz, _adjust_lr
 from helpers import small_config, FixtureEncoder
 
 

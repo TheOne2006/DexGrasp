@@ -4,16 +4,17 @@ from pathlib import Path
 from unittest.mock import patch
 
 import torch
-from dexgrasp.models.config import read_model_settings
-from dexgrasp.models.frozen_residual import FrozenResidualConfig, FrozenResidualModel
-from dexgrasp.models.registry import sample_model
-from dexgrasp.train.distributed import FMLossModule
+from DexGrasp.models.keypoint_flow.config import read_model_settings
+from DexGrasp.models.frozen_grasp_residual.config import FrozenResidualConfig
+from DexGrasp.models.frozen_grasp_residual.model import FrozenResidualModel
+from DexGrasp.inference.sampling import sample_model
+from DexGrasp.train.distributed import FMLossModule
 from helpers import FixtureEncoder, condition
 
 
 class FrozenResidualTests(unittest.TestCase):
     def test_branch_sizes_and_unversioned_checkpoint_defaults(self):
-        root = Path(__file__).resolve().parents[1] / 'configs' / 'frozen_residual'
+        root = Path(__file__).resolve().parents[1] / 'config' / 'models' / 'frozen_residual'
         for name, depth, width, heads, count in (
             ('B_fixed_2x256', 2, 256, 4, 3_169_283),
             ('B_fixed_4x256', 4, 256, 4, 5_936_131),

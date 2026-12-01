@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from scripts.sweep_fake_batches import exact_boundary, main, standard_boundary
+from scripts.tools.sweep_fake_batches import exact_boundary, main, standard_boundary
 
 
 class MicrobatchSweepTests(unittest.TestCase):
@@ -49,7 +49,7 @@ class MicrobatchSweepTests(unittest.TestCase):
                 report.write_text(json.dumps({'samples_per_second': {840: 3700, 800: 3800}[batch]}))
                 return subprocess.CompletedProcess(command, 0)
             with patch('sys.argv', ['sweep', '--output-dir', str(output), '--batches', '840', '960', '800']), \
-                    patch('scripts.sweep_fake_batches.subprocess.run', side_effect=measure), patch('builtins.print'):
+                    patch('scripts.tools.sweep_fake_batches.subprocess.run', side_effect=measure), patch('builtins.print'):
                 main()
             result = json.loads((output/'throughput.json').read_text())
             self.assertEqual((result['fastest_per_gpu'], result['fastest_global']), (800, 3200))

@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import patch
 import torch
 
-from dexgrasp.train.checkpoints import atomic_checkpoint, retain_live_checkpoint
+from DexGrasp.train.checkpoints import atomic_checkpoint, retain_live_checkpoint
 
 
 class CheckpointRetentionTests(unittest.TestCase):
@@ -45,7 +45,7 @@ class CheckpointRetentionTests(unittest.TestCase):
 
     def test_failed_serialization_preserves_existing_files(self):
         self.save(1000)
-        with patch('dexgrasp.train.checkpoints.torch.save', side_effect=OSError('disk full')):
+        with patch('DexGrasp.train.checkpoints.torch.save', side_effect=OSError('disk full')):
             with self.assertRaises(OSError):
                 self.save(2000)
         self.assertEqual(self.read(self.last)['step'], 1000)
@@ -74,7 +74,7 @@ class CheckpointRetentionTests(unittest.TestCase):
             replacement.replace(self.last)
             return original_load(path, **kwargs)
 
-        with patch('dexgrasp.train.checkpoints.torch.load', side_effect=replace_during_read):
+        with patch('DexGrasp.train.checkpoints.torch.load', side_effect=replace_during_read):
             destination, _ = retain_live_checkpoint(self.last)
         self.assertEqual(self.read(destination)['step'], 1000)
         self.assertEqual(self.read(self.last)['step'], 2000)

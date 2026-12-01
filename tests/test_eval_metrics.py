@@ -4,10 +4,11 @@ from pathlib import Path
 import numpy as np
 
 from helpers import hand_fixture
-from dexgrasp.geometry.hand import URDFHand
-from dexgrasp.test.metrics import reconstruction_metrics, joint_diversity, decode_metrics, summarize
-from dexgrasp.test.formal import select_conditions, official_hand, compare, write_json
-from dexgrasp.data.dataset import sha256
+from DexGrasp.geometry.hand import URDFHand
+from DexGrasp.geometry.inverse_kinematics import reconstruction_metrics
+from DexGrasp.Evaluation.metrics import joint_diversity, decode_metrics, summarize
+from DexGrasp.Evaluation.formal import select_conditions, official_hand, compare, write_json
+from DexGrasp.artifacts import sha256
 
 
 class EvaluationMetricsTests(unittest.TestCase):

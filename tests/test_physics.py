@@ -6,7 +6,7 @@ import mujoco
 import numpy as np
 from scipy.spatial.transform import Rotation
 
-from dexgrasp.test.physics import contact_metrics, pose_error, pca_diversity, PoseEvaluator
+from DexGrasp.simulation.pose import contact_metrics, pose_error, pca_diversity, PoseEvaluator
 
 
 class PhysicsMetricsTests(unittest.TestCase):
@@ -87,7 +87,7 @@ class PhysicsMetricsTests(unittest.TestCase):
             data.time += .004*nstep
             if data.time > 1.01:
                 applied.append(tuple(data.xfrc_applied[0,:3]))
-        with patch('dexgrasp.test.physics.mujoco.mj_step',side_effect=step):
+        with patch('DexGrasp.simulation.pose.mujoco.mj_step',side_effect=step):
             result=e.evaluate(np.eye(3),np.zeros(3),np.zeros(22))
         self.assertTrue(result['single_pose_force_success'])
         self.assertEqual(len(set(applied)),6)
@@ -99,7 +99,7 @@ class PhysicsMetricsTests(unittest.TestCase):
             data.time += .004*nstep
             if data.xfrc_applied[0,1] < 0:
                 data.qpos[0]=.051
-        with patch('dexgrasp.test.physics.mujoco.mj_step',side_effect=step):
+        with patch('DexGrasp.simulation.pose.mujoco.mj_step',side_effect=step):
             result=e.evaluate(np.eye(3),np.zeros(3),np.zeros(22))
         self.assertFalse(result['single_pose_force_success'])
         self.assertEqual(len(result['force_trials']),5)
@@ -108,7 +108,7 @@ class PhysicsMetricsTests(unittest.TestCase):
     def test_severe_initial_penetration_is_counted_as_failure_without_simulation(self):
         e=self.force_fixture()
         e.geometry=lambda:contact_metrics([('object','right_index_DP',-.011)])
-        with patch('dexgrasp.test.physics.mujoco.mj_step') as step:
+        with patch('DexGrasp.simulation.pose.mujoco.mj_step') as step:
             result=e.evaluate(np.eye(3),np.zeros(3),np.zeros(22))
         self.assertTrue(result['simulation_evaluated'])
         self.assertFalse(result['single_pose_force_success'])

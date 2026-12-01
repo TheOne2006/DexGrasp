@@ -2,10 +2,10 @@
 import unittest
 from unittest.mock import patch
 import torch
-from dexgrasp.train.distributed import (GlobalBatchStream, cached_batch, FMLossModule,
-                                      StreamBatchSampler, local_device_index)
-from dexgrasp.models.keypoint import KeypointModel
-from dexgrasp.models.encoders import farthest_point_indices
+from DexGrasp.train.batches import GlobalBatchStream, cached_batch, StreamBatchSampler
+from DexGrasp.train.distributed import FMLossModule, local_device_index
+from DexGrasp.models.keypoint_flow.model import KeypointModel
+from DexGrasp.models.shared.geometry_encoder import farthest_point_indices
 from helpers import FixtureEncoder, small_config, condition
 
 

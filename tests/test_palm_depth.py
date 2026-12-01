@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from dexgrasp.geometry.palm_depth import PalmSurfaceDepth
+from DexGrasp.geometry.palm_depth import PalmSurfaceDepth
 
 
 class PalmSurfaceDepthTest(unittest.TestCase):

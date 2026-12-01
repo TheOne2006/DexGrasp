@@ -1,0 +1,5 @@
+{
+  "dataset_format": "packed_v2",
+  "dataset_root": "../../../data/2026-11-18/floating_v2_frozen3824433_20261118",
+  "hand_spec": "../../../data/2026-11-18/floating_v2_frozen3824433_20261118/hand/hand_spec.json"
+}

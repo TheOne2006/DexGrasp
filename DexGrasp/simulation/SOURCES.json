@@ -1,0 +1,702 @@
+{
+  "source_commit": "9c220bd8127eb0a1afd76e9c7ab5b48abf92d277",
+  "upstream_commit": "d561ff9df8545deef7a3f9e7cfb4045ef66f6913",
+  "files": [
+    {
+      "source": "dexonomy/__init__.py",
+      "destination": "DexGrasp/simulation/__init__.py",
+      "original_sha256": "913849b5da31974fc6dee1d3e8e6f1913ea923f4df4c6aad8ca781fcfd44becf",
+      "current_sha256": "913849b5da31974fc6dee1d3e8e6f1913ea923f4df4c6aad8ca781fcfd44becf",
+      "modified": false
+    },
+    {
+      "source": "dexonomy/acceptance_audit.py",
+      "destination": "DexGrasp/simulation/acceptance_audit.py",
+      "original_sha256": "a277ed5c4be77758728dc263d44fef7b36044efd2b2c6eb95d2e67cf3d414644",
+      "current_sha256": "ed88c52ab4f4c6ad3a038b2216ac120129bc66fb2d1f82fc70abc17a7efd0080",
+      "modified": true
+    },
+    {
+      "source": "dexonomy/cli.py",
+      "destination": "DexGrasp/simulation/cli.py",
+      "original_sha256": "b6e03e2ace39d8f58c44764f731c28bf265e55c31b5bae7d17bd0cc904ebb4d9",
+      "current_sha256": "a30671339f98527d5f1a8cbffc02d57d6edd77b274d9f1130d52cc061a9b5098",
+      "modified": true
+    },
+    {
+      "source": "dexonomy/config/__init__.py",
+      "destination": "config/simulation/__init__.py",
+      "original_sha256": "913849b5da31974fc6dee1d3e8e6f1913ea923f4df4c6aad8ca781fcfd44becf",
+      "current_sha256": "ce9236176b095a87a507d30c47c55618c1a6189be86f899c5b0c8c1a2325ad6e",
+      "modified": true
+    },
+    {
+      "source": "dexonomy/config/asset_manifest.json",
+      "destination": "config/simulation/asset_manifest.json",
+      "original_sha256": "862efbea3ee2b0095a8a71989ca7d7387ea2af316dc01ae73f9ebd33b4ba8d04",
+      "current_sha256": "862efbea3ee2b0095a8a71989ca7d7387ea2af316dc01ae73f9ebd33b4ba8d04",
+      "modified": false
+    },
+    {
+      "source": "dexonomy/config/base.yaml",
+      "destination": "config/simulation/base.yaml",
+      "original_sha256": "fa6eea077b4cb3f76f4f757d530233fd386bf00522f849a0b3dc74be1bd8c60d",
+      "current_sha256": "a108fa553f5185e52843e28cbdedc36a094da1c1d58d10f233c60bd3a4a6fe7e",
+      "modified": true
+    },
+    {
+      "source": "dexonomy/config/hand/sharpa_v2.yaml",
+      "destination": "config/simulation/hand/sharpa_v2.yaml",
+      "original_sha256": "521fbd0be6dc128687e994d5624073eab1cc4863e206eeab2b2430b7aaba1ff9",
+      "current_sha256": "521fbd0be6dc128687e994d5624073eab1cc4863e206eeab2b2430b7aaba1ff9",
+      "modified": false
+    },
+    {
+      "source": "dexonomy/config/op/eval.yaml",
+      "destination": "config/simulation/op/eval.yaml",
+      "original_sha256": "d98e6461eb7a6f4877e704e8e437b16cc8367054bc298d416300e68249a6b02a",
+      "current_sha256": "d98e6461eb7a6f4877e704e8e437b16cc8367054bc298d416300e68249a6b02a",
+      "modified": false
+    },
+    {
+      "source": "dexonomy/config/op/grasp.yaml",
+      "destination": "config/simulation/op/grasp.yaml",
+      "original_sha256": "b4046f498ef1d58dc1ae2e5b4e8aeba5e262c8bc523d7e0462920d116dac29bd",
+      "current_sha256": "b438b1897c510fa5ce876413ffa9354a907c435088c183e8fa321367f5ab9539",
+      "modified": true
+    },
+    {
+      "source": "dexonomy/config/op/grasp_admm.yaml",
+      "destination": "config/simulation/op/grasp_admm.yaml",
+      "original_sha256": "f33cd858f7c1bd1f0e26d5b9f1e138582c9384f5ead6b90042115b0482ffa819",
+      "current_sha256": "29dea435e3784d7a76dd5095d5e685c72eed2aefc8edacff00349dfebfddf5d6",
+      "modified": true
+    },
+    {
+      "source": "dexonomy/config/op/init.yaml",
+      "destination": "config/simulation/op/init.yaml",
+      "original_sha256": "9c06a14286d57f8577466a8a34aef02450dab40784ce6ae9f531018f193e5758",
+      "current_sha256": "75fa33f6e08aac0fb3dc2249f44f59368c5ec35a1215ef0f024d03a08cc71cdf",
+      "modified": true
+    },
+    {
+      "source": "dexonomy/data/__init__.py",
+      "destination": "DexGrasp/simulation/data/__init__.py",
+      "original_sha256": "913849b5da31974fc6dee1d3e8e6f1913ea923f4df4c6aad8ca781fcfd44becf",
+      "current_sha256": "913849b5da31974fc6dee1d3e8e6f1913ea923f4df4c6aad8ca781fcfd44becf",
+      "modified": false
+    },
+    {
+      "source": "dexonomy/data/family_pool.py",
+      "destination": "DexGrasp/simulation/data/family_pool.py",
+      "original_sha256": "eb27412c85d0758b3ccbc097ee541e49a240f7340d95375494a29833c16a5d6e",
+      "current_sha256": "eb27412c85d0758b3ccbc097ee541e49a240f7340d95375494a29833c16a5d6e",
+      "modified": false
+    },
+    {
+      "source": "dexonomy/data/hand_loader.py",
+      "destination": "DexGrasp/simulation/data/hand_loader.py",
+      "original_sha256": "4822580fedfb34e6874346223fe9e8c9bba08f8da0caacab971147349ace6646",
+      "current_sha256": "0e8d05e880bd01e2176f77d300758cb5acfceeefc4e7767f454e702d8fe86fc8",
+      "modified": true
+    },
+    {
+      "source": "dexonomy/data/obj_loader.py",
+      "destination": "DexGrasp/simulation/data/obj_loader.py",
+      "original_sha256": "2484ec49d0ff539246c4776648046153736e9765e78ba5af74bb0ad15e17e27e",
+      "current_sha256": "71796074de51011a16c48446a774f9dfb29d60f0025aca3651b56b090e8bcb1f",
+      "modified": true
+    },
+    {
+      "source": "dexonomy/night_contracts.py",
+      "destination": "DexGrasp/simulation/night_contracts.py",
+      "original_sha256": "ac50884b5824ed5435d22eced8beac0c54a6686b34e991c9cbd17a15f2ec71e0",
+      "current_sha256": "ac50884b5824ed5435d22eced8beac0c54a6686b34e991c9cbd17a15f2ec71e0",
+      "modified": false
+    },
+    {
+      "source": "dexonomy/op/__init__.py",
+      "destination": "DexGrasp/simulation/op/__init__.py",
+      "original_sha256": "913849b5da31974fc6dee1d3e8e6f1913ea923f4df4c6aad8ca781fcfd44becf",
+      "current_sha256": "913849b5da31974fc6dee1d3e8e6f1913ea923f4df4c6aad8ca781fcfd44becf",
+      "modified": false
+    },
+    {
+      "source": "dexonomy/op/eval_force_closure_warp.py",
+      "destination": "DexGrasp/simulation/op/eval_force_closure_warp.py",
+      "original_sha256": "26091d034c23858c32ea5cf9f7093e2f965f05a0c359e3c3fb7e3e1011beff06",
+      "current_sha256": "f9e32ab0d45a8ea168c525aa71d9e88c8076e4cc49c1592bed4092355001239d",
+      "modified": true
+    },
+    {
+      "source": "dexonomy/op/eval_force_closure_warp_mixed.py",
+      "destination": "DexGrasp/simulation/op/eval_force_closure_warp_mixed.py",
+      "original_sha256": "c8fc47d73790ee1b687efead05ef6b29b5ecfdff8d4707edc3de4ddfaaf72db5",
+      "current_sha256": "b337b45e4f8f1b2ee2072e7dcc4bac8645aa5b1643f5f572e9bc4e54a5daf00c",
+      "modified": true
+    },
+    {
+      "source": "dexonomy/op/gen_grasp.py",
+      "destination": "DexGrasp/simulation/op/gen_grasp.py",
+      "original_sha256": "99c8a1cc9a8ecc1220608c34e37ed8295ee57615cba1cdc6368ff885fedcaf9b",
+      "current_sha256": "9fda48608cabad1e6e96ff713ae9c9fbb17bf201eb78302b23ce5aee612b7dfb",
+      "modified": true
+    },
+    {
+      "source": "dexonomy/op/gen_grasp_admm.py",
+      "destination": "DexGrasp/simulation/op/gen_grasp_admm.py",
+      "original_sha256": "3b3694f12b0f78c80879c4d78fef841761c7166b7f9e672350c760a245b7b0f4",
+      "current_sha256": "3c36347ff3204dbdffcdc4f365037c9f60a9e5eae9bbfff08a667caedd1a3892",
+      "modified": true
+    },
+    {
+      "source": "dexonomy/op/gen_grasp_admm_warp.py",
+      "destination": "DexGrasp/simulation/op/gen_grasp_admm_warp.py",
+      "original_sha256": "8accac7a149b2ade009cd77849d1730c91c6908903fb437a9bf5b2df4b361185",
+      "current_sha256": "2234311c8a4a1a67c6baad34020e6747e945dff11ea4cbf4f29af708db2edbc7",
+      "modified": true
+    },
+    {
+      "source": "dexonomy/op/gen_grasp_warp_resident.py",
+      "destination": "DexGrasp/simulation/op/gen_grasp_warp_resident.py",
+      "original_sha256": "2bba72822764b77344c33719efc211614744a76584ec9c4ec15deb921e17d0ca",
+      "current_sha256": "585657e01e654a92690f5d2cd2d6bf8f4e8a922cd749f1bc8b56b32278352433",
+      "modified": true
+    },
+    {
+      "source": "dexonomy/op/gen_init.py",
+      "destination": "DexGrasp/simulation/op/gen_init.py",
+      "original_sha256": "d934b124c5507f09be40ce8302532da1f41cc2a662057d6d3e84cc5f1702b503",
+      "current_sha256": "b60187e2a0e13b81c16951dcdc5188c8581ee6fce036d52280144e088e036523",
+      "modified": true
+    },
+    {
+      "source": "dexonomy/op/simulation_isolation.py",
+      "destination": "DexGrasp/simulation/op/simulation_isolation.py",
+      "original_sha256": "60f9cac57c1395819bfa32681eb38cb2ad2a648f28f172ee72a2bc51580248dd",
+      "current_sha256": "87edbd9ce22c1bd062e6a699f72b71ec06a5c77689729aef124b546c72fef738",
+      "modified": true
+    },
+    {
+      "source": "dexonomy/preparation_policy.py",
+      "destination": "DexGrasp/simulation/preparation_policy.py",
+      "original_sha256": "15fc2da289257ecc55a13284f9fc7d71d4996d5e3f2c99f732c0d4d91324066e",
+      "current_sha256": "2cc8cb91baf0b3579aeb2b28635075f04aa986159d1958df7e255d8a98c40378",
+      "modified": true
+    },
+    {
+      "source": "dexonomy/qp/__init__.py",
+      "destination": "DexGrasp/simulation/qp/__init__.py",
+      "original_sha256": "913849b5da31974fc6dee1d3e8e6f1913ea923f4df4c6aad8ca781fcfd44becf",
+      "current_sha256": "913849b5da31974fc6dee1d3e8e6f1913ea923f4df4c6aad8ca781fcfd44becf",
+      "modified": false
+    },
+    {
+      "source": "dexonomy/qp/qp_batched.py",
+      "destination": "DexGrasp/simulation/qp/qp_batched.py",
+      "original_sha256": "5e2a22d1019e591a023829f2d44bffa1ad45a8ecbd3051b95c9e1a86eb8a1e52",
+      "current_sha256": "f862f5bc6f2cb51c44a2581f5742574869f36577f5b9dfcd787db504196e51f3",
+      "modified": true
+    },
+    {
+      "source": "dexonomy/qp/qp_single.py",
+      "destination": "DexGrasp/simulation/qp/qp_single.py",
+      "original_sha256": "5de5484ed350aae6631fb410210b247a8eacdf7e4ac6d7052c8bfe88b4198d60",
+      "current_sha256": "ffce9344a023df959a69fdc6e86e33a8939dba5c0049c8f45f81882c318ddac2",
+      "modified": true
+    },
+    {
+      "source": "dexonomy/qp/refine_batched.py",
+      "destination": "DexGrasp/simulation/qp/refine_batched.py",
+      "original_sha256": "3e9ebc32c4ab3f2f5bfef1dbb681d9dfe5dd59a2e7b09d8ccc3447ed2d6a207b",
+      "current_sha256": "280de92663ee5af1029a08111233eb0ee2346c4c43222d31e3c62d608c5677a8",
+      "modified": true
+    },
+    {
+      "source": "dexonomy/qp/traditional_pool.py",
+      "destination": "DexGrasp/simulation/qp/traditional_pool.py",
+      "original_sha256": "63aa97d98a2423d00cb65ae45a363c1e7e00051ae2bcd5e0cc21592d9a78a8ba",
+      "current_sha256": "8fa6b3a90969c631c716416770eeb920ea9f6b9ec0df4c8df2455d3760d089ff",
+      "modified": true
+    },
+    {
+      "source": "dexonomy/sim/__init__.py",
+      "destination": "DexGrasp/simulation/sim/__init__.py",
+      "original_sha256": "30f328022543c0bc3b3f83c12fa733862acc1f86b668735f207410de63209f36",
+      "current_sha256": "30f328022543c0bc3b3f83c12fa733862acc1f86b668735f207410de63209f36",
+      "modified": false
+    },
+    {
+      "source": "dexonomy/sim/admm_cpu_projection.py",
+      "destination": "DexGrasp/simulation/sim/admm_cpu_projection.py",
+      "original_sha256": "96e1464f729d36cd2b0e3ef133b7f967b0ad90c6975149877579be6f75fdabd2",
+      "current_sha256": "7cfd46e5f09670129a97ab676c707571d758ae9573f95ddf9987f03d571a61d1",
+      "modified": true
+    },
+    {
+      "source": "dexonomy/sim/basic.py",
+      "destination": "DexGrasp/simulation/sim/basic.py",
+      "original_sha256": "a6c26eee224ece9e56dbde161f1b9570b72ed12e479be8793ba38ee58f13cdbf",
+      "current_sha256": "a6c26eee224ece9e56dbde161f1b9570b72ed12e479be8793ba38ee58f13cdbf",
+      "modified": false
+    },
+    {
+      "source": "dexonomy/sim/data_workspace.py",
+      "destination": "DexGrasp/simulation/sim/data_workspace.py",
+      "original_sha256": "77238fea34095573449e1e0ca2d99f6ae866fa22e3091674c5de7a4341b74fda",
+      "current_sha256": "7d9b86cd3115b9bf9e87a3fa21a9e3130e2d4e006235bf60d73ea828b68192a2",
+      "modified": true
+    },
+    {
+      "source": "dexonomy/sim/eval_workspace.py",
+      "destination": "DexGrasp/simulation/sim/eval_workspace.py",
+      "original_sha256": "37a641c254a5d69fcb473958332dfe03f9bc965be0aaf5d11e357acc1d2f2389",
+      "current_sha256": "705a5a26e53704fdc016dae8c060dd751cdd70196372e82116944ce30e605dcc",
+      "modified": true
+    },
+    {
+      "source": "dexonomy/sim/fc_execution.py",
+      "destination": "DexGrasp/simulation/sim/fc_execution.py",
+      "original_sha256": "e95fb75b615489a5a65e8ff1e74f7d192b11c7a67733871e1f82d5d19bb36ab6",
+      "current_sha256": "637466361628cb3a67fb9e350fafdcc10fe0b85d7013d04c568de468862c74d5",
+      "modified": true
+    },
+    {
+      "source": "dexonomy/sim/model_disk_cache.py",
+      "destination": "DexGrasp/simulation/sim/model_disk_cache.py",
+      "original_sha256": "3dfb39a9680299350d515c6eab5290c135df0e4f0ee71404dc792f919ace11a7",
+      "current_sha256": "1968936b6b6490c820bfed4808e30576ac7d831e344509d4e16169616529986a",
+      "modified": true
+    },
+    {
+      "source": "dexonomy/sim/mujoco_env.py",
+      "destination": "DexGrasp/simulation/sim/mujoco_env.py",
+      "original_sha256": "d9022b748bdb39f3be782dd5db5cc90fa261f6f2080dcb67f33bb6c8ec816606",
+      "current_sha256": "3b5f31108eaded8e524c29683489b3de69fb756d5f7541a1d9de9c8e612d148d",
+      "modified": true
+    },
+    {
+      "source": "dexonomy/sim/mujoco_warp_admm.py",
+      "destination": "DexGrasp/simulation/sim/mujoco_warp_admm.py",
+      "original_sha256": "5f9843cdad50bef99b157ccfd88c276a766cc0742f30bcebc124b9219b487c15",
+      "current_sha256": "b6059a53a23bb807764708c2901285d28b6954282705b8f7f5ca8863b3229c3a",
+      "modified": true
+    },
+    {
+      "source": "dexonomy/sim/mujoco_warp_env.py",
+      "destination": "DexGrasp/simulation/sim/mujoco_warp_env.py",
+      "original_sha256": "98a624b63de80b44b008bc558f1fac74f460264c0d0439f34c85c874418b8743",
+      "current_sha256": "2747fda0439d8b898e3a902cb077005cb71524ac8b1fd5e0e30104cabbb8fa63",
+      "modified": true
+    },
+    {
+      "source": "dexonomy/sim/mujoco_warp_mesh_pool.py",
+      "destination": "DexGrasp/simulation/sim/mujoco_warp_mesh_pool.py",
+      "original_sha256": "a52a38b05fd6e2d0501d80903e6fba61776c83914b125da861eaccd5cb3dd4a6",
+      "current_sha256": "a52a38b05fd6e2d0501d80903e6fba61776c83914b125da861eaccd5cb3dd4a6",
+      "modified": false
+    },
+    {
+      "source": "dexonomy/sim/mujoco_warp_mixed.py",
+      "destination": "DexGrasp/simulation/sim/mujoco_warp_mixed.py",
+      "original_sha256": "ccea98855c74ddcf5832e3bb4deaf3b8b4ad303410df4b37beb34bfc07430d5e",
+      "current_sha256": "bb1ed55bd97cafd98292fb29fd65981de6df68b9e1a013287874c2393f071b5b",
+      "modified": true
+    },
+    {
+      "source": "dexonomy/sim/mujoco_warp_resident_env.py",
+      "destination": "DexGrasp/simulation/sim/mujoco_warp_resident_env.py",
+      "original_sha256": "5953ae6e32ba089409218387a19bcec732d6c11a1f3d4aae922b4399b125b5f8",
+      "current_sha256": "16a68d51ba96c890062b1b98fb5b1b7cabc2d2e030a0840d5bf1122049ce8f9e",
+      "modified": true
+    },
+    {
+      "source": "dexonomy/sim/upstream_physics.py",
+      "destination": "DexGrasp/simulation/sim/upstream_physics.py",
+      "original_sha256": "26d1c1afaf8b8c05f2a4be5bdce0b79e7795b3447076130eaa9e9f7be1ba7bd3",
+      "current_sha256": "26d1c1afaf8b8c05f2a4be5bdce0b79e7795b3447076130eaa9e9f7be1ba7bd3",
+      "modified": false
+    },
+    {
+      "source": "dexonomy/sim/warp_refinement_kernels.py",
+      "destination": "DexGrasp/simulation/sim/warp_refinement_kernels.py",
+      "original_sha256": "1edb0281eeee559215db0315c83642173ad322c9ee418e291c06e856a0025aff",
+      "current_sha256": "1edb0281eeee559215db0315c83642173ad322c9ee418e291c06e856a0025aff",
+      "modified": false
+    },
+    {
+      "source": "dexonomy/sim/warp_stability_kernels.py",
+      "destination": "DexGrasp/simulation/sim/warp_stability_kernels.py",
+      "original_sha256": "b2e1b9275e301db1636535368b81e2421f544bceedaf6c38bb809260ed9168dc",
+      "current_sha256": "b2e1b9275e301db1636535368b81e2421f544bceedaf6c38bb809260ed9168dc",
+      "modified": false
+    },
+    {
+      "source": "dexonomy/sim/world_retirement.py",
+      "destination": "DexGrasp/simulation/sim/world_retirement.py",
+      "original_sha256": "386f7d56be586abd4ce298a11ffe88c2f50f6e1d92cbf97c6fddac3ebbc1d070",
+      "current_sha256": "782ec2a849da2a8b62cd4ed7f2ee0c6c6a3b96f2b45496ff22201905c3c04da9",
+      "modified": true
+    },
+    {
+      "source": "dexonomy/sim/world_rows.py",
+      "destination": "DexGrasp/simulation/sim/world_rows.py",
+      "original_sha256": "167e3d1d542f418e4d66f94ef75dcd4ab89d84cfae46d116b26bc21943d9f20e",
+      "current_sha256": "167e3d1d542f418e4d66f94ef75dcd4ab89d84cfae46d116b26bc21943d9f20e",
+      "modified": false
+    },
+    {
+      "source": "dexonomy/tabletop_batcher.py",
+      "destination": "DexGrasp/simulation/tabletop_batcher.py",
+      "original_sha256": "fe96b1e3947f4977e373a2ef024c98b77ae9f4fe19c3bb160b4926e25783146b",
+      "current_sha256": "3144a41986e19c1f850facc254ecdd6dfcc21e3dde4a95462d33150cf8129707",
+      "modified": true
+    },
+    {
+      "source": "dexonomy/tabletop_kernels.py",
+      "destination": "DexGrasp/simulation/tabletop_kernels.py",
+      "original_sha256": "73ed1c50d947a7a037fba0fe614a7474d403f145a477b9a3a47eed96e66e3227",
+      "current_sha256": "73ed1c50d947a7a037fba0fe614a7474d403f145a477b9a3a47eed96e66e3227",
+      "modified": false
+    },
+    {
+      "source": "dexonomy/tabletop_protocol.py",
+      "destination": "DexGrasp/simulation/tabletop_protocol.py",
+      "original_sha256": "f16e56ec477e56643ad12f296ddd27da889d4ec9ae44bba725c1d17cdcd1b460",
+      "current_sha256": "b5a1196358b7e309c68b5fa559e3d89254f1874e8ac078af4891e12f5e5d178f",
+      "modified": true
+    },
+    {
+      "source": "dexonomy/tabletop_trajectory.py",
+      "destination": "DexGrasp/simulation/tabletop_trajectory.py",
+      "original_sha256": "2826542cdfb939b6372d3f613720c1b8222acdf29c0d74e586ea8e4a8d03f60c",
+      "current_sha256": "b0c476ea5f308bc2cfdf41b8d9873b0f6c44e2d7b8fd047ab4b567cd85ff3f84",
+      "modified": true
+    },
+    {
+      "source": "dexonomy/tabletop_warp.py",
+      "destination": "DexGrasp/simulation/tabletop_warp.py",
+      "original_sha256": "5b1aa5999eeac9ced0e769baf1c1d8b1e7adff5f43f8e1505d566e06b44a76ee",
+      "current_sha256": "f5cb35c0926598da8d902861fe83a87194eb81a7fe96a1e2d169cd7e6fb415a4",
+      "modified": true
+    },
+    {
+      "source": "dexonomy/upstream.py",
+      "destination": "DexGrasp/simulation/upstream.py",
+      "original_sha256": "fe7f7cb91abef6159846934c1dcbf4105408c098075f596ef5b537fda1181782",
+      "current_sha256": "de76cfb21068fad66ac746f9149e78d6928139ee19bf02a4790f25c6af89f3fa",
+      "modified": true
+    },
+    {
+      "source": "dexonomy/upstream_batch.py",
+      "destination": "DexGrasp/simulation/upstream_batch.py",
+      "original_sha256": "428113564cd475c1f363a2fe80427d78cf98ba6f29d9fd22556b546534aa6f91",
+      "current_sha256": "9d67c672220da5767f075b4ba28fcbe925d66e2a89aa553f1be01b139606f74c",
+      "modified": true
+    },
+    {
+      "source": "dexonomy/upstream_pipeline.py",
+      "destination": "DexGrasp/simulation/upstream_pipeline.py",
+      "original_sha256": "fc7af8bca6061d63f22d28893d33d1e089d8429c0b070b2ebaa50cedfc5528b7",
+      "current_sha256": "abe52fcdeddea3913d06053e026dc9025cc644212e5fe853eef7fb16c0798e14",
+      "modified": true
+    },
+    {
+      "source": "dexonomy/upstream_stream.py",
+      "destination": "DexGrasp/simulation/upstream_stream.py",
+      "original_sha256": "fc59153aba2232e7f7a71d24fdd474902cf725bb36712fd996536acefb71cc7f",
+      "current_sha256": "c7d42922ff2f6dae829f3c255a07b09805b7208226db5782e79894c61b09494a",
+      "modified": true
+    },
+    {
+      "source": "dexonomy/util/__init__.py",
+      "destination": "DexGrasp/simulation/util/__init__.py",
+      "original_sha256": "913849b5da31974fc6dee1d3e8e6f1913ea923f4df4c6aad8ca781fcfd44becf",
+      "current_sha256": "913849b5da31974fc6dee1d3e8e6f1913ea923f4df4c6aad8ca781fcfd44becf",
+      "modified": false
+    },
+    {
+      "source": "dexonomy/util/cpu_slots.py",
+      "destination": "DexGrasp/simulation/util/cpu_slots.py",
+      "original_sha256": "a2cbf3746b4d3fd67992073a2c1aeb61a73cef5f5ed83e1c7cb2c83d2139cf08",
+      "current_sha256": "a2cbf3746b4d3fd67992073a2c1aeb61a73cef5f5ed83e1c7cb2c83d2139cf08",
+      "modified": false
+    },
+    {
+      "source": "dexonomy/util/file_util.py",
+      "destination": "DexGrasp/simulation/util/file_util.py",
+      "original_sha256": "9d18cd1057d74771d26fcdf4451b4dddc813d52dbe7416c0c4a1fc004a0c4452",
+      "current_sha256": "9d18cd1057d74771d26fcdf4451b4dddc813d52dbe7416c0c4a1fc004a0c4452",
+      "modified": false
+    },
+    {
+      "source": "dexonomy/util/np_util.py",
+      "destination": "DexGrasp/simulation/util/np_util.py",
+      "original_sha256": "870fc7b856a4c147728e45c6a445220ba934bc622cc1afe746c84a7f8e5eeabb",
+      "current_sha256": "870fc7b856a4c147728e45c6a445220ba934bc622cc1afe746c84a7f8e5eeabb",
+      "modified": false
+    },
+    {
+      "source": "dexonomy/util/scene_shm.py",
+      "destination": "DexGrasp/simulation/util/scene_shm.py",
+      "original_sha256": "b7a5f44c0e746296acdf8e27aba0834a8e08695c42d009ee92a0a5738000156e",
+      "current_sha256": "b7a5f44c0e746296acdf8e27aba0834a8e08695c42d009ee92a0a5738000156e",
+      "modified": false
+    },
+    {
+      "source": "dexonomy/util/torch_util.py",
+      "destination": "DexGrasp/simulation/util/torch_util.py",
+      "original_sha256": "210b92a58fc2206ed642e0b0d536c39c9b6a759720b8d0a5c9a66990342b725f",
+      "current_sha256": "210b92a58fc2206ed642e0b0d536c39c9b6a759720b8d0a5c9a66990342b725f",
+      "modified": false
+    },
+    {
+      "source": "dexonomy/util/traj_util.py",
+      "destination": "DexGrasp/simulation/util/traj_util.py",
+      "original_sha256": "62864499d4bed2bb5ea8ac0962a62c15c7722eb26b5ceb48785e9a3352e9ca61",
+      "current_sha256": "553c52525411b419242e1cfbf8bfee15c5b6c0f6718df8154413e4ea919ac6c3",
+      "modified": true
+    },
+    {
+      "source": "dexonomy/util/warp_util.py",
+      "destination": "DexGrasp/simulation/util/warp_util.py",
+      "original_sha256": "8f0037c155d0bc7bbe9ac32a26327bdd02c801dfe372646ce88bd68dcc2a2584",
+      "current_sha256": "2b6b18065927e009f1ffbf2efe02f036b9996f1b3e36b0befa45303f87a3f874",
+      "modified": true
+    },
+    {
+      "source": "examples/unified-night/floating.base.json",
+      "destination": "config/simulation/examples/unified-night/floating.base.json",
+      "original_sha256": "78ba7fc9ae75f03e418d904cb06507baffd9b0f75df893ac72b326b44bf1025b",
+      "current_sha256": "9f9f3dc68b37ee16913acd03e60635d6a278fc09e52610cb71e454b65b90ce60",
+      "modified": true
+    },
+    {
+      "source": "examples/unified-night/tabletop.base.json",
+      "destination": "config/simulation/examples/unified-night/tabletop.base.json",
+      "original_sha256": "7fbb2243275e5c81c79fb3ae5e3d5a907adb720eca0ade32bc6e29b431a01deb",
+      "current_sha256": "15bf5559ba8520fc413bfc68852eb57ca1f099c6b6068ac5c037e3157de0f952",
+      "modified": true
+    },
+    {
+      "source": "scripts/grouped_production/manage.py",
+      "destination": "DexGrasp/simulation/production/manage.py",
+      "original_sha256": "aa3576bbf39df2b2e71a0d0676f4b74a8c94736e8f7609e4ea8601e177c28927",
+      "current_sha256": "4f8b459de905b5f8742ce34b7f2f5f41349925e3b2e9a151c65ae7a8b91dac2c",
+      "modified": true
+    },
+    {
+      "source": "scripts/grouped_production/night_capacity_policy.py",
+      "destination": "DexGrasp/simulation/production/night_capacity_policy.py",
+      "original_sha256": "06f7647d3b6c60234678cf123add09410596e5a2493c90755e29e6f3c89e670c",
+      "current_sha256": "06f7647d3b6c60234678cf123add09410596e5a2493c90755e29e6f3c89e670c",
+      "modified": false
+    },
+    {
+      "source": "scripts/grouped_production/night_capacity_rank.py",
+      "destination": "DexGrasp/simulation/production/night_capacity_rank.py",
+      "original_sha256": "7af8d1f4638b03a72a94faba96d3db9b1c0dac681d4ffe8656be7d237067c71f",
+      "current_sha256": "9d3a01e13fc4b670e08c8657c69fe440d812e88b2b88f5d676d7698994c9ba16",
+      "modified": true
+    },
+    {
+      "source": "scripts/grouped_production/night_capacity_replay.py",
+      "destination": "DexGrasp/simulation/production/night_capacity_replay.py",
+      "original_sha256": "2055db3aecc0201f915e43e64e2e3026015f7f8778d903b7eca6a2cd45cb490e",
+      "current_sha256": "5c387f3bf8ee8c20a4d9fb470f306a69b973a3f44321a4498d1c494ec00c2747",
+      "modified": true
+    },
+    {
+      "source": "scripts/grouped_production/night_checkpoint_identity.py",
+      "destination": "DexGrasp/simulation/production/night_checkpoint_identity.py",
+      "original_sha256": "b9846d4c68598521c25c40d8c039065975130a3b8f4307864952d5bb7ceac7ac",
+      "current_sha256": "48cd196bd6fd3f87a7fe32895d3ce9ebe49e6ee15609cf56f76236a142da9abd",
+      "modified": true
+    },
+    {
+      "source": "scripts/grouped_production/night_config.py",
+      "destination": "DexGrasp/simulation/production/night_config.py",
+      "original_sha256": "e6bed297a454e45d73b5ef71d3f9ccc86e28401096c02851691e1474cbf03cf5",
+      "current_sha256": "99f7648ca2876575fa5e4b4e884f4aab2333bce201a1150ef9ae559147af18c3",
+      "modified": true
+    },
+    {
+      "source": "scripts/grouped_production/night_configure.py",
+      "destination": "DexGrasp/simulation/production/night_configure.py",
+      "original_sha256": "df081cfb87fac70165121bf6fe564ca9c917aa50b508c47158fc6cec0611232a",
+      "current_sha256": "202b397a3e749e2b47033429d57217c5c6fd8218e513fb85ee83d08ec4c9b204",
+      "modified": true
+    },
+    {
+      "source": "scripts/grouped_production/night_inventory.py",
+      "destination": "DexGrasp/simulation/production/night_inventory.py",
+      "original_sha256": "ab1c425457c186d4c061d7ad1d1d83aaed26bab959541bbbb3f61839d9e04d8c",
+      "current_sha256": "ab1c425457c186d4c061d7ad1d1d83aaed26bab959541bbbb3f61839d9e04d8c",
+      "modified": false
+    },
+    {
+      "source": "scripts/grouped_production/night_schedule.py",
+      "destination": "DexGrasp/simulation/production/night_schedule.py",
+      "original_sha256": "519b866d1090a380aa7995c05db7f2150761745f7c09c36256a05bc47a82f885",
+      "current_sha256": "519b866d1090a380aa7995c05db7f2150761745f7c09c36256a05bc47a82f885",
+      "modified": false
+    },
+    {
+      "source": "scripts/grouped_production/night_stop.py",
+      "destination": "DexGrasp/simulation/production/night_stop.py",
+      "original_sha256": "c17e0723eeb8c84c53a50be098596dd6ea8c99335fb44f0e9545a38120008d73",
+      "current_sha256": "8ba434ebff6e91f150b39c94a5775662ed3294ec67fb7fcbd6aa98f30b8ed351",
+      "modified": true
+    },
+    {
+      "source": "scripts/grouped_production/night_templates.py",
+      "destination": "DexGrasp/simulation/production/night_templates.py",
+      "original_sha256": "2daa2e41b424f0b74a6028944e50cec2e377f73c3bb45e69c50b35e9709396d1",
+      "current_sha256": "2daa2e41b424f0b74a6028944e50cec2e377f73c3bb45e69c50b35e9709396d1",
+      "modified": false
+    },
+    {
+      "source": "scripts/grouped_production/night_transactions.py",
+      "destination": "DexGrasp/simulation/production/night_transactions.py",
+      "original_sha256": "7d8bed3a5a38c5921f76051264901ff1fd9f8fae487175067a74a61e5bff0f60",
+      "current_sha256": "7d8bed3a5a38c5921f76051264901ff1fd9f8fae487175067a74a61e5bff0f60",
+      "modified": false
+    },
+    {
+      "source": "scripts/grouped_production/night_verify.py",
+      "destination": "DexGrasp/simulation/production/night_verify.py",
+      "original_sha256": "b4feaba8c9b991aaedd57154b17eeb6a1e3c74c7274e6c720a9c4ddffbc65ac5",
+      "current_sha256": "0b259df13b92973cb160eb635266172469df94369dd499801d00888af12ee694",
+      "modified": true
+    },
+    {
+      "source": "scripts/grouped_production/night_worker.py",
+      "destination": "DexGrasp/simulation/production/night_worker.py",
+      "original_sha256": "87f87037edb8fc6afacee9f943a9320877f55d4e654642f61001cb7f22f3ddb3",
+      "current_sha256": "26e7b9cc89e1588596450a37ba1333be3b7946e00982246ef70cc7794441a01e",
+      "modified": true
+    },
+    {
+      "source": "scripts/grouped_production/pid_bootstrap.py",
+      "destination": "DexGrasp/simulation/production/pid_bootstrap.py",
+      "original_sha256": "85bc2c6e088f29132f630592d6b297b8198af83ccd27adb57f0f50f63e8326d8",
+      "current_sha256": "fee290224c568d148e7cc55108f59b82633b8009321f363c09331738c50bc1c7",
+      "modified": true
+    },
+    {
+      "source": "scripts/grouped_production/run.py",
+      "destination": "DexGrasp/simulation/production/run.py",
+      "original_sha256": "bbb5f385774bd56ca5a9b31f994b0e58f8eb543085e2b53823b543babf98b930",
+      "current_sha256": "72077f8cd581a147f9eb51571fb7aad68beae9888f9ac71e07323ba8f1f3ff0f",
+      "modified": true
+    },
+    {
+      "source": "scripts/grouped_production/test_night_adaptive_capacity.py",
+      "destination": "tests/simulation/production/test_night_adaptive_capacity.py",
+      "original_sha256": "f4427d0535a69c5e0bd304366ec6bb63ee08e2e9b48144b8a79adba0a6b561d1",
+      "current_sha256": "1e7965ae085ba0b830850283ca496ef54e670b2a124d14615d765ccab3a84fda",
+      "modified": true
+    },
+    {
+      "source": "scripts/grouped_production/test_night_capacity_policy.py",
+      "destination": "tests/simulation/production/test_night_capacity_policy.py",
+      "original_sha256": "017a15f67c44a6f0819fca78487d5cc6360b7344bc6f3ad554c8ebb06d5e60cd",
+      "current_sha256": "2edf7a99e8a065344f3791973fdea11923936d316a7fab2ae266f1034a58f9a6",
+      "modified": true
+    },
+    {
+      "source": "scripts/grouped_production/test_night_config.py",
+      "destination": "tests/simulation/production/test_night_config.py",
+      "original_sha256": "59d60d6f5e9dfe7e810b4d192533db5222cefc33bc6150a18176766cb03f20b4",
+      "current_sha256": "092e1ed7570e97fe028a225e66b188571564b8f979f46e12a331a2239888fd82",
+      "modified": true
+    },
+    {
+      "source": "scripts/grouped_production/test_night_configure.py",
+      "destination": "tests/simulation/production/test_night_configure.py",
+      "original_sha256": "1f57cfce461dfcb83235fbc8be104a016e3e56ed4056965aa02196328820ae14",
+      "current_sha256": "fdeefc098e119989246cd703e2dcb3a1daefb49d89b96a9912c118ada1e6089a",
+      "modified": true
+    },
+    {
+      "source": "scripts/grouped_production/test_night_identity.py",
+      "destination": "tests/simulation/production/test_night_identity.py",
+      "original_sha256": "c4c46a5bbf0526754e11cc72096cef388c57de08f8e9c337f0467daf8fc21410",
+      "current_sha256": "c11487b3c83e4c7189f9535c607a834dac33f939ede23c027f00bf7b82a87fd2",
+      "modified": true
+    },
+    {
+      "source": "scripts/grouped_production/test_night_schedule.py",
+      "destination": "tests/simulation/production/test_night_schedule.py",
+      "original_sha256": "73be5912aa7ac057d522c813975723c62f5e896d073a37651f48683977710b43",
+      "current_sha256": "0190571e5c9abd52ce1bb2912de9b07e00f16bb5d71d6e725331c3324e6700bc",
+      "modified": true
+    },
+    {
+      "source": "scripts/grouped_production/test_night_templates.py",
+      "destination": "tests/simulation/production/test_night_templates.py",
+      "original_sha256": "43731cfa07590e85cad7935f4096cb753858e50a46bcb0c54bc01c34ab17aae3",
+      "current_sha256": "82fd9ebbeb42f42536bc906dea558b44907347e5d293907f03e73523108e48f0",
+      "modified": true
+    },
+    {
+      "source": "scripts/grouped_production/test_night_worker_transactions.py",
+      "destination": "tests/simulation/production/test_night_worker_transactions.py",
+      "original_sha256": "82846386754c9708cd9184ea80c5b24a4498648caeaf6ce8ee299b17c0c2a538",
+      "current_sha256": "22c477a20e8a1fd40049b921cefb8f536d5452b9c046450c64614fba282dda8d",
+      "modified": true
+    },
+    {
+      "source": "scripts/grouped_production/test_pid_bootstrap.py",
+      "destination": "tests/simulation/production/test_pid_bootstrap.py",
+      "original_sha256": "8c9b2dd990fc6b89cc47dfd600601e9fb35063f609f487f50afa3a5daa1e5742",
+      "current_sha256": "de8627f30571cabda83119a8e603c945834d129c8e23d6c34ac63ca6f3d9c835",
+      "modified": true
+    },
+    {
+      "source": "scripts/grouped_production/test_tabletop_inventory.py",
+      "destination": "tests/simulation/production/test_tabletop_inventory.py",
+      "original_sha256": "24725b3fe1b5a3f9824be9c97398033d398e61d213de2dbaff398c0015514b42",
+      "current_sha256": "e484a922025cc5027b181393308d35bd79dcd1e949c2330a963c9c09daa24872",
+      "modified": true
+    },
+    {
+      "source": "scripts/grouped_production/vnext_stats.py",
+      "destination": "DexGrasp/simulation/production/vnext_stats.py",
+      "original_sha256": "fc6388e2c9894ec933ce3082dd3c322e0cf54949e5ee2e29af205609bbd2ad06",
+      "current_sha256": "c20e50af685db2dfb2b382173ae99be0664f8ec0e99a1481e22c47430d0f11b1",
+      "modified": true
+    },
+    {
+      "source": "scripts/grouped_production/vnext_verify.py",
+      "destination": "DexGrasp/simulation/production/vnext_verify.py",
+      "original_sha256": "9a8ccec0ef2bece8eb57ec301e7743f40056d2aa1778d15d9f30cf621190383f",
+      "current_sha256": "194eddd79e12f09091a0211cc3601d9d8f2ac8cdf1893f211e56ccd2990eca30",
+      "modified": true
+    },
+    {
+      "source": "scripts/grouped_production/fixtures/night_config_baseline.json",
+      "destination": "tests/simulation/production/fixtures/night_config_baseline.json",
+      "original_sha256": "5ee43ff129f3920d95ac3a605cdea01102611d135b37197f01b25effb1526d98",
+      "current_sha256": "5ee43ff129f3920d95ac3a605cdea01102611d135b37197f01b25effb1526d98",
+      "modified": false
+    },
+    {
+      "source": "dexgrasp/data/generation/config.py",
+      "source_commit": "3e9e29c9ae1d4428c8531125643fb180013fcc29",
+      "destination": "DexGrasp/simulation/three_pose_recipe.py",
+      "original_sha256": "459a5533487363c6e538f384cc537b8ff49c69316141f2b4dfdf1f8c816c74a9",
+      "current_sha256": "1287a7a2c6b3a374c25e0f1923e01258d4e12c2e47681c805e9ce89f20dc12a0",
+      "modified": true
+    }
+  ],
+  "new_modules": [
+    "DexGrasp/Evaluation/physics_input.py",
+    "DexGrasp/Evaluation/physics_report.py",
+    "DexGrasp/Evaluation/prediction_eval.py",
+    "DexGrasp/simulation/generation.py",
+    "DexGrasp/simulation/preflight.py",
+    "DexGrasp/simulation/production/prediction_worker.py"
+  ],
+  "boundary": "Only selected source/config files; no upstream Git history, assets, data, or local task briefs."
+}

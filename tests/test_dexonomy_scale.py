@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from dexgrasp.data.dexonomy_scale import released_grasp_scale
+from DexGrasp.data.dexonomy_scale import released_grasp_scale
 
 
 class ReleasedScaleTest(unittest.TestCase):

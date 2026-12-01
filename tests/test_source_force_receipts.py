@@ -1,8 +1,8 @@
 import copy
 import unittest
 
-from dexgrasp.test.force_summary import solved_force_metrics
-from scripts.audit_source_force import physics_verified
+from DexGrasp.Evaluation.force_summary import solved_force_metrics
+from DexGrasp.Evaluation.source_receipts import physics_verified
 
 
 AXES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]

@@ -3,9 +3,9 @@ from pathlib import Path
 import tempfile
 import unittest
 import numpy as np
-from dexgrasp.geometry.mesh import sample_surface, first_ray_hits, measure_palm_gap, inside_closed_mesh, validate_closed_mesh
-from dexgrasp.geometry.hand import URDFHand, rotation_axis
-from dexgrasp.geometry.decode import rigid_registration, decode_keypoints
+from DexGrasp.geometry.mesh import sample_surface, first_ray_hits, measure_palm_gap, inside_closed_mesh, validate_closed_mesh
+from DexGrasp.geometry.hand import URDFHand, rotation_axis
+from DexGrasp.geometry.inverse_kinematics import rigid_registration, decode_keypoints
 from helpers import hand_fixture, box_mesh
 
 

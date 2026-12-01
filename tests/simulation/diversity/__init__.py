@@ -1,0 +1,1 @@
+"""Software checks for diversity."""

@@ -1,0 +1,16 @@
+{
+  "dataset_config": "../data/single_frame.json",
+  "schema_version": 1,
+  "device": "cuda:0",
+  "precision": "float32",
+  "batch_size": 8,
+  "accumulation": 1,
+  "num_workers": 2,
+  "max_steps": 10000,
+  "lr": 0.0002,
+  "method": "fm",
+  "sample_steps": 10,
+  "run_dir": "../../../outputs/2026-11-10/v1/fm",
+  "checkpoint_dir": "../../../checkpoints/2026-11-10/v1/fm",
+  "model_config": "../models/single_frame/full.json"
+}

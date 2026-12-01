@@ -8,12 +8,17 @@ from unittest.mock import patch
 import h5py
 import numpy as np
 import torch
-from dexgrasp.config import load_config
-from dexgrasp.data.dataset import sha256
-from dexgrasp.train.runner import run, atomic_checkpoint, ResumeBatchSampler, initialize_student, train_mode
-from dexgrasp.models.keypoint import KeypointModel
-from dexgrasp.config import model_config
-from dexgrasp.test.pipeline import generate, decode_file, evaluate
+from DexGrasp.train.config import load_config
+from DexGrasp.artifacts import sha256
+from DexGrasp.train.runner import run
+from DexGrasp.train.checkpoints import atomic_checkpoint
+from DexGrasp.train.batches import ResumeBatchSampler
+from DexGrasp.train.initialization import initialize_student, train_mode
+from DexGrasp.models.keypoint_flow.model import KeypointModel
+from DexGrasp.train.config import model_config
+from DexGrasp.inference.generate import generate
+from DexGrasp.inference.decode import decode_file
+from DexGrasp.Evaluation.outcomes import evaluate
 from helpers import dataset_fixture, run_config, FixtureEncoder
 
 
@@ -60,7 +65,7 @@ class TrainingTests(unittest.TestCase):
             if state['step'] == 2 and Path(path).name == 'last.pt':
                 raise RuntimeError('simulated interruption')
         with patch.object(torch.optim.AdamW, 'step', return_value=None):
-            with patch('dexgrasp.train.runner.atomic_checkpoint', side_effect=interrupt):
+            with patch('DexGrasp.train.runner.atomic_checkpoint', side_effect=interrupt):
                 with self.assertRaisesRegex(RuntimeError, 'interruption'):
                     run(self.cfg, encoder_factory=FixtureEncoder)
             checkpoint = self.root/'fm_ckpt/last.pt'
@@ -74,7 +79,7 @@ class TrainingTests(unittest.TestCase):
         control = torch.load(self.root/'control_ckpt/last.pt', weights_only=False)
         self.assertTrue(torch.equal(control['torch_rng'], after['torch_rng']))
         self.assertEqual(control['best_val'], after['best_val'])
-        self.assertIn('dexgrasp/models/keypoint.py', after['source']['source_sha256'])
+        self.assertIn('DexGrasp/models/keypoint_flow/model.py', after['source']['source_sha256'])
         with self.assertRaises(FileExistsError): self.fake_train(self.cfg)
         with self.assertRaises(ValueError):
             run({**self.cfg, 'lr': .1}, resume=checkpoint, encoder_factory=FixtureEncoder)
@@ -101,7 +106,7 @@ class TrainingTests(unittest.TestCase):
         self.fake_train(cfg)
         state = torch.load(self.root/'warm_ckpt/last.pt', weights_only=False)
         self.assertEqual(state['initial_checkpoint_sha256'], sha256(parent))
-        from dexgrasp.train.runner import initialize_checkpoint
+        from DexGrasp.train.initialization import initialize_checkpoint
         model = KeypointModel(model_config(cfg, self.hand.spec), encoder_factory=FixtureEncoder)
         with self.assertRaisesRegex(ValueError, 'dataset'):
             initialize_checkpoint(model, parent, {}, state['hand_spec_sha256'])
@@ -155,7 +160,7 @@ class TrainingTests(unittest.TestCase):
     def test_plan_only_cli_does_not_start_training(self):
         path = self.root/'config.json'
         path.write_text(json.dumps(self.cfg))
-        process = subprocess.run([sys.executable, '-m', 'dexgrasp', 'train', '--config', str(path)],
+        process = subprocess.run([sys.executable, '-m', 'DexGrasp', 'train', '--config', str(path)],
                                  capture_output=True, text=True)
         report = json.loads(process.stdout)
         self.assertFalse(report['training_started'])

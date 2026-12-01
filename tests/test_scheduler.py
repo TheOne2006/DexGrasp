@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-spec=importlib.util.spec_from_file_location('queue_runner',Path(__file__).resolve().parents[1]/'scripts/schedule_experiments.py')
+spec=importlib.util.spec_from_file_location('queue_runner',Path(__file__).resolve().parents[1]/'scripts/2026-11-13/schedule_experiments.py')
 s=importlib.util.module_from_spec(spec);spec.loader.exec_module(s)
 
 class SchedulerTests(unittest.TestCase):

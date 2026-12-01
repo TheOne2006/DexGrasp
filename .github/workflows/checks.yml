@@ -39,7 +39,6 @@ jobs:
     env:
       CUDA_VISIBLE_DEVICES: ""
       PYTHONDONTWRITEBYTECODE: "1"
-      PYTHONPATH: simulation
       OMP_NUM_THREADS: "1"
       OPENBLAS_NUM_THREADS: "1"
     steps:
@@ -54,4 +53,4 @@ jobs:
           python -m pip install torch==2.7.0 --index-url https://download.pytorch.org/whl/cpu
           python -m pip install numpy==2.2.6 scipy==1.15.3 mujoco==3.17.0 trimesh==4.5.3 rtree==1.4.1
       - name: Check global diversity and native input contract
-        run: python -m unittest discover -s simulation/tests -p 'test_diversity*.py' -v
+        run: python -m unittest discover -s tests/simulation/diversity -p 'test_diversity*.py' -v

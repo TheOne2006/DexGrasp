@@ -36,13 +36,18 @@ def load_config(path):
     if 'dataset_config' in raw:
         dataset_path = path.parent / raw.pop('dataset_config')
         dataset = json.loads(dataset_path.read_text())
-        if not isinstance(dataset, dict) or set(dataset) != {'dataset_format', 'dataset_root', 'hand_spec'}:
+        required = {'dataset_format', 'dataset_root', 'hand_spec'}
+        if not isinstance(dataset, dict) or not required <= dataset.keys():
             raise ValueError('dataset_config must define dataset_format, dataset_root and hand_spec')
+        if dataset.keys() - (required | {'official_test_root', 'data_audit'}):
+            raise ValueError('unknown dataset configuration field')
         if raw.keys() & dataset.keys():
             raise ValueError('dataset bindings must come from exactly one recipe')
-        raw.update(dataset_format=dataset['dataset_format'],
-                   dataset_root=str(dataset_path.parent / dataset['dataset_root']),
-                   hand_spec=str(dataset_path.parent / dataset['hand_spec']))
+        raw['dataset_format'] = dataset.pop('dataset_format')
+        for key, value in dataset.items():
+            if not isinstance(value, str) or not value:
+                raise ValueError(f'dataset_config must specify a path for {key}')
+            raw[key] = str(dataset_path.parent / value)
     if 'model_config' in raw and 'model' in raw:
         raise ValueError('use either model_config (a recipe path) or an inline model')
     for internal, public in BATCH_FIELDS.items():

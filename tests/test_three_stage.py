@@ -313,6 +313,15 @@ class ThreeStageModelTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, internal):
                     load_config(path)
 
+    def test_formal_paired_recipe_binds_official_lists_to_the_dataset(self):
+        config_root = Path(__file__).resolve().parents[1] / 'config'
+        cfg = load_config(config_root / 'train/formal/Full300_B2.json')
+        data = json.loads((config_root / 'data/floating_full300.json').read_text())
+        self.assertEqual(cfg['dataset_format'], 'packed_v2')
+        self.assertEqual(Path(cfg['official_test_root']),
+                         (config_root / 'data' / data['official_test_root']).resolve())
+        self.assertEqual(cfg['model']['target'], 'residual')
+
 
 class PairedDataTests(unittest.TestCase):
     def test_flagged_actuator_squeeze_keeps_raw_fk_and_other_limits(self):

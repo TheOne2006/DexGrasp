@@ -123,6 +123,12 @@ class URDFHand:
                 raise ValueError('keypoint link is not below root_link')
             if p['palm_anchor'] and self.ancestors[p['link']]:
                 raise ValueError('palm anchors must be rigid with respect to root_link')
+        # Only ancestor joints contribute to a keypoint's Jacobian.
+        kinds = {index: kind for _, _, _, _, kind, index in self.edges if index is not None}
+        pairs = [(j, i) for j, kp in enumerate(self.spec['keypoints']) for i in self.ancestors[kp['link']]]
+        self.jac_points = np.asarray([j for j, _ in pairs], dtype=np.intp)
+        self.jac_joints = np.asarray([i for _, i in pairs], dtype=np.intp)
+        self.jac_revolute = np.asarray([kinds[i] == 'revolute' for _, i in pairs], dtype=bool)
         self.palm_template = self.fk((self.lower+self.upper)/2)[self.palm_indices]
         if np.linalg.matrix_rank(self.palm_template-self.palm_template.mean(0), tol=1e-8) < 2:
             raise ValueError('palm anchors must be non-collinear')
@@ -131,28 +137,34 @@ class URDFHand:
         q = vector(q, 22)
         transforms = {self.spec['root_link']: np.eye(4)}
         joint_origins, joint_axes = np.zeros((22, 3)), np.zeros((22, 3))
-        kinds = [None]*22
+
         for parent, child, origin, axis, kind, index in self.edges:
             frame = transforms[parent] @ origin
+            if index is None:
+                transforms[child] = frame
+                continue
             motion = np.eye(4)
-            if index is not None:
-                joint_origins[index], joint_axes[index], kinds[index] = frame[:3, 3], frame[:3, :3] @ axis, kind
-                if kind == 'revolute':
-                    motion[:3, :3] = rotation_axis(axis, q[index])
-                else:
-                    motion[:3, 3] = axis*q[index]
-            transforms[child] = frame @ motion
-        points, jac = [], np.zeros((21, 3, 22))
-        for j, kp in enumerate(self.spec['keypoints']):
-            frame = transforms[kp['link']]
-            p = frame[:3, :3] @ kp['local_xyz_m'] + frame[:3, 3]
-            points.append(p)
             if jacobian:
-                for i in self.ancestors[kp['link']]:
-                    jac[j, :, i] = (np.cross(joint_axes[i], p-joint_origins[i])
-                                    if kinds[i] == 'revolute' else joint_axes[i])
+                joint_origins[index], joint_axes[index] = frame[:3, 3], frame[:3, :3] @ axis
+            if kind == 'revolute':
+                motion[:3, :3] = rotation_axis(axis, q[index])
+            else:
+                motion[:3, 3] = axis*q[index]
+            transforms[child] = frame @ motion
+        points = []
+        for kp in self.spec['keypoints']:
+            frame = transforms[kp['link']]
+            points.append(frame[:3, :3] @ kp['local_xyz_m'] + frame[:3, 3])
         points = np.asarray(points)
-        return (points, jac) if jacobian else points
+        if not jacobian:
+            return points
+        rows, cols = self.jac_points, self.jac_joints
+        rev = self.jac_revolute
+        derivatives = joint_axes[cols]
+        derivatives[rev] = np.cross(derivatives[rev], points[rows[rev]] - joint_origins[cols[rev]])
+        jac = np.zeros((21, 3, 22))
+        jac[rows, :, cols] = derivatives
+        return points, jac
 
     def world_keypoints(self, rotation, translation, q):
         return self.fk(q) @ np.asarray(rotation).T + translation

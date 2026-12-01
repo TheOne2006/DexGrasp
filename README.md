@@ -1,5 +1,7 @@
 # DexGrasp
 
+新实验使用 `../outputs/YYYY-MM-DD/<子实验>/`，日期取北京时间的启动日。跨日恢复使用同一目录。训练配置中的 `run_dir` 填入该次实验的完整路径。
+
 ## 生成抓取的默认物理评测
 
 自 2026-11-24 起，三帧生成抓取统一采用无手指角度上下限的 IK 和 MuJoCo **3.12.0** 的 DexGraspBench 浮空六向回放。此前 Native / Dexonomy 的 0.10 秒回放和旧的有限位 IK 结果保存在历史报告中。
@@ -19,14 +21,50 @@
 3. `scripts/replay_ranked_heldout.py BUNDLE OUTPUT/ranked --lane L --weights W0,W1,... --workers W` 在 CPU 上消费已就绪条件。每个条件的全部模型在同一场景下重放；原子记录含排名顺序、回放判定、异常、告警、越执行器范围标记和每个 IK 输入分片摘要。中断后复用同协议的已核验分片。
 4. `scripts/summarize_generated_grasps.py OUTPUT/ranked` 从逐候选判定复算 GSR、三帧均达标子集的 GSR 和按原始条件统计的 OSR@10，并复核每条条件的 100 个编号、种子、排序、十个唯一入选候选和输入摘要。直接采样的 OSR@10 以物体计。直接采样用原 20 步生成，前十用 5 步生成和似然排序，两列 GSR 的差值反映整套设置的变化。 CPU 空闲时可运行 `scripts/assist_ranked_replay.py BUNDLE OUTPUT/ranked --workers W --seed S` 协助尚未认领的条件；逐条件文件锁和输入摘要与正式进程共用。保存的逐条件分数和已选关键点是复算名次与物理结果的依据。GPU 重新编码点云可能有浮点差异，单凭噪声种子不保证逐位复现。 最后执行 `scripts/report_generated_grasps.py OUTPUT` 生成中文分子分母总表。
 
-2026-11-24 项目的结果入口是 `../outputs/final_unbounded_bench_20261124/physics-bench/`。直接采样见 `直接采样.md`，前十逐条件结果见 `ranked/`，两组并列见 `评测总表.md` 和 `评测总表.csv`。
+2026-11-24 项目的结果入口是 `../outputs/2026-11-24/final_unbounded_bench_20261124/physics-bench/`。直接采样见 `直接采样.md`，前十逐条件结果见 `ranked/`，两组并列见 `评测总表.md` 和 `评测总表.csv`。
 
 
 EPIC 的 Sharpa 21 点抓姿生成与评测代码。单帧基线的四个 200k Flow Matching 模型使用 1,024 个目标物体表面点和指定方向，输出整手关键点，再经掌部 SVD 与有界手指 IK 恢复 `R,t,q[22]`。几何方向 bias / AdaLN 与 AdamW / Muon 构成单帧对照。
 
-深度对照在 C 的配置上额外输入连续 `palm_gap`。仓库也保留原模型设计中的场景编码与 FlowMap 蒸馏入口。四模型冻结配置、物理控制及验收进度见[实验报告](../outputs/gsr_osr_200k/验收报告.md)。
+深度对照在 C 的配置上额外输入连续 `palm_gap`。仓库也保留原模型设计中的场景编码与 FlowMap 蒸馏入口。四模型冻结配置、物理控制及验收进度见[实验报告](../outputs/2026-11-18/gsr_osr_200k/验收报告.md)。
 
-本批四模型六向力主表以 pregrasp 与有效 squeeze 同时求出为条件，并列出求解覆盖、条件 GSR 和原始预算下的条件 OSR。自有 Test 按物体计，公开 Test 的 OSR@10 按物体×尺度计。可在外层工作区运行 `python DexGrasp/scripts/summarize_solved_force.py outputs/gsr_osr_200k paired` 重建自有主表；公开与随机方向使用 `official`、`random`。分子、分母和排除规则见[条件指标结果](../outputs/gsr_osr_200k/conditional/)。
+本批四模型六向力主表以 pregrasp 与有效 squeeze 同时求出为条件，并列出求解覆盖、条件 GSR 和原始预算下的条件 OSR。自有 Test 按物体计，公开 Test 的 OSR@10 按物体×尺度计。可在外层工作区运行 `python DexGrasp/scripts/summarize_solved_force.py outputs/2026-11-18/gsr_osr_200k paired` 重建自有主表；公开与随机方向使用 `official`、`random`。分子、分母和排除规则见[条件指标结果](../outputs/2026-11-18/gsr_osr_200k/conditional/)。
+
+## RL 握紧控制与 GPU 并行仿真
+
+这组入口训练 Sharpa 浮空抓取的控制器。给定世界坐标下固定的 pregrasp、grasp、squeeze 三帧，每 40 ms 根据目标、实际手物位姿、速度、执行器力和上次进度，分别调整手腕和五指的插值进度。进度单调，每段结束时指令到达给定终点。两条训练路线共用相同的数据、动作和六向力环境。
+
+| 模式 | 策略如何学习 |
+| --- | --- |
+| `bc` → `residual` | BC 将原始 pregrasp 多个姿态投影为手腕和五指的接近进度。缺少原始时间戳，按姿态的存储顺序等距采样。收紧段的初始策略为线性。RL 冻结 BC，在两个阶段各学习最多 ±0.25 的归一化动作修正。 |
+| `direct` | 从线性均值和随机探索开始，仅用六向物理回报训练完整的握紧控制器。两条路线均用带状态价值基线的 on-policy 策略梯度。 |
+
+每张卡负责一个场景的一批候选。每个候选展开为六个物理世界，接近和收紧均各进行 0.40 秒，六个副本共享策略动作。然后向物体分别施加沿 ±X、±Y、±Z 的 1 N 力，保持 2 秒，每 0.20 秒检查相对初始位姿的移动 <5 cm、转动 <15°。初始穿透超过 1 cm 或状态非有限计失败。缓冲溢出会报告错误。单候选训练奖励为 `0.5 × 六向全通过 + 0.5 × 通过方向数/6`。历史成功率继续使用 MuJoCo 3.12.0 的正式回放协议。
+
+以下命令从内层仓库根目录执行。安装脚本为 Kingsoft 的 Python 3.12、R570 驱动与 RTX 5090 配置 MuJoCo Warp 4.0.1、MuJoCo Core 4.0.1 和 Warp 1.19.0+cu12。私有虚拟环境从镜像只读加载支持 sm_120 的 PyTorch。[MuJoCo Warp 版本](https://pypi.org/project/mujoco-warp/4.0.1/) · [NVIDIA Warp CUDA 12 构建](https://github.com/NVIDIA/warp/releases/tag/v1.19.0)
+
+```bash
+scripts/setup_grip_rl.sh
+py=.venv-rl-warp/bin/python
+pack=../data/grip_rl_train_example
+PYTHONPATH=. scripts/python.sh scripts/prepare_grip_rl.py "$pack" --count 64 --seed 27
+CUDA_VISIBLE_DEVICES=0 "$py" scripts/train_grip_rl.py smoke "$pack" ../outputs/"$(TZ=Asia/Shanghai date +%F)"/grip_smoke --batch 1
+```
+
+准备器按 `train_rows.npy` 选取训练行，复用 DexGraspBench 的手、物体网格和物理参数。默认用源三帧做输入。对冻结生成器的候选训练控制器时，准备命令用 `--generated PATH.npz` 替换 `--count 64`。该文件包含同一冻结数据集的整数 `rows[N]` 和解码后的 `qpos[N,3,29]`，允许同一行多个候选。每帧依次为世界平移（米）、wxyz 四元数和 hand_spec 顺序的 22 个关节角（弧度）。BC 始终配对源示范的起点与轨迹。
+
+```bash
+CUDA_VISIBLE_DEVICES=0 "$py" scripts/train_grip_rl.py bc "$pack" ../outputs/"$(TZ=Asia/Shanghai date +%F)"/grip_bc --updates 100
+export CUDA_VISIBLE_DEVICES=0,1 OMP_NUM_THREADS=1
+export NCCL_P2P_DISABLE=1 NCCL_CUMEM_ENABLE=0 NCCL_CUMEM_HOST_ENABLE=0 NCCL_IB_DISABLE=1
+launcher=("$py" -m torch.distributed.run --standalone --nproc-per-node=2 scripts/train_grip_rl.py)
+"${launcher[@]}" residual "$pack" ../outputs/"$(TZ=Asia/Shanghai date +%F)"/grip_residual --bc ../checkpoints/2026-11-27/grip_rl/grip_bc/bc.pt --updates 100
+"${launcher[@]}" direct "$pack" ../outputs/"$(TZ=Asia/Shanghai date +%F)"/grip_direct --updates 100
+```
+
+`--batch B` 表示每卡 B 个候选、6B 个物理世界。多卡按 rank 分配场景并同步策略梯度。按场景复杂度通过 `--nconmax` 与 `--njmax` 设置接触和约束容量。每次运行使用新输出目录，参数、代码指纹和运行指标写入 `../outputs/`，权重默认写入 `../checkpoints/2026-11-27/grip_rl/<运行目录名>/`。用 `smoke --policy <step_XXXXXX.pt>` 可在训练场景包上回放已学控制器的确定性动作。
+
+四卡小试另实现了八种离散收紧动作的配对训练。该策略冻结 BC 接近段，每次执行只选择一个动作。时机类动作保持给定终点，幅度类动作沿原有闭合方向调整指关节，最多为原位移的一半，每关节不超过 0.12 rad。策略可在 grasp 处决策，或在收紧开始后的首次接触决策，最迟 280 ms。两种权重均支持上述 `smoke --policy` 入口。训练回放表、选择器拟合脚本、四卡与原生 CPU 的配对结果见[实验记录](../outputs/2026-11-27/grip_rl_four_gpu_20261127/结果.md)。
 
 ## DataV2 三帧生成
 
@@ -61,17 +99,17 @@ export TORCHINDUCTOR_COMPILE_THREADS=2
 # 真实 DDP 更新、保存、第 2 步续训、采样及三帧 IK。每次选择新的 name。
 ./scripts/python.sh scripts/smoke_paired.py --name example-D2 --model configs/paired_1125/D2.json
 ./scripts/python.sh scripts/smoke_paired.py --name example-dual --model configs/frozen_residual/B_fixed.json \
-  --frozen-grasp ../checkpoints/recovery_20261113/B_fixed/step_200000.pt \
-  --hand-spec ../data/sharpa_formal_20261111/local_cache/hand/hand_spec.json
+  --frozen-grasp ../checkpoints/2026-11-13/recovery_20261113/B_fixed/step_200000.pt \
+  --hand-spec ../data/2026-11-11/sharpa_formal_20261111/local_cache/hand/hand_spec.json
 
 # 四卡稳态吞吐与逐卡显存
 ./scripts/python.sh -m torch.distributed.run --standalone --nproc-per-node=4 \
   scripts/benchmark_fake.py --model configs/paired_1125/A2.json --batch 256 \
-  --compile --checkpoint-bias --warmup 3 --steps 12 --output ../outputs/example-A2-b256.json
+  --compile --checkpoint-bias --warmup 3 --steps 12 --output ../outputs/"$(TZ=Asia/Shanghai date +%F)"/example-A2-b256.json
 
 # 从离 --start 最近的每卡档位开始，先测 2^n 或 5×2^n（等距取小档）
 ./scripts/python.sh scripts/sweep_fake_batches.py --ranks 4 --start 1024 \
-  --model configs/paired_1125/A2.json --compile --checkpoint-bias --output-dir ../outputs/example-A2-capacity
+  --model configs/paired_1125/A2.json --compile --checkpoint-bias --output-dir ../outputs/"$(TZ=Asia/Shanghai date +%F)"/example-A2-capacity
 ```
 
 容量报告同时记录每卡微批、四卡或实际卡数对应的总 batch，以及实测 OOM 的相邻上档。比较速度时采用通过实测的档位，例如每卡 640 对应四卡 2,560，每卡 1,280 对应四卡 5,120。每卡 1,024 出现 OOM 时，额外按 1,000、960、840、800 的顺序试跑，供多模型统一比较。诊断整数边界时可显式使用 `--exact`。
@@ -101,9 +139,9 @@ A1–D2 通过同一 DataV2 HDF5 夹具循环读取两个合成训练候选，�
 
 ```bash
 ./scripts/python.sh scripts/sweep_fake_batches.py --ranks 4 --batches 800 840 \
-  --model configs/paired_1125/A2.json --synthetic-hdf5 ../data/synthetic_smoke/paired-D2-v20 \
+  --model configs/paired_1125/A2.json --synthetic-hdf5 ../data/2026-11-18/synthetic_smoke/paired-D2-v20 \
   --compile --checkpoint-bias --checkpoint-blocks 2 --warmup 4 --steps 16 \
-  --output-dir ../outputs/compare-800-840-A2
+  --output-dir ../outputs/"$(TZ=Asia/Shanghai date +%F)"/compare-800-840-A2
 ```
 
 第一轮对每个模型只启用通过该档位所需的最少重算层数，800 和 840 的六组等样本吞吐分别为 3,770 和 3,806 候选/秒。两轮均为短时合成数据实测。
@@ -169,7 +207,7 @@ DexGrasp/                         自有 Git 仓库
 └── .github/                      CI
 ```
 
-实际数据、权重和结果仍分别放在外层 `../data/`、`../checkpoints/`、`../outputs/`；参考源码留在 `../reference/`。数据展示板及其服务、展示导出工具位于同级的 [`../site/`](../site/README.md)，独立于本实验代码仓库。模型架构见 [model v1](docs/model-v1.md)，数据协议与来源见 [data](docs/data.md)。
+实际数据、权重和结果仍分别放在外层 `../data/`、`../checkpoints/`、`../outputs/`；参考源码留在 `../reference/`。数据展示板及其服务、展示导出工具位于同级的 [`../site/`](../site/README.md)，独立于本实验代码仓库。模型架构见 [按日期归档的架构说明](docs/architecture/README.md)，数据协议与来源见 [data](docs/data.md)。
 
 ### 常用代码入口
 
@@ -216,11 +254,11 @@ Warp 使用 NVIDIA 官方 **1.19.0+cu12**；普通 PyPI 1.19 CUDA 13 wheel 不�
 属于另一套协议；镜像 GPU 不支持该旧选项时仍明确拒绝，不静默修改。
 软件与接触回归不代表完整抓取成功率验收；旧结果仍保留实际后端版本。
 
-本机恢复记录位于 `../outputs/isaac_environment_adaptation/`。
-历史正式数据入口为 `../data/sharpa_formal_20261111/local_cache`；七个数组按原哈希恢复，
+本机恢复记录位于 `../outputs/2026-11-17/isaac_environment_adaptation/`。
+历史正式数据入口为 `../data/2026-11-11/sharpa_formal_20261111/local_cache`；七个数组按原哈希恢复，
 较新的 floating 增量仅登记为源包，不混入旧划分。
-本机四组配置在 `../outputs/isaac_environment_adaptation/configs/`，仅重新绑定路径；
-仓库历史配置保留原样。生产资产为 `../data/simulation_assets`，35 类模板和 100 文件清单已校验。
+本机四组配置在 `../outputs/2026-11-17/isaac_environment_adaptation/configs/`，仅重新绑定路径；
+仓库历史配置保留原样。生产资产为 `../data/2026-11-13/simulation_assets`，35 类模板和 100 文件清单已校验。
 
 ## 运行
 
@@ -240,11 +278,11 @@ python -m dexgrasp train --config configs/fm.json --execute
 python -m dexgrasp train --config configs/flowmap.json --execute
 
 python -m dexgrasp sample --checkpoint ../checkpoints/v1/flowmap/best.pt \
-  --dataset-root ../data/dataset_v1 --output ../outputs/v1/flowmap_samples.h5 \
+  --dataset-root ../data/dataset_v1 --output ../outputs/2026-11-10/v1/flowmap_samples.h5 \
   --steps 1 --device cuda:0
-python -m dexgrasp decode --samples ../outputs/v1/flowmap_samples.h5 \
-  --output ../outputs/v1/decoded.jsonl
-python -m dexgrasp test --decoded ../outputs/v1/decoded.jsonl
+python -m dexgrasp decode --samples ../outputs/2026-11-10/v1/flowmap_samples.h5 \
+  --output ../outputs/2026-11-10/v1/decoded.jsonl
+python -m dexgrasp test --decoded ../outputs/2026-11-10/v1/decoded.jsonl
 ```
 
 配置内路径相对于配置文件，URDF 路径相对于 `hand_spec.json`。恢复使用同一配置加 `--resume /absolute/path/last.pt`。运行前写入源码、配置、划分、手模型和教师指纹；拒绝覆盖已有运行目录。
@@ -281,7 +319,7 @@ python -m dexgrasp test --decoded ../outputs/v1/decoded.jsonl
 
 展示板的接口与静态资源测试在同级目录，运行方式见 [site/README.md](../site/README.md#data-components)。
 
-训练循环软件测试禁用 `optimizer.step`。MinkowskiEngine 不可用时，仅真实稀疏网络测试跳过；其他模型测试使用限定在 `tests/` 的编码器替身。验证记录保存在外层 `../outputs/`；模型与优化细节见 [模型 v1](docs/model-v1.md)。
+训练循环软件测试禁用 `optimizer.step`。MinkowskiEngine 不可用时，仅真实稀疏网络测试跳过；其他模型测试使用限定在 `tests/` 的编码器替身。验证记录保存在外层 `../outputs/`；模型与优化细节见 [模型 v1](docs/architecture/2026-11-10/full.md)。
 
 ### Sharpa 1000 条数据与实验展示
 
@@ -291,7 +329,7 @@ python -m dexgrasp test --decoded ../outputs/v1/decoded.jsonl
 
 `configs/` 保留 FM、FlowMap 通用配置、八卡 FM 配置、手模型模板、参考索引，以及 `ablations/` 中六个已定义结构的对照配置。通用配置需填写实际数据路径；各配置的初始化方式以 `initialization` 字段为准。新增具体运行配置与日志放入外层 `../outputs/` 的对应实验目录，配置路径按配置文件所在目录解析。
 
-通过 `model.variant` 选择 `full`、`full_h_less`、`object_only`、`object_only_h_less`、`object_direction_adaln` 或 `object_direction_adaln_h_less`。省略时默认为 `full`，兼容原有模型权重。各版本的分支、方向注入和输入要求见 [模型说明](docs/model-v1.md#对照实验版本)。例如，`python -m dexgrasp plan --config configs/ablations/object_direction_adaln_h_less.json` 只检查配置和依赖，不启动训练。六份对照配置统一随机初始化、数据划分和训练预算，输出路径互相独立；正式八卡运行使用 `scripts/train_fm_ddp.py`。
+通过 `model.variant` 选择 `full`、`full_h_less`、`object_only`、`object_only_h_less`、`object_direction_adaln` 或 `object_direction_adaln_h_less`。省略时默认为 `full`，兼容原有模型权重。各版本的分支、方向注入和输入要求见 [模型说明](docs/architecture/2026-11-10/full.md#对照实验版本)。例如，`python -m dexgrasp plan --config configs/ablations/object_direction_adaln_h_less.json` 只检查配置和依赖，不启动训练。六份对照配置统一随机初始化、数据划分和训练预算，输出路径互相独立；正式八卡运行使用 `scripts/train_fm_ddp.py`。
 
 单卡与多卡训练每 1,000 个 optimizer step 保留 `step_001000.pt`、`step_002000.pt` 等完整检查点（模型、优化器和恢复状态），训练结束时也保留最终版本；`last.pt` 继续指向最新保存结果。历史检查点不自动清理。保存使用原子替换与同目录硬链接，更新 `last.pt` 不会覆盖已归档版本。这里按 optimizer step 计数，不按遍历数据集的 epoch 计数。
 
@@ -465,9 +503,9 @@ GPU→CPU 约 0.41 秒，共享盘序列化写入及 fsync 约 2.40 秒，按每
 
 ```bash
 ./scripts/python.sh scripts/evaluate_checkpoint_sweep.py prepare \
-  --checkpoints ../checkpoints/sharpa_formal_20261111 \
-  --selection ../outputs/ckpt_metrics_20261112/selection.json \
-  --reuse-root ../outputs/ckpt_metrics_20261112 --output <new-sweep-directory>
+  --checkpoints ../checkpoints/2026-11-11/sharpa_formal_20261111 \
+  --selection ../outputs/2026-11-12/ckpt_metrics_20261112/selection.json \
+  --reuse-root ../outputs/2026-11-12/ckpt_metrics_20261112 --output <new-sweep-directory>
 ./scripts/python.sh scripts/evaluate_checkpoint_sweep.py run \
   --plan-path <new-sweep-directory>/plan.json --gpus 0 1 2 3 --workers 12
 ```
@@ -477,9 +515,9 @@ GPU→CPU 约 0.41 秒，共享盘序列化写入及 fsync 约 2.40 秒，按每
 中断后可用同一命令恢复：完整结果保留复用，不完整结果改名留档；已有活跃 worker 时拒绝重复运行。
 使用持久进程启动方式可让任务在终端断开后继续。
 
-历史归档 `../outputs/ckpt_sweep_20261112/plan.json` 固定了 41 个独立版本（A 18、B 23），
+历史归档 `../outputs/2026-11-12/ckpt_sweep_20261112/plan.json` 固定了 41 个独立版本（A 18、B 23），
 407 个 test 物体，每物体 4 个条件、每条件 8 个候选，共 533,984 个候选。
-当前按 `../checkpoints/sharpa_formal_20261111/evaluation_policy.json` 排除训练崩溃后的权重：
+当前按 `../checkpoints/2026-11-11/sharpa_formal_20261111/evaluation_policy.json` 排除训练崩溃后的权重：
 A 仅保留 ≤40k、B ≤90k，共 26 个、338,624 个候选。排除依据是训练异常记录，不按 test 指标筛选。
 当前 `evaluate_checkpoint_sweep.py` 的 prepare/run、formal run/compare 与 physics run 遵循该策略；
 后续执行使用当前脚本入口，历史源码快照仅保留审计，不改写旧计划、权重或原始结果。
@@ -492,12 +530,12 @@ A 仅保留 ≤40k、B ≤90k，共 26 个、338,624 个候选。排除依据是
 
 ```bash
 ./scripts/python.sh scripts/evaluate_physics.py prepare \
-  --selection ../outputs/ckpt_sweep_20261112/selection.json \
-  --assets ../data/eval_physics_sharpa_v1 --workers 12
+  --selection ../outputs/2026-11-12/ckpt_sweep_20261112/selection.json \
+  --assets ../data/2026-11-13/eval_physics_sharpa_v1 --workers 12
 ./scripts/python.sh scripts/evaluate_physics.py run \
-  --selection ../outputs/ckpt_sweep_20261112/selection.json \
-  --assets ../data/eval_physics_sharpa_v1 \
-  --runs ../outputs/ckpt_metrics_20261112/A_040000 ../outputs/ckpt_metrics_20261112/B_090000 \
+  --selection ../outputs/2026-11-12/ckpt_sweep_20261112/selection.json \
+  --assets ../data/2026-11-13/eval_physics_sharpa_v1 \
+  --runs ../outputs/2026-11-12/ckpt_metrics_20261112/A_040000 ../outputs/2026-11-12/ckpt_metrics_20261112/B_090000 \
   --output ../outputs/physics_eval_20261113 --workers 24
 ```
 
@@ -506,7 +544,7 @@ A 仅保留 ≤40k、B ≤90k，共 26 个、338,624 个候选。排除依据是
 输入、协议、源码或资产变化时拒绝混用。完整结果是 `summary.json`、`comparison.csv`、
 `candidates.jsonl`，逐条件明细在 `chunks/`，完成状态在 `status.json`。
 
-全量 41 个 checkpoint 的补测位于 `../outputs/physics_all_20261113`，输入清单在
+全量 41 个 checkpoint 的补测位于 `../outputs/2026-11-13/physics_all_20261113`，输入清单在
 `../outputs/physics_all_20261113_plan.json`，复用原 533,984 个生成候选，另测 1,628 个 GT 姿态。
 全量批次统一使用 128 MiB MuJoCo arena；静态几何只执行运动学与碰撞查询，先筛除严重穿透，
 再进入动力学，避免崩溃后的重叠手姿耗尽约束求解内存。源码、运行参数均保存在该批次协议中。
@@ -562,7 +600,7 @@ weight decay=0、grad_clip=1、seed=42。每 5k 永久保留 checkpoint，结束
 `last.pt` 原子替换，学习率由已完成的 optimizer step 确定，混合优化器两分支共同恢复。
 
 配置源位于 `configs/formal_20261111/`。已验证代码和启动配置另行冻结在外层
-`outputs/formal_schedule_20261111/{source,configs}/`；训练从冻结源码执行，后续工作区修改不会影响它。
+`outputs/2026-11-11/formal_schedule_20261111/{source,configs}/`；训练从冻结源码执行，后续工作区修改不会影响它。
 `plan.json` 定义两条队列；`lane_AD.json`、`lane_BC.json` 与 `supervisor.json` 记录实际状态。
 后台调度器是持久进程，不是系统启动服务；训练异常仅在已有可恢复 checkpoint 时最多重试三次，
 失败时保留日志并阻止该队列后继，其它队列继续。不能把已提交调度当成四组已完成。
@@ -570,8 +608,8 @@ weight decay=0、grad_clip=1、seed=42。每 5k 永久保留 checkpoint，结束
 在外层工作区，用现有项目 Python 运行冻结的 `source/scripts/schedule_experiments.py --plan <plan.json>`。
 启动前核对 supervisor 和训练进程，勿启动第二个管理器。持久锁防止重复调度器；已有活跃 worker 时拒绝重复启动。
 该批次运行时从节点的 `/var/tmp` 读取训练表。严格续训会检查冻结配置中记录的绝对路径、代码、数据、运行环境和每组四卡。
-现行配置通过工作区软链接读取团队盘数据。源包在 `../data/source_packages/`，正式训练表与冻结划分在 `../data/sharpa_formal_20261111/local_cache/`（从仓库根目录访问）。
-面板复用工作区 site，读取 `outputs/sharpa_formal_20261111`，展示四组排队状态、实际 LR、loss、吞吐和 GPU 分配。
+现行配置通过工作区软链接读取团队盘数据。源包在 `../data/2026-11-17/source_packages/`，正式训练表与冻结划分在 `../data/2026-11-11/sharpa_formal_20261111/local_cache/`（从仓库根目录访问）。
+面板复用工作区 site，读取 `outputs/2026-11-11/sharpa_formal_20261111`，展示四组排队状态、实际 LR、loss、吞吐和 GPU 分配。
 
 ## 预测物理评估与数据生成
 
@@ -600,7 +638,7 @@ Data v1 的场景点云、射线 h 与单物体 h32 协议不可混用。
 
 ## 最终四组全量 test 与 26 方向评测
 
-`./scripts/python.sh scripts/evaluate_final.py prepare --output ../outputs/<new-run>` 校验当前正式 packed 数据、冻结全部 429,119 条 test 行与 ABCD 修复后的 200k 权重。随后 `run --output ../outputs/<new-run> --workers 96` 启动 8 个推理进程，A/B/C/D 分别使用 GPU 0–1 / 2–3 / 4–5 / 6–7；两卡按奇偶索引分片。每卡实测 batch 128/256/512/1024，选择吞吐最高的设置，遇显存不足减半。20 步 Euler、BF16 模型计算、FP32 状态累计，不更新权重。
+`./scripts/python.sh scripts/evaluate_final.py prepare --output ../outputs/"$(TZ=Asia/Shanghai date +%F)"/<new-run>` 校验当前正式 packed 数据、冻结全部 429,119 条 test 行与 ABCD 修复后的 200k 权重。随后 `run --output ../outputs/"$(TZ=Asia/Shanghai date +%F)"/<new-run> --workers 96` 启动 8 个推理进程，A/B/C/D 分别使用 GPU 0–1 / 2–3 / 4–5 / 6–7；两卡按奇偶索引分片。每卡实测 batch 128/256/512/1024，选择吞吐最高的设置，遇显存不足减半。20 步 Euler、BF16 模型计算、FP32 状态累计，不更新权重。
 
 每条原始 test 条件生成一个候选，噪声由 `8401 + packed_row` 固定，四组一致。方向测试覆盖全部 407 个 test 物体，每个物体选择最小 packed test 行，固定点云与噪声，遍历 6 个面法向、12 个面对角线和 8 个体对角线；额外生成同噪声的原标注方向对照，单独统计。该方向测试不是每条 test 条件的 26 倍展开。
 

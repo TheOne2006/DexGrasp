@@ -19,6 +19,15 @@ class CachedFixtureEncoder(FixtureEncoder):
 
 
 class DistributedTests(unittest.TestCase):
+    def test_resize_preserves_sample_positions_across_epochs_and_restart(self):
+        # The old two-update segment consumed 16 positions. Two new microbatches
+        # per update now consume 24 positions, crossing several epoch boundaries.
+        reference = GlobalBatchStream(13, 1, 1, 0, 19)
+        for consumed in (16, 40):
+            ranks = [GlobalBatchStream(13, 3, 4, rank, 19, start_sample=consumed) for rank in range(4)]
+            joined = [row for micro in range(2) for stream in ranks for row in stream.indices(micro)]
+            self.assertEqual(joined, [reference.indices(i)[0] for i in range(consumed, consumed+24)])
+
     def test_arbitrary_world_size_and_accumulation_prefetch_resume(self):
         for world in (1, 2, 4, 8):
             for size in (7, 113):

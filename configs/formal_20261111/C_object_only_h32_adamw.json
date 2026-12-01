@@ -38,8 +38,8 @@
   "warmup_start_factor": 0.2,
   "lr_min": 2e-05,
   "abort_grad_norm": 100.0,
-  "dataset_root": "../../../data/sharpa_formal_20261111/local_cache",
-  "hand_spec": "../../../data/sharpa_formal_20261111/local_cache/hand/hand_spec.json",
+  "dataset_root": "../../../data/2026-11-11/sharpa_formal_20261111/local_cache",
+  "hand_spec": "../../../data/2026-11-11/sharpa_formal_20261111/local_cache/hand/hand_spec.json",
   "model": {
     "width": 512,
     "depth": 8,
@@ -52,6 +52,6 @@
     "variant": "object_only",
     "self_attention_backend": "centered_fp32"
   },
-  "run_dir": "../../../outputs/depth_h32_20261118/C_h32-micro320-adamw",
-  "checkpoint_dir": "../../../checkpoints/depth_h32_20261118/C_h32-micro320-adamw"
+  "run_dir": "../../../outputs/2026-11-18/depth_h32_20261118/C_h32-micro320-adamw",
+  "checkpoint_dir": "../../../checkpoints/2026-11-18/depth_h32_20261118/C_h32-micro320-adamw"
 }

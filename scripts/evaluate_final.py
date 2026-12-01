@@ -23,7 +23,7 @@ def prepare(out):
     from dexgrasp.test.directions import cube_directions
     from dexgrasp.test.formal import check_model_source
     import torch
-    root=BASE/'data/sharpa_formal_20261111/local_cache'
+    root=BASE/'data/2026-11-11/sharpa_formal_20261111/local_cache'
     out.mkdir(parents=True,exist_ok=False)
     identity=verified_packed_identity(root,.2)
     rows=np.load(root/'test_rows.npy'); np.save(out/'test_rows.npy',rows)
@@ -31,7 +31,7 @@ def prepare(out):
     objs = split_objects(root, identity, 'test')
     observation = np.load(root/'observation_index.npy', mmap_mode='r')[rows]
     unique, inverse = np.unique(observation, return_inverse=True)
-    labels = observation_objects(BASE/'data/source_packages', identity, unique)
+    labels = observation_objects(BASE/'data/2026-11-17/source_packages', identity, unique)
     lookup = {name: i for i, name in enumerate(objs)}
     oi = np.array([lookup[obj] for obj, _ in labels], dtype=np.int32)[inverse]
     if len(np.unique(oi)) != len(objs):
@@ -40,7 +40,7 @@ def prepare(out):
     reps=np.array([rows[np.flatnonzero(oi==i)[0]] for i in range(len(objs))]); np.save(out/'direction_rows.npy',reps)
     directions=cube_directions(); jobs=[]
     for gi,g in enumerate('ABCD'):
-        ckpt=BASE/f'checkpoints/recovery_20261113/{g}_fixed/step_200000.pt'
+        ckpt=BASE/f'checkpoints/2026-11-13/recovery_20261113/{g}_fixed/step_200000.pt'
         state=torch.load(ckpt,map_location='cpu',weights_only=False)
         check_model_source(state)
         assert state['data_identity']==identity and state['step']==200000

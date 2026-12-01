@@ -40,16 +40,17 @@ class GlobalBatchStream:
     A global batch larger than the dataset necessarily repeats examples. Rank
     shards never share stream positions; repeats come only from cycling epochs.
     """
-    def __init__(self, size, local_batch, world_size, rank, seed):
-        if min(size, local_batch, world_size) < 1 or not 0 <= rank < world_size:
+    def __init__(self, size, local_batch, world_size, rank, seed, *, start_sample=0):
+        if min(size, local_batch, world_size) < 1 or not 0 <= rank < world_size or start_sample < 0:
             raise ValueError('invalid global batch stream')
         self.size, self.local_batch, self.world_size = size, local_batch, world_size
         self.rank, self.seed, self.orders = rank, seed, {}
+        self.start_sample = start_sample
 
     def indices(self, step):
         if step < 0:
             raise ValueError('negative sampler step')
-        start = step*self.local_batch*self.world_size + self.rank*self.local_batch
+        start = self.start_sample + step*self.local_batch*self.world_size + self.rank*self.local_batch
         end = start+self.local_batch
         values = []
         while start < end:
@@ -83,7 +84,7 @@ def training_collate(samples):
     return default_collate([{k: sample[k] for k in ('condition', 'keypoints_gt')} for sample in samples])
 
 
-def streaming_loader(cfg, model, world, rank, start, stop):
+def streaming_loader(cfg, model, world, rank, start, stop, *, start_sample=None):
     dataset_format = cfg.get('dataset_format', 'data_v1')
     if dataset_format in ('data_v1', 'data_v2'):
         dataset = hdf5_dataset(dataset_format)(cfg['dataset_root'], 'train', model.cfg.coord_scale_m,
@@ -94,8 +95,10 @@ def streaming_loader(cfg, model, world, rank, start, stop):
         from ..data.object_corpus import ObjectCorpusDataset
         factory = PackedTrainingDataset if cfg['dataset_format'] in ('packed', 'packed_v2') else ObjectCorpusDataset
         dataset = factory(cfg['dataset_root'], 'train', model.cfg.coord_scale_m, condition_keys=model.cfg.condition_keys)
-    stream = GlobalBatchStream(len(dataset), cfg['batch_size'], world, rank, cfg['seed'])
-    sampler = StreamBatchSampler(stream, start*cfg['accumulation'], stop*cfg['accumulation'])
+    if start_sample is None:
+        start_sample = start*cfg['accumulation']*world*cfg['batch_size']
+    stream = GlobalBatchStream(len(dataset), cfg['batch_size'], world, rank, cfg['seed'], start_sample=start_sample)
+    sampler = StreamBatchSampler(stream, 0, (stop-start)*cfg['accumulation'])
     options = dict(num_workers=cfg['num_workers'], pin_memory=True, collate_fn=training_collate,
                    generator=torch.Generator().manual_seed(cfg['seed']+rank))
     if cfg['num_workers']:
@@ -163,9 +166,9 @@ def state_digest(model):
     return digest.hexdigest()
 
 
-def run(cfg, *, resume=None, stop_after=None, fork_from=None):
-    if resume and fork_from:
-        raise ValueError('resume and fork_from are mutually exclusive')
+def run(cfg, *, resume=None, stop_after=None, fork_from=None, resize_from=None):
+    if sum(path is not None for path in (resume, fork_from, resize_from)) > 1:
+        raise ValueError('choose only one checkpoint continuation mode')
     if cfg.get('dataset_format', 'data_v1') == 'object_corpus':
         raise ValueError('Formal corpus training requires audited packed tables')
     if cfg.get('dataset_format') in ('packed', 'packed_v2') and cfg['data_loading'] != 'stream':
@@ -237,14 +240,23 @@ def run(cfg, *, resume=None, stop_after=None, fork_from=None):
         model = nn.SyncBatchNorm.convert_sync_batchnorm(model)
         optimizer = make_optimizer(model, cfg, fused=True)
         start = 0
+        start_sample = 0
         resumed = None
         recovery = None
-        if resume or fork_from:
-            resumed = torch.load(resume or fork_from, map_location='cpu', weights_only=False)
-            if fork_from:
-                validate_recovery(resumed, cfg, identity, runtime, world, hand_hash, initial_hash)
-                recovery = dict(parent_checkpoint=str(Path(fork_from).resolve()),
-                                parent_sha256=sha256(fork_from), parent_step=resumed['step'],
+        fork_checkpoint = resize_from or fork_from
+        if resume or fork_checkpoint:
+            resumed = torch.load(resume or fork_checkpoint, map_location='cpu', weights_only=False)
+            saved = resumed['distributed']
+            start = resumed['step']
+            start_sample = saved.get('samples_consumed', start*saved['global_batch_size'])
+            if fork_checkpoint:
+                validate_recovery(resumed, cfg, identity, runtime, world, hand_hash, initial_hash,
+                                  resize_batch=resize_from is not None)
+                recovery = dict(parent_checkpoint=str(Path(fork_checkpoint).resolve()),
+                                parent_sha256=sha256(fork_checkpoint), parent_step=start,
+                                mode='resize_batch' if resize_from else 'numerical_repair',
+                                parent_samples_consumed=start_sample,
+                                parent_global_batch_size=saved['global_batch_size'],
                                 parent_source=resumed['source'], parent_config=resumed['config'],
                                 preserved=['model', 'optimizer', 'rank_rng', 'sampler_cursor', 'lr_schedule'])
             elif (resumed['config'] != cfg or resumed['data_identity'] != identity
@@ -255,23 +267,26 @@ def run(cfg, *, resume=None, stop_after=None, fork_from=None):
             else:
                 recovery = resumed.get('recovery')
             model.load_state_dict(resumed['model']); optimizer.load_state_dict(resumed['optimizer'])
-            start = resumed['step']
         if not start < cfg['max_steps'] or (stop_after is not None and not start < stop_after <= cfg['max_steps']):
             raise ValueError('invalid starting or stopping step')
         run_dir, ckpt_dir = Path(cfg['run_dir']), Path(cfg['checkpoint_dir'])
         if not resume and any(p.exists() and any(p.iterdir()) for p in (run_dir, ckpt_dir)):
             raise FileExistsError('Use new run/checkpoint directories')
+        # Fixed recurrent depth uses identical hooks each iteration. Static DDP supports
+        # shared parameters reached by both a reentrant backward and ordinary backward.
+        static_loop = getattr(mc, 'core_repeats', 1) > 1 and cfg.get('checkpoint_transformer_blocks', 0) > 0
         ddp = DistributedDataParallel(FMLossModule(model), device_ids=[device_index], output_device=device_index,
                                       broadcast_buffers=False, gradient_as_bucket_view=True,
-                                      bucket_cap_mb=25, find_unused_parameters=False)
+                                      bucket_cap_mb=25, find_unused_parameters=False, static_graph=static_loop)
         configure_execution(model, cfg)
         model.train()
         cache, loader, batches = None, None, None
         if cfg['data_loading'] == 'gpu_cache':
             cache = cache_training_data(cfg, model)
-            sampler = GlobalBatchStream(len(cache['keypoints_gt']), cfg['batch_size'], world, rank, cfg['seed'])
+            sampler = GlobalBatchStream(len(cache['keypoints_gt']), cfg['batch_size'], world, rank, cfg['seed'],
+                                        start_sample=start_sample)
         else:
-            loader = streaming_loader(cfg, model, world, rank, start, stop_after or cfg['max_steps'])
+            loader = streaming_loader(cfg, model, world, rank, start, stop_after or cfg['max_steps'], start_sample=start_sample)
             batches = device_batches(loader, device, prefetch=cfg.get('cuda_prefetch', False))
         print(json.dumps(dict(rank=rank, phase='input_ready', data_loading=cfg['data_loading'])), flush=True)
         random.seed(cfg['seed']+rank*100003); np.random.seed(cfg['seed']+rank*100003); torch.manual_seed(cfg['seed']+rank*100003)
@@ -305,7 +320,7 @@ def run(cfg, *, resume=None, stop_after=None, fork_from=None):
                 optimizer.zero_grad(set_to_none=True)
                 step_loss = torch.zeros((), device=device)
                 for micro in range(cfg['accumulation']):
-                    cursor = (step-1)*cfg['accumulation']+micro
+                    cursor = (step-start-1)*cfg['accumulation']+micro
                     batch = (cached_batch(cache, sampler.indices(cursor)) if cache is not None
                              else next(batches))
                     sync = nullcontext() if micro == cfg['accumulation']-1 else ddp.no_sync()
@@ -336,6 +351,7 @@ def run(cfg, *, resume=None, stop_after=None, fork_from=None):
                                       grad_norm=float(norm), grad_norm_window_max=float(window_norm_max), seconds=now-start_clock,
                                       seconds_per_step=(now-segment_clock)/segment_count,
                                       global_batch_size=global_batch, world_size=world,
+                                      samples_consumed=start_sample+(step-start)*global_batch,
                                       samples_per_second=global_batch*segment_count/(now-segment_clock))
                         log.write(json.dumps(record, allow_nan=False)+'\n'); log.flush()
                     losses.zero_(); segment_count = 0; segment_clock = time.monotonic()
@@ -363,7 +379,8 @@ def run(cfg, *, resume=None, stop_after=None, fork_from=None):
                                      recovery=recovery,
                                      torch_rng=states[0]['torch'], cuda_rng=[states[0]['cuda']],
                                      distributed=dict(world_size=world, rank_rng=states, sync_batchnorm=True,
-                                                      sampler='global-epoch-stream-v1', global_batch_size=global_batch))
+                                                      sampler='global-epoch-stream-v1', global_batch_size=global_batch,
+                                                      samples_consumed=start_sample+(step-start)*global_batch))
                         atomic_checkpoint(ckpt_dir/'last.pt', state)
                     dist.barrier()
                     segment_clock = time.monotonic()
@@ -383,8 +400,10 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--config', required=True); p.add_argument('--resume'); p.add_argument('--stop-after', type=int)
     p.add_argument('--fork-from', help='explicit numerical-repair fork retaining optimizer/RNG/cursor')
+    p.add_argument('--resize-from', help='change per-rank batch at a checkpoint, preserving sample cursor and optimizer steps')
     args = p.parse_args()
-    result = run(load_config(args.config), resume=args.resume, stop_after=args.stop_after, fork_from=args.fork_from)
+    result = run(load_config(args.config), resume=args.resume, stop_after=args.stop_after,
+                 fork_from=args.fork_from, resize_from=args.resize_from)
     if int(os.environ['RANK']) == 0:
         print(json.dumps(result, allow_nan=False), flush=True)
 

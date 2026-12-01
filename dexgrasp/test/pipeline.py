@@ -3,6 +3,8 @@ from contextlib import contextmanager
 from dataclasses import asdict
 import json
 from pathlib import Path
+
+from ..storage import recorded_path
 import time
 import h5py
 import numpy as np
@@ -190,7 +192,7 @@ def decode_file(samples, output, *, tolerance_m=0.003, max_nfev=100):
                 raise ValueError('invalid three-stage sample dimensions')
         elif f.attrs.get('schema') != 'dexgrasp-samples-v1':
             raise ValueError('invalid sample file')
-        root = Path(f.attrs['dataset_root'])
+        root = recorded_path(f.attrs['dataset_root'])
         hand = URDFHand(root/'hand/hand_spec.json')
         if paired:
             hand.spec['direction_condition'] = official_wrist_definition(hand.spec)

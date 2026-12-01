@@ -48,7 +48,7 @@ def main(args):
     groups = stage["groups"]
     gids = np.load(src / "groups.npy")
     ids = np.load(src / "paired.npy")
-    sources = Path(__file__).resolve().parents[2] / "data/source_packages"
+    sources = Path(__file__).resolve().parents[2] / "data/2026-11-17/source_packages"
     mesh_paths = {}
     for package in plan["data_identity"]["source_identity"]:
         assets = json.loads((sources / package / "MANIFEST.json").read_text())["files"]

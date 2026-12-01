@@ -66,6 +66,13 @@ class AttentionRecoveryTests(unittest.TestCase):
         def validate(s=state, c=cfg):
             validate_recovery(s, c, {'id': 1}, {'torch': 'same'}, 4, 'hand', None)
         validate()
+        resized = {**old, 'run_dir': cfg['run_dir'], 'checkpoint_dir': cfg['checkpoint_dir'], 'batch_size': 12}
+        def resize(c):
+            validate_recovery(state, c, {'id': 1}, {'torch': 'same'}, 4, 'hand', None, resize_batch=True)
+        resize(resized)
+        for change in ({'batch_size': 8}, {'lr': .002}, {'model': cfg['model']}, {'accumulation': 2}):
+            with self.subTest(resize=change), self.assertRaises(ValueError):
+                resize({**resized, **change})
         for key, value in [('lr', .002), ('batch_size', 16), ('run_dir', '/old/run')]:
             with self.subTest(key=key), self.assertRaises(ValueError): validate(c={**cfg, key: value})
         bad = copy.deepcopy(state); bad['optimizer']['state'][0]['exp_avg'][0] = float('inf')

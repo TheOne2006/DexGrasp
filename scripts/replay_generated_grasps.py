@@ -14,6 +14,7 @@ import time
 import mujoco
 import numpy as np
 
+from dexgrasp.storage import recorded_path
 from dexgrasp.test.bench_force import build_replay, load_backend, load_config
 from dexgrasp.test.frozen import digest, save
 
@@ -34,6 +35,40 @@ def extra_workspace_backend():
     return evaluator, MoreWorkspace
 
 
+def shared_prefix_backend(factory):
+    """Branch the six independent trials from one exact post-squeeze MuJoCo state."""
+    from util.rot_util import np_get_delta_qpos
+
+    evaluator, model_cls = factory
+
+    class SharedPrefixEvaluator(evaluator):
+        def _simulate_under_extforce_details(self, pre_obj_qpos):
+            sim = self.mj_ho
+            poses = self.grasp_data
+            sim.reset_pose_qpos(poses['pregrasp_qpos'], poses['obj_pose'])
+            sim.control_hand_with_interp(poses['pregrasp_qpos'], poses['grasp_qpos'])
+            sim.control_hand_with_interp(poses['grasp_qpos'], poses['squeeze_qpos'])
+            if not hasattr(self, '_squeezed'):
+                self._squeezed = mujoco.MjData(sim.model)
+            mujoco.mj_copyData(self._squeezed, sim.model, sim.data)
+
+            limits = self.configs.task.simulation_metrics
+            for axis in range(3):
+                for sign in (-1, 1):
+                    if axis or sign == 1:
+                        mujoco.mj_copyData(sim.data, sim.model, self._squeezed)
+                    wrench = np.zeros(6)
+                    wrench[axis] = sign * 10 * self.configs.task.obj_mass
+                    sim.set_ext_force_on_obj(wrench)
+                    for _ in range(10):
+                        mujoco.mj_step(sim.model, sim.data, nstep=50)
+                        shift, angle = np_get_delta_qpos(pre_obj_qpos, sim.get_obj_pose())
+                        if not (shift < limits.trans_thre and angle < limits.angle_thre):
+                            return
+
+    return SharedPrefixEvaluator, model_cls
+
+
 def replay_scene(job, larger_workspace=False, input_hashes=()):
     scene_id, obs_id, indices = job
     dst = chunks / f'{scene_id:05d}.npz'
@@ -52,7 +87,7 @@ def replay_scene(job, larger_workspace=False, input_hashes=()):
     assert np.allclose(obj['scale'], scale)
     density = cfg.task.obj_mass / (info['mass'] / (info['density'] * info['scale']**3) * scale**3)
     factory = extra_workspace_backend() if larger_workspace else backend
-    replay = build_replay(factory, mesh.parents[1], scale, density, hand_xml, cfg, obj['pose'])
+    replay = build_replay(shared_prefix_backend(factory), mesh.parents[1], scale, density, hand_xml, cfg, obj['pose'])
     sim = replay.mj_ho
     model = sim.model
     joint_names = [model.joint(i).name.removeprefix(sim.hand_prefix)
@@ -115,7 +150,7 @@ def main():
     bundle, out = args.bundle.resolve(), args.output.resolve()
     workspace = Path(__file__).resolve().parents[2]
     bench = workspace / 'reference/DexGraspBench'
-    hand_xml = workspace / 'data/simulation_assets/hand/sharpa_v2/right_kp.xml'
+    hand_xml = workspace / 'data/2026-11-13/simulation_assets/hand/sharpa_v2/right_kp.xml'
     ready = read(out/'ik/ready.json')
     protocol = read(bundle/'protocol.json')
     assert ready['plan_sha256'] == digest(bundle/'paired.npz') == protocol['suites']['paired']['sha256']
@@ -131,7 +166,7 @@ def main():
         with np.load(part) as a:
             np.testing.assert_array_equal(rows, a['rows'])
             poses[g] = a['qpos']
-    dataset = workspace/'data'/Path(protocol['dataset']).name
+    dataset = recorded_path(protocol['dataset'])
     assert digest(dataset/'packed.json') == protocol['packed_sha256']
     spec_order = read(dataset/'hand/hand_spec.json')['joint_order']
     observations = np.load(dataset/'observation_index.npy', mmap_mode='r')[rows]

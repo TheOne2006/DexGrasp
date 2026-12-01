@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "dataset_root": "../../data/sharpa_dexonomy_1k_v1",
-  "hand_spec": "../../data/sharpa_dexonomy_1k_v1/hand/hand_spec.json",
+  "dataset_root": "../../data/2026-11-10/sharpa_dexonomy_1k_v1",
+  "hand_spec": "../../data/2026-11-10/sharpa_dexonomy_1k_v1/hand/hand_spec.json",
   "device": "cuda:0",
   "precision": "bfloat16",
   "batch_size": 256,
@@ -21,8 +21,8 @@
   },
   "method": "fm",
   "sample_steps": 20,
-  "run_dir": "../../outputs/sharpa_dexonomy_1k/fm_ddp8_batch2048",
-  "checkpoint_dir": "../../checkpoints/sharpa_dexonomy_1k_v1/fm_ddp8_batch2048",
+  "run_dir": "../../outputs/2026-11-10/sharpa_dexonomy_1k/fm_ddp8_batch2048",
+  "checkpoint_dir": "../../checkpoints/2026-11-10/sharpa_dexonomy_1k_v1/fm_ddp8_batch2048",
   "seed": 42,
   "weight_decay": 0.0,
   "save_every": 1000,
@@ -32,5 +32,5 @@
   "freeze_encoders": false,
   "overfit_diagnostic": false,
   "observation_cache_size": 1000,
-  "initial_checkpoint": "../../checkpoints/sharpa_dexonomy_1k_v1/fm_batch256_continue19k/last.pt"
+  "initial_checkpoint": "../../checkpoints/2026-11-10/sharpa_dexonomy_1k_v1/fm_batch256_continue19k/last.pt"
 }

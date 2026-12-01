@@ -23,18 +23,20 @@ def _fps(points, centroid, output, N: tl.constexpr, COUNT: tl.constexpr, BLOCK: 
     maximum = tl.max(radius, 0)
     farthest = tl.min(tl.where(valid & (radius == maximum), index, 2147483647), 0)
     distance = tl.full((BLOCK,), float('inf'), tl.float32)
-    selected = tl.full((BLOCK,), False, tl.int1)
-    for step in range(COUNT):
+    for step in range(COUNT - 1):
         tl.store(output + row*COUNT+step, farthest)
-        selected = selected | (index == farthest)
         cx = tl.load(points + row*N*3+farthest*3)
         cy = tl.load(points + row*N*3+farthest*3+1)
         cz = tl.load(points + row*N*3+farthest*3+2)
         dx, dy, dz = x-cx, y-cy, z-cz
         distance = tl.minimum(distance, dx*dx+dy*dy+dz*dz)
-        candidate = tl.where(valid & ~selected, distance, -1.)
+        # Squared distances are nonnegative; selected lanes stay excluded under minimum.
+        distance = tl.where(index == farthest, -1., distance)
+        candidate = tl.where(valid, distance, -1.)
         maximum = tl.max(candidate, 0)
         farthest = tl.min(tl.where(valid & (candidate == maximum), index, 2147483647), 0)
+
+    tl.store(output + row*COUNT + COUNT-1, farthest)
 
 
 @torch.no_grad()
@@ -47,5 +49,5 @@ def farthest_point_indices_triton(points, count):
     output = torch.empty((batch, count), device=points.device, dtype=torch.long)
     with torch.cuda.device(points.device):
         _fps[(batch,)](xyz, centroid, output, size, count, triton.next_power_of_2(size),
-                      num_warps=4, enable_fp_fusion=False)
+                      num_warps=2 if size == 1024 else 4, enable_fp_fusion=False)
     return output

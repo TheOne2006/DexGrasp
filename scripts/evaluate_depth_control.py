@@ -81,7 +81,7 @@ def main(args):
     requested = np.quantile(labels, quantiles)
     quality = json.loads((args.root / "quality/protocol.json").read_text())
     group_by_obs = {i: g for g in quality["groups"] for i in g["observations"]}
-    sources = Path(__file__).resolve().parents[2] / "data/source_packages"
+    sources = Path(__file__).resolve().parents[2] / "data/2026-11-17/source_packages"
     meshes = {}
     for src in parent["data_identity"]["source_identity"]:
         for item in json.loads((sources / src / "MANIFEST.json").read_text())["files"]:

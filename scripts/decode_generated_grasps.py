@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 from scipy.spatial.transform import Rotation
 
+from dexgrasp.storage import recorded_path
 from dexgrasp.geometry.decode import decode_keypoints
 from dexgrasp.test.formal import official_hand
 from dexgrasp.test.frozen import digest, save
@@ -89,7 +90,7 @@ def main():
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=True)
     protocol = read(root / 'protocol.json')
-    dataset = Path(protocol['dataset'])
+    dataset = recorded_path(protocol['dataset'])
     packed = read(dataset / 'packed.json')
     coord_scale = packed['coord_scale_m']
     source_hashes = {}

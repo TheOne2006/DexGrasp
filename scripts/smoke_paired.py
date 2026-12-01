@@ -1,5 +1,7 @@
 """Exercise full-size DDP, checkpoint resume and inference on paired synthetic HDF5."""
 import argparse
+from datetime import datetime
+from zoneinfo import ZoneInfo
 import json
 from pathlib import Path
 import subprocess
@@ -26,8 +28,11 @@ def main():
         link = workspace / parent
         if not link.is_symlink() or not link.is_dir():
             raise RuntimeError(f'missing team storage link {link}')
-    data, out, weights = (workspace / folder / 'synthetic_smoke' / a.name
-                          for folder in ('data', 'outputs', 'checkpoints'))
+    day = datetime.now(ZoneInfo('Asia/Shanghai')).date().isoformat()
+    run = Path('synthetic_smoke') / a.name
+    data = workspace / 'data' / day / run
+    out = workspace / 'outputs' / day / run
+    weights = workspace / 'checkpoints' / day / run
     if any(d.exists() for d in (data, out, weights)):
         raise FileExistsError('choose a new smoke run name')
     data.mkdir(parents=True)

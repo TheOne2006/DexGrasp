@@ -22,7 +22,7 @@ def prepare(root):
     rows=np.load(root/'test_rows.npy');obs=np.load(data/'observation_index.npy')[rows];needed=set(obs.tolist());entries=[]
     manifests={};counter=0
     for name,identity in plan['data_identity']['source_identity'].items():
-        package=BASE/'data/source_packages'/name;mf=package/'MANIFEST.json';assert digest(mf)==identity['manifest_sha256']
+        package=BASE/'data/2026-11-17/source_packages'/name;mf=package/'MANIFEST.json';assert digest(mf)==identity['manifest_sha256']
         files=json.loads(mf.read_text())['files'];manifests[name]={f['path']:f for f in files}
         for f in files:
             if f['path'].startswith('observations/') and f['path'].endswith('.npz'):
@@ -35,11 +35,11 @@ def prepare(root):
         with np.load(path,allow_pickle=False) as z:
             center=z['center_m'];scale=z['scale'];asset=str(z['asset']);obj=str(z['object_id'])
             np.testing.assert_allclose(points[i],(z['points_m']-center)/.2,atol=1e-6)
-        asset_hash=manifests[package.name][asset]['sha256'];decomp=BASE/'data/eval_physics_sharpa_v1/objects'/asset_hash/'manifest.json'
+        asset_hash=manifests[package.name][asset]['sha256'];decomp=BASE/'data/2026-11-13/eval_physics_sharpa_v1/objects'/asset_hash/'manifest.json'
         return dict(observation=i,object_id=obj,center=center.tolist(),scale=scale.tolist(),asset_sha256=asset_hash,decomposition=str(decomp))
     with ThreadPoolExecutor(32) as pool:metadata=list(pool.map(load,entries))
     scratch=Path(tempfile.mkdtemp(prefix='dexgrasp-quality-'));copy_jobs={}
-    hand=BASE/'data/eval_physics_sharpa_v1/hand'
+    hand=BASE/'data/2026-11-13/eval_physics_sharpa_v1/hand'
     for p in hand.rglob('*'):
         if p.is_file():copy_jobs[p]=(scratch/'hand'/p.relative_to(hand),None)
     groups={}

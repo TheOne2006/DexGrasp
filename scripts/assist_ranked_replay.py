@@ -8,6 +8,7 @@ import traceback
 import mujoco
 import numpy as np
 import replay_ranked_heldout as ranked
+from dexgrasp.storage import recorded_path
 from dexgrasp.test.frozen import digest
 
 
@@ -23,10 +24,10 @@ def main():
     base=direct.read(root.parent/'replay_protocol.json')
     bench=workspace/'reference/DexGraspBench'
     assert {f:digest(bench/f) for f in base['source']}==base['source']
-    direct.hand_xml=workspace/'data/simulation_assets/hand/sharpa_v2/right_kp.xml'
+    direct.hand_xml=workspace/'data/2026-11-13/simulation_assets/hand/sharpa_v2/right_kp.xml'
     assert digest(direct.hand_xml)==base['hand']
     plan=direct.read(bundle/'protocol.json')
-    ds=workspace/'data'/Path(plan['dataset']).name
+    ds=recorded_path(plan['dataset'])
     assert digest(ds/'packed.json')==plan['packed_sha256'] and digest(bundle/'paired.npz')==protocol['plan_sha256']
     ranked.root=root;ranked.lockdir=root/'locks';direct.chunks=root/'scenes'
     ranked.rows=np.load(bundle/'paired.npz')['row'];ranked.obs=np.load(ds/'observation_index.npy',mmap_mode='r')[ranked.rows]

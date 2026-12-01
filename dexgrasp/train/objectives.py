@@ -26,7 +26,13 @@ def fm_loss(model, batch):
     if hasattr(model.cfg, 'training_state'):
         clean = model.cfg.training_state(clean)
     state, time, target = fm_pair(clean)
-    prediction = model(state, time, model.encode(batch['condition']))
+    context = model.encode(batch['condition'])
+    if getattr(model.cfg, 'loop_deep_supervision', False):
+        predictions = model(state, time, context, all_loops=True)
+        errors = [(p.float() - target.float()).square().mean() for p in predictions]
+        # Normalize Final + Mean to the single-exit FM loss scale used by A1.
+        return 0.5 * (errors[-1] + torch.stack(errors[:-1]).mean())
+    prediction = model(state, time, context)
     return (prediction.float()-target.float()).square().mean()
 
 

@@ -4,8 +4,8 @@ import torch
 from ..models.registry import config_from_settings
 
 
-def validate_recovery(state, cfg, identity, runtime, world, hand_hash, initial_hash):
-    """Permit only output paths, the numerical attention backend and a stop guard.
+def validate_recovery(state, cfg, identity, runtime, world, hand_hash, initial_hash, *, resize_batch=False):
+    """Permit new output paths and either a batch resize or a numerical repair.
 
     Source changes are intentional for a recovery fork, recorded in provenance;
     ordinary --resume continues to require byte-identical source and recipe.
@@ -22,13 +22,18 @@ def validate_recovery(state, cfg, identity, runtime, world, hand_hash, initial_h
         if Path(old[key]).resolve() == Path(new[key]).resolve():
             raise ValueError('recovery requires new output directories')
         old.pop(key); new.pop(key)
-    old.pop('abort_grad_norm', None); new.pop('abort_grad_norm', None)
-    old_model, new_model = dict(old.pop('model')), dict(new.pop('model'))
-    old_model.pop('self_attention_backend', None)
-    new_model.pop('self_attention_backend', None)
-    if old != new or old_model != new_model:
+    parent_global = old['batch_size']*world*old['accumulation']
+    if resize_batch:
+        if old.pop('batch_size') == new.pop('batch_size'):
+            raise ValueError('batch resize requires a different per-rank batch size')
+    else:
+        old.pop('abort_grad_norm', None); new.pop('abort_grad_norm', None)
+        for config in (old, new):
+            config['model'] = dict(config['model'])
+            config['model'].pop('self_attention_backend', None)
+    if old != new:
         raise ValueError('recovery cannot change training recipe or model architecture')
-    if state['distributed']['global_batch_size'] != cfg['batch_size']*world*cfg['accumulation']:
+    if state['distributed']['global_batch_size'] != parent_global:
         raise ValueError('recovery global batch mismatch')
     if len(state['distributed']['rank_rng']) != world:
         raise ValueError('recovery requires RNG state for every rank')

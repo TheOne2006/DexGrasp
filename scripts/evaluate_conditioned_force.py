@@ -9,6 +9,7 @@ import sys
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from dexgrasp.storage import recorded_path
 from dexgrasp.test.frozen import digest, save
 from dexgrasp.test.force_summary import solved_force_metrics
 
@@ -49,7 +50,7 @@ def main(args):
     parent = read(args.root / "plan.json")
     settings = OmegaConf.load(args.reference / "dexonomy/config/op/grasp.yaml")
     hand_xml = args.hand.resolve()
-    spec = read(Path(plan["hand_spec"]))
+    spec = read(recorded_path(plan["hand_spec"]))
     rotation = np.asarray(spec["official_from_grasp_rotation"])
     poses = {g: decoded(args.inputs, g, args.mode) for g in "ABCD"}
     n = len(poses["A"])

@@ -11,6 +11,7 @@ from collections import Counter
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from dexgrasp.storage import recorded_path
 from dexgrasp.test.frozen import digest, save
 
 
@@ -115,7 +116,7 @@ if __name__ == "__main__":
 
     root = args.stages
     plan = read(root / "plan.json")
-    spec = read(Path(plan["hand_spec"]))
+    spec = read(recorded_path(plan["hand_spec"]))
     settings = OmegaConf.load(args.reference / "dexonomy/config/op/grasp.yaml")
     hand = args.hand.resolve()
     frame = np.asarray(spec["official_from_grasp_rotation"])

@@ -1,9 +1,14 @@
 """Rebuild the recorded model family and load its parameters for inference."""
+from os import PathLike
+
 import torch
+from ..storage import recorded_path
 from .registry import build_model, config_from_settings, model_branch
 
 
 def load_model(checkpoint, device, *, encoder_factory=None):
+    if isinstance(checkpoint, (str, PathLike)):
+        checkpoint = recorded_path(checkpoint)
     state = torch.load(checkpoint, map_location='cpu', weights_only=False)
     if not isinstance(state.get('model_config'), dict) or not state.get('method'):
         raise ValueError('unsupported DexGrasp checkpoint')

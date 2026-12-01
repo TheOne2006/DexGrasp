@@ -4,13 +4,14 @@ import json
 from pathlib import Path
 import mujoco
 import numpy as np
+from dexgrasp.storage import recorded_path
 from dexgrasp.test.bench_force import build_replay, load_backend, load_config
 from dexgrasp.test.frozen import save
 
 
 def audit(bundle, output, workspace):
     plan = json.loads((bundle/'protocol.json').read_text())
-    dataset = Path(plan['dataset'])
+    dataset = recorded_path(plan['dataset'])
     spec = json.loads((dataset/'hand/hand_spec.json').read_text())
     with np.load(output/'ik/A1.npz') as ik:
         all_q = ik['qpos']
@@ -29,7 +30,7 @@ def audit(bundle, output, workspace):
     scale = float(obj['scale'][0])
     density = cfg.task.obj_mass / (info['mass']/(info['density']*info['scale']**3)*scale**3)
     replay = build_replay(load_backend(bench), Path(rec['mesh']).parents[1], scale, density,
-                          workspace/'data/simulation_assets/hand/sharpa_v2/right_kp.xml', cfg, obj['pose'])
+                          workspace/'data/2026-11-13/simulation_assets/hand/sharpa_v2/right_kp.xml', cfg, obj['pose'])
     sim = replay.mj_ho
     m, d = sim.model, sim.data
     hand_joints = [i for i in range(m.njnt) if 7 <= m.jnt_qposadr[i] < 29]

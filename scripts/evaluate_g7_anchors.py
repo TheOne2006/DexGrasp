@@ -16,8 +16,8 @@ from dexgrasp.train.execution import configure_execution
 from dexgrasp.test.frozen import digest, save
 
 BASE = REPO.parent
-FROZEN = BASE / 'outputs/final_full_abcd_20261117'
-OLD = BASE / 'outputs/gsr_osr_200k'
+FROZEN = BASE / 'outputs/2026-11-17/final_full_abcd_20261117'
+OLD = BASE / 'outputs/2026-11-18/gsr_osr_200k'
 
 
 def source(suite):

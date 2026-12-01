@@ -4,7 +4,7 @@
   "dataset_format": "data_v2",
   "dataset_root": null,
   "hand_spec": null,
-  "official_test_root": "../../../data/dexonomy_official_test",
+  "official_test_root": "../../../data/2026-11-18/dexonomy_official_test",
   "run_dir": null,
   "checkpoint_dir": null,
   "device": "cuda:0",

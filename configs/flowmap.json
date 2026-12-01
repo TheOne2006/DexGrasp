@@ -21,7 +21,7 @@
   },
   "method": "flowmap",
   "sample_steps": 1,
-  "run_dir": "../../outputs/v1/flowmap",
+  "run_dir": "../../outputs/2026-11-10/v1/flowmap",
   "checkpoint_dir": "../../checkpoints/v1/flowmap",
   "teacher_checkpoint": "../../checkpoints/v1/fm/best.pt",
   "teacher_steps": 32,

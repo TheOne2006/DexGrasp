@@ -7,6 +7,8 @@ import hashlib
 import json
 import multiprocessing
 from pathlib import Path
+
+from ..storage import recorded_path
 import sqlite3
 import time
 
@@ -183,7 +185,7 @@ def run(checkpoint, selection, output, *, device='cuda:0', candidates=8,
     if output.exists():
         raise FileExistsError(output)
     chosen = json.loads(selection.read_text())
-    root = Path(chosen['dataset_root'])
+    root = recorded_path(chosen['dataset_root'])
     if chosen.get('schema') != 'dexgrasp-formal-eval-selection-v1' or not chosen['rows']:
         raise ValueError('invalid selection manifest')
     identity = verified_packed_identity(root, .2)

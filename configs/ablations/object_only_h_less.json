@@ -22,7 +22,7 @@
   },
   "method": "fm",
   "sample_steps": 20,
-  "run_dir": "../../../outputs/sharpa_ablation_v1/object_only_h_less",
+  "run_dir": "../../../outputs/2026-11-11/sharpa_ablation_v1/object_only_h_less",
   "checkpoint_dir": "../../../checkpoints/sharpa_ablation_v1/object_only_h_less",
   "seed": 42,
   "weight_decay": 0.0,

@@ -11,6 +11,7 @@ import numpy as np
 from scipy.spatial.transform import Rotation
 
 from decode_generated_grasps import install_fk, read
+from dexgrasp.storage import recorded_path
 from dexgrasp.geometry.decode import decode_keypoints
 from dexgrasp.test.formal import official_hand
 from dexgrasp.test.frozen import digest, save
@@ -117,7 +118,7 @@ def main():
     p.add_argument('--lane',type=int,default=0);p.add_argument('--lanes',type=int,default=1)
     args=p.parse_args();bundle=args.bundle.resolve();root=args.output.resolve()
     assert 0<=args.lane<args.lanes
-    proto=read(bundle/'protocol.json');dataset=Path(proto['dataset'])
+    proto=read(bundle/'protocol.json');dataset=recorded_path(proto['dataset'])
     frozen=digest(bundle/'paired.npz');assert frozen==proto['suites']['paired']['sha256']
     weights={g:proto['models']['Full300_'+g]['sha256'] for g in GROUPS}
     with np.load(bundle/'paired.npz') as z:

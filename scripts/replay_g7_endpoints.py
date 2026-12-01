@@ -14,8 +14,8 @@ from scipy.spatial.transform import Rotation
 
 REPO = Path(__file__).resolve().parents[1]
 BASE = REPO.parent
-OLD = BASE / 'outputs/gsr_osr_200k'
-HAND = BASE / 'data/simulation_assets/hand/sharpa_v2/right_kp.xml'
+OLD = BASE / 'outputs/2026-11-18/gsr_osr_200k'
+HAND = BASE / 'data/2026-11-13/simulation_assets/hand/sharpa_v2/right_kp.xml'
 PUBLIC = BASE / 'reference/Dexonomy'
 BENCH = BASE / 'reference/DexGraspBench'
 sys.path.insert(0, str(REPO))
@@ -33,7 +33,7 @@ def public_scene(sid, ids):
     from dexonomy.util.traj_util import get_planner
     if suite == 'official':
         relative = Path(public_plan['scenes'][sid]['path']).relative_to(public_plan['assets_root'])
-        scene = load_scene_cfg(str(BASE / 'data/dexonomy_official_test' / relative))
+        scene = load_scene_cfg(str(BASE / 'data/2026-11-18/dexonomy_official_test' / relative))
     else:
         geometry = stage_plan['groups'][sid]
         scene = floating_scene(OLD / 'internal_stages/assets', geometry)
@@ -209,7 +209,7 @@ def main(args):
                 scenes[i//10].append(i)
         else:
             mapping = {o:g['id'] for g in stage_plan['groups'] for o in g['observations']}
-            observations = np.load(BASE/'data/sharpa_formal_20261111/local_cache/observation_index.npy',mmap_mode='r')
+            observations = np.load(BASE/'data/2026-11-11/sharpa_formal_20261111/local_cache/observation_index.npy',mmap_mode='r')
             for i,packed in meta.items():
                 scenes[mapping[int(observations[packed])]].append(i)
     if sorted(i for ids in scenes.values() for i in ids) != sorted(meta):

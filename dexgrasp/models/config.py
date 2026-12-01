@@ -56,6 +56,19 @@ class ModelConfig:
     target: str = 'absolute'  # 'grasp' selects the middle frame of DataV2.
     geometry_source: str = 'per_stage'
     geometry_bias_scale: float = 1.0
+    core_repeats: int = 1  # depth counts unique blocks, with one entry and one exit block.
+    repeat_middle_pair: bool = False
+    loop_xsa: bool = False
+    loop_deep_supervision: bool = False
+
+    @property
+    def block_order(self):
+        if self.core_repeats == 1:
+            return tuple(range(self.depth))
+        order = tuple(range(self.depth))
+        start = self.depth // 2 - 1 if self.repeat_middle_pair else 1
+        stop = start + 2 if self.repeat_middle_pair else self.depth - 1
+        return order[:start] + order[start:stop] * self.core_repeats + order[stop:]
 
     def absolute_target(self, poses):
         return poses[:, 1] if self.target == 'grasp' else poses
@@ -159,6 +172,16 @@ class ModelConfig:
         for key in ('width', 'depth', 'heads', 'tokens', 'backbone_channels', 'keypoints'):
             if type(getattr(self, key)) is not int or getattr(self, key) < 1:
                 raise ValueError(f'{key} must be a positive integer')
+        if type(self.core_repeats) is not int or self.core_repeats < 1 or (self.core_repeats > 1 and self.depth < 3):
+            raise ValueError('core_repeats must be positive and repetition needs entry, core and exit blocks')
+        if type(self.repeat_middle_pair) is not bool:
+            raise ValueError('repeat_middle_pair must be boolean')
+        if self.repeat_middle_pair and (self.depth < 4 or self.depth % 2 or self.loop_xsa or self.loop_deep_supervision):
+            raise ValueError('middle-pair recurrence requires even depth >= 4, standard attention and final supervision')
+        if any(type(flag) is not bool for flag in (self.loop_xsa, self.loop_deep_supervision)):
+            raise ValueError('loop options must be boolean')
+        if (self.loop_xsa or self.loop_deep_supervision) and self.core_repeats == 1:
+            raise ValueError('loop options require a repeated core')
         if self.width % self.heads or self.keypoints != 21 or self.tokens > 1024:
             raise ValueError('invalid attention dimensions or Sharpa keypoint count')
         scales = ['voxel_size_m', 'coord_scale_m']

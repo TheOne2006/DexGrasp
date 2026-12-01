@@ -90,7 +90,8 @@ def main(args):
     plan = json.loads((stages / "plan.json").read_text())
     settings = OmegaConf.load(args.reference / "dexonomy/config/op/grasp.yaml")
     hand_xml = args.hand.resolve()
-    spec = json.loads(Path(plan["hand_spec"]).read_text())
+    from dexgrasp.storage import recorded_path
+    spec = json.loads(recorded_path(plan["hand_spec"]).read_text())
     frame = np.array(spec["official_from_grasp_rotation"])
     poses = {g: decoded(args.inputs, g, "noise") for g in "ABCD"}
     passed = np.load(args.force / "outcomes.npy").astype(bool)

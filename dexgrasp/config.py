@@ -4,6 +4,7 @@ import json
 import math
 from pathlib import Path
 
+from .storage import recorded_path
 from .models.config import MODEL_VARIANTS, STAGE_ORDER, ModelConfig, read_model_settings
 from .models.registry import config_from_settings, model_branch
 
@@ -116,7 +117,10 @@ def load_config(path):
     blocks = cfg.get('checkpoint_transformer_blocks', 0)
     if type(blocks) is not int or blocks < 0:
         raise ValueError('checkpoint_transformer_blocks must be a nonnegative integer')
-    if blocks and (branch.config_type is not ModelConfig or blocks > model.get('depth', ModelConfig.depth)):
+    depth = model.get('depth', ModelConfig.depth)
+    core_depth = 2 if model.get('repeat_middle_pair') else depth - 2
+    execution_depth = depth + core_depth * (model.get('core_repeats', 1) - 1)
+    if blocks and (branch.config_type is not ModelConfig or blocks > execution_depth):
         raise ValueError('checkpoint_transformer_blocks requires a trainable keypoint Transformer of sufficient depth')
     if set(model) - {f.name for f in fields(branch.config_type)}:
         raise ValueError('unknown model config keys')
@@ -131,25 +135,25 @@ def load_config(path):
     for key in ('dataset_root', 'hand_spec', 'run_dir', 'checkpoint_dir'):
         if not isinstance(cfg.get(key), str) or not cfg[key]:
             raise ValueError(f'missing {key}')
-        cfg[key] = str((path.parent / cfg[key]).resolve())
+        cfg[key] = str(recorded_path((path.parent / cfg[key]).resolve()).resolve())
     if cfg['run_dir'] == cfg['checkpoint_dir']:
         raise ValueError('run and checkpoint directories must differ')
     teacher = cfg.get('teacher_checkpoint')
     if cfg['method'] == 'flowmap' and not teacher:
         raise ValueError('FlowMap requires a frozen FM teacher checkpoint')
     if teacher:
-        cfg['teacher_checkpoint'] = str((path.parent / teacher).resolve())
+        cfg['teacher_checkpoint'] = str(recorded_path((path.parent / teacher).resolve()).resolve())
     initial = cfg.get('initial_checkpoint')
     if (model.get('family') == 'frozen_grasp_residual') != (cfg['initialization'] == 'frozen_grasp'):
         raise ValueError('frozen residual training requires frozen_grasp initialization')
     if (cfg['initialization'] in ('checkpoint', 'frozen_grasp')) != bool(initial):
         raise ValueError('checkpoint initialization requires initial_checkpoint and vice versa')
     if initial:
-        cfg['initial_checkpoint'] = str((path.parent / initial).resolve())
+        cfg['initial_checkpoint'] = str(recorded_path((path.parent / initial).resolve()).resolve())
     if cfg.get('data_audit'):
-        cfg['data_audit'] = str((path.parent / cfg['data_audit']).resolve())
+        cfg['data_audit'] = str(recorded_path((path.parent / cfg['data_audit']).resolve()).resolve())
     if cfg.get('official_test_root'):
-        cfg['official_test_root'] = str((path.parent / cfg['official_test_root']).resolve())
+        cfg['official_test_root'] = str(recorded_path((path.parent / cfg['official_test_root']).resolve()).resolve())
     return cfg
 
 

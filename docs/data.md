@@ -85,7 +85,7 @@ HDF5 文件句柄和观测 LRU 缓存各 worker 独立，均有容量上限。�
 - 基础尺度来自原始 scene config，逐条乘以 `scene_scale[i]`，不是把长度为 N 的数组当作 xyz 各向异性缩放。原场景物体姿态也参与 mesh 变换。
 - 每条样本保存源 archive/member、原始行号、scene config、物体 mesh、实际尺度、拟合误差和检查结果。使用完整 mesh 均匀采样，不冒充真实相机点云。
 
-初次仅使用归档前缀中的 7,767 条抓姿，80 个物体共 380 条通过；记录在 `outputs/sharpa_dexonomy_1k/prefix_screen/`。通过率不足后，补齐相同 80 个物体的全部可用浮空抓型，保持筛选门槛不变。物体候选池仍受归档顺序影响，并非代表性随机数据。
+初次仅使用归档前缀中的 7,767 条抓姿，80 个物体共 380 条通过；记录在 `outputs/2026-11-10/sharpa_dexonomy_1k/prefix_screen/`。通过率不足后，补齐相同 80 个物体的全部可用浮空抓型，保持筛选门槛不变。物体候选池仍受归档顺序影响，并非代表性随机数据。
 
 ## 重定向和筛选
 
@@ -99,7 +99,7 @@ Shadow root 为 xyz + wxyz 四元数，之后为原 XML 遍历顺序的 22 个�
 
 ## 数据位置与验收
 
-数据位于外层 `../data/sharpa_dexonomy_1k_v1/`，生成和审计记录位于 `../outputs/sharpa_dexonomy_1k/`；这些路径从仓库根目录解析。
+数据位于外层 `../data/2026-11-10/sharpa_dexonomy_1k_v1/`，生成和审计记录位于 `../outputs/2026-11-10/sharpa_dexonomy_1k/`；这些路径从仓库根目录解析。
 
 最终恰好 1000 条，20 个物体，800 / 100 / 100。源候选池 81,076 条；每个候选物体获得 50 条通过样本即停止，所以并未对全池逐条完成 IK。共收集 3,899 条合格候选，从中按预定物体顺序取 1000 条。重定向 MPJPE 中位数 6.398 mm、P95 7.499 mm。所有 1000 条均通过独立 MuJoCo FK 复核，最大误差 9.463e-9 m。20 个源 OBJ 的精确字节哈希不同；此检查不涵盖近似重复几何。
 
@@ -114,7 +114,7 @@ python -m dexgrasp prepare-data --root ../data/dataset_v1
 python -m dexgrasp audit-data --root ../data/dataset_v1
 ```
 
-模型输入、条件注入与生成架构见 [model v1](model-v1.md)。数据展示板独立位于外层 `../site/`，启动方式见 [site README](../../site/README.md)。
+模型输入、条件注入与生成架构见 [模型架构索引](architecture/README.md)。数据展示板独立位于外层 `../site/`，启动方式见 [site README](../../site/README.md)。
 
 ## +Zh 方向标签修正（2026-11-10）
 

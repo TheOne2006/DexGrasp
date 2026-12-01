@@ -8,6 +8,7 @@ import numpy as np
 import torch
 
 from rank_g7_candidates import integrate
+from dexgrasp.storage import recorded_path
 from dexgrasp.models.checkpoint import load_model
 from dexgrasp.models.sampling import repeat_context
 from dexgrasp.test.frozen import digest
@@ -80,7 +81,7 @@ def main():
     protocol=json.loads((bundle/'protocol.json').read_text())
     frozen=protocol['suites']['paired']['sha256']
     assert digest(bundle/'paired.npz') == frozen
-    dataset=Path(protocol['dataset'])
+    dataset=recorded_path(protocol['dataset'])
     with np.load(bundle/'paired.npz') as plan:
         rows,dirs,h32,units=(plan[k] for k in ('row','dirs','h32','unit'))
     assert rows.shape==(10390,) and len(np.unique(rows))==len(rows)
@@ -91,7 +92,7 @@ def main():
     np.testing.assert_array_equal(phases[rows],h32)
     np.testing.assert_array_equal(np.load(dataset/'grasp_direction_cmd.npy',mmap_mode='r')[rows],dirs)
     record=protocol['models']['Full300_'+args.model]
-    ck=Path(record['checkpoint'])
+    ck=recorded_path(record['checkpoint'])
     assert digest(ck)==record['sha256']
     torch.set_num_threads(1)
     model,state=load_model(ck,'cuda')

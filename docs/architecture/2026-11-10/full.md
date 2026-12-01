@@ -1,4 +1,4 @@
-# 自有条件关键点模型 v1
+# Full · 双分支条件关键点模型
 
 这是用户模型设计的实现，不是 KPGrasp 论文实验复现，也不是全部 Flow Map Matching 目标的实现。
 
@@ -75,11 +75,11 @@ FlowMap 一步调用 `(0,1)`，多步连续调用区间映射；不会再次对�
 
 速度/映射 MSE 没有额外添加间距回归、接触或碰撞损失。连续 h 条件不自动保证单调控制，方向 logits 偏置不保证方向精确相等，生成的关键点不自动满足刚性与运动学可达性。训练数据、几何解码和独立验收共同决定有效性。
 
-采用的来源及许可证见 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)。TensorField 恢复原点顺序的接口依据 [MinkowskiEngine 官方文档](https://nvidia.github.io/MinkowskiEngine/sparse_tensor.html)；SDPA 使用 [PyTorch 官方接口](https://docs.pytorch.org/docs/stable/generated/torch.nn.functional.scaled_dot_product_attention.html)。
+采用的来源及许可证见 [THIRD_PARTY_NOTICES.md](../../../THIRD_PARTY_NOTICES.md)。TensorField 恢复原点顺序的接口依据 [MinkowskiEngine 官方文档](https://nvidia.github.io/MinkowskiEngine/sparse_tensor.html)；SDPA 使用 [PyTorch 官方接口](https://docs.pytorch.org/docs/stable/generated/torch.nn.functional.scaled_dot_product_attention.html)。
 
 ## 原始输入的架构说明（原文）
 
-以下原样保留“模型设计”聊天中首次粘贴的模型架构部分，原文中的 `[图片]` 是附件占位符，未包含图片。原始附件后续的 Data v1 部分由 [data 说明](data.md) 中的现行数据协议承接。
+以下原样保留“模型设计”聊天中首次粘贴的模型架构部分，原文中的 `[图片]` 是附件占位符，未包含图片。原始附件后续的 Data v1 部分由 [data 说明](../../data.md) 中的现行数据协议承接。
 
 原文描述单视角可见表面点云；后续 Data v1 输入已改为完整 mesh 表面积均匀采样，当前实现采用后者。原文中的拟定配置和待标定项目保留原意，当前实现细节以上文为准。
 

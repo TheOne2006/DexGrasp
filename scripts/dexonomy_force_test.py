@@ -12,6 +12,7 @@ import numpy as np
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from dexgrasp.storage import recorded_path
 from dexgrasp.test import dexonomy_control
 from dexgrasp.test.dexonomy_control import make_scene, test_pose
 from dexgrasp.test.frozen import decoded, digest as sha, save
@@ -77,7 +78,7 @@ def main(args):
         for scene in plan["scenes"]:
             scene["path"] = str(args.assets_root.resolve() / Path(scene["path"]).relative_to(old))
     settings = OmegaConf.load(args.reference / "dexonomy/config/op/grasp.yaml")
-    spec = read(Path(plan["hand_spec"]))
+    spec = read(recorded_path(plan["hand_spec"]))
     frame = np.asarray(spec["official_from_grasp_rotation"])
     hand_xml = args.hand.resolve()
     arrays = {}

@@ -13,6 +13,7 @@ import traceback
 import mujoco
 import numpy as np
 import replay_generated_grasps as direct
+from dexgrasp.storage import recorded_path
 from dexgrasp.test.frozen import digest, save
 
 GROUPS=('A1','A2','B1','B2','D1','D2','G7')
@@ -64,12 +65,12 @@ def main():
     with np.load(bundle/'paired.npz') as z:rows=z['row']
     plan_hash=digest(bundle/'paired.npz')
     assert len(rows)==len(np.unique(rows))==10390 and plan_hash==base_plan['suites']['paired']['sha256']
-    data=workspace/'data'/Path(base_plan['dataset']).name
+    data=recorded_path(base_plan['dataset'])
     assert digest(data/'packed.json')==base_plan['packed_sha256']
     obs=np.load(data/'observation_index.npy',mmap_mode='r')[rows]
     direct.spec_order=direct.read(data/'hand/hand_spec.json')['joint_order']
     direct.scenes=direct.read(bundle/'scenes.json')
-    direct.hand_xml=workspace/'data/simulation_assets/hand/sharpa_v2/right_kp.xml'
+    direct.hand_xml=workspace/'data/2026-11-13/simulation_assets/hand/sharpa_v2/right_kp.xml'
     bench=workspace/'reference/DexGraspBench'
     direct.backend=direct.load_backend(bench);direct.cfg=direct.load_config(bench);direct.groups=GROUPS
     limits=inspect.signature(direct.backend[1].control_hand_with_interp).parameters

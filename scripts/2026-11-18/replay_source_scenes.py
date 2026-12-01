@@ -12,15 +12,15 @@ import numpy as np
 repo = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(repo))
 from DexGrasp.artifacts import sha256 as digest
-from DexGrasp.Evaluation.frozen import save
+from DexGrasp.evaluation.frozen import save
 
 
 def replay(entries, mode, plan, cfg, refinement, limits):
-    from DexGrasp.simulation.controllers.resident import resident_commands
-    from DexGrasp.simulation.data.obj_loader import ObjSampleDataset
-    from DexGrasp.simulation.op.eval_force_closure_warp_mixed import MixedForceClosureBatcher
-    from DexGrasp.simulation.op.gen_grasp_warp_resident import _make_refinement_host
-    from DexGrasp.simulation.tabletop_protocol import evaluate, make_host
+    from DexGrasp.envs.dexonomy.controllers.resident import resident_commands
+    from DexGrasp.envs.dexonomy.assets.obj_loader import ObjSampleDataset
+    from DexGrasp.envs.dexonomy.stages.eval_force_closure_warp_mixed import MixedForceClosureBatcher
+    from DexGrasp.envs.dexonomy.stages.gen_grasp_warp_resident import _make_refinement_host
+    from DexGrasp.envs.tabletop.protocol import evaluate, make_host
 
     valid = [r for r in entries if not r.get("invalid")]
     verdicts = {r["id"]: False for r in entries if r.get("invalid")}
@@ -79,7 +79,7 @@ def main(args):
     verdicts.mkdir(exist_ok=True)
     provenance.mkdir(exist_ok=True)
     plan = json.loads((source / "plan.json").read_text())
-    controls = repo / "DexGrasp/simulation/controllers/resident.py"
+    controls = repo / "DexGrasp/envs/dexonomy/controllers/resident.py"
     if digest(controls) != plan["resident_source"] or digest(plan["hand"]) != plan["hand_sha"]:
         raise ValueError("Inputs or resident controller have changed")
     if version("mujoco") != "3.17.0" or version("warp-lang") != "1.16.0":
@@ -106,7 +106,7 @@ def main(args):
             warp_device=cfg.warp_device,
             physics_profile="native",
             op=OmegaConf.to_container(
-                OmegaConf.load(repo / "config/simulation/op/grasp.yaml"), resolve=False
+                OmegaConf.load(repo / "config/envs/op/grasp.yaml"), resolve=False
             ),
         )
     )
@@ -121,7 +121,7 @@ def main(args):
         parent=digest(source / "plan.json"),
         implementation=digest(__file__),
         resident_source=digest(controls),
-        upstream=digest(repo / "DexGrasp/simulation/op/eval_force_closure_warp_mixed.py"),
+        upstream=digest(repo / "DexGrasp/envs/dexonomy/stages/eval_force_closure_warp_mixed.py"),
         mujoco=version("mujoco"),
         mjwarp=version("mujoco-warp"),
         warp=version("warp-lang"),

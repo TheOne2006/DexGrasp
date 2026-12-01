@@ -12,5 +12,5 @@ image_python="$repo/scripts/tools/python.sh"
 if [[ ! -x "$venv/bin/python" ]]; then
     "$image_python" -m venv --without-pip "$venv"
 fi
-"$image_python" -m pip --python "$venv/bin/python" install -r "$repo/config/simulation/environments/$profile.txt"
+"$image_python" -m pip --python "$venv/bin/python" install -r "$repo/config/envs/environments/$profile.txt"
 "$image_python" -m pip --python "$venv/bin/python" check

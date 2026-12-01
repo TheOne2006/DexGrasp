@@ -12,7 +12,7 @@ import mujoco
 import torch
 import torch.distributed as dist
 
-from DexGrasp.RL.training import train_bc, train_rl
+from DexGrasp.rl.training import train_bc, train_rl
 from DexGrasp.artifacts import sha256
 
 
@@ -67,9 +67,8 @@ def main():
                 args.checkpoints.mkdir(parents=True, exist_ok=False)
             files = [
                 Path(__file__).resolve(),
-                *(repo / "DexGrasp/RL").rglob("*.py"),
-                repo / "DexGrasp/simulation/grip.py",
-                repo / "DexGrasp/simulation/grip_commands.py",
+                *(repo / "DexGrasp/rl").rglob("*.py"),
+                *(repo / "DexGrasp/envs/grip").glob("*.py"),
                 repo / "DexGrasp/train/checkpoints.py",
                 repo / "DexGrasp/artifacts.py",
             ]

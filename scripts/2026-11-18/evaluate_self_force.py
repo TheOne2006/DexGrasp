@@ -13,7 +13,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from DexGrasp.artifacts import recorded_path
 from DexGrasp.artifacts import sha256 as digest
-from DexGrasp.Evaluation.frozen import save
+from DexGrasp.evaluation.frozen import save
 
 
 def read(path):
@@ -110,7 +110,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(args.reference.resolve()))
     if args.image_packages:
         sys.path.append(str(args.image_packages))
-    from DexGrasp.simulation.controllers import dexonomy as engine
+    from DexGrasp.envs.dexonomy.controllers import dexonomy as engine
     import mujoco
     from omegaconf import OmegaConf
     from dexonomy.op.gen_grasp import GraspFilter

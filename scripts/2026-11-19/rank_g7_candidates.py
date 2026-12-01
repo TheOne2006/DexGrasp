@@ -11,7 +11,7 @@ from evaluate_g7_anchors import BASE, FROZEN, OLD
 from DexGrasp.models.checkpoint import load_model
 from DexGrasp.inference.sampling import repeat_context
 from DexGrasp.artifacts import sha256 as digest
-from DexGrasp.Evaluation.frozen import save
+from DexGrasp.evaluation.frozen import save
 from DexGrasp.models.registry import configure_execution
 from DexGrasp.inference.likelihood import integrate
 

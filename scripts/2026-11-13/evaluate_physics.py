@@ -22,8 +22,8 @@ import h5py
 import numpy as np
 from scipy.spatial.transform import Rotation
 from DexGrasp.geometry.hand import URDFHand
-from DexGrasp.simulation.pose import PoseEvaluator, PROTOCOL, pca_diversity
-from DexGrasp.Evaluation.checkpoint_policy import exclusion
+from DexGrasp.evaluation.single_pose import PoseEvaluator, PROTOCOL, pca_diversity
+from DexGrasp.evaluation.checkpoint_policy import exclusion
 
 
 def digest(path):
@@ -346,9 +346,9 @@ def run(selection, assets, runs, output, workers=16, geometry_only=False, limit=
             candidates_sha256=digest(folder/'candidates.jsonl'), summary_sha256=digest(folder/'summary.json'))
     import importlib.metadata
     repo = Path(__file__).resolve().parents[2]
-    source_paths = [Path(__file__),repo/'DexGrasp/simulation/pose.py',repo/'DexGrasp/Evaluation/checkpoint_policy.py',repo/'DexGrasp/geometry/hand.py',
+    source_paths = [Path(__file__),repo/'DexGrasp/evaluation/single_pose.py',repo/'DexGrasp/evaluation/checkpoint_policy.py',repo/'DexGrasp/geometry/hand.py',
                     repo/'DexGrasp/geometry/direction.py',repo/'DexGrasp/__init__.py',
-                    repo/'DexGrasp/Evaluation/__init__.py',repo/'DexGrasp/geometry/__init__.py']
+                    repo/'DexGrasp/evaluation/__init__.py',repo/'DexGrasp/geometry/__init__.py']
     asset_paths = [assets/'conditions.json', *sorted((assets/'hand').rglob('*'))]
     for c in asset_info['conditions'][:count]:
         asset_paths.extend([Path(c['decomposition']), *map(Path, read(c['decomposition'])['pieces'])])

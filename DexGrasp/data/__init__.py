@@ -1,6 +1,20 @@
-"""Read and audit single-frame, three-pose and packed training data."""
-from DexGrasp.data.hdf5 import GraspDataset, ThreeStageDataset
-from DexGrasp.data.packed import PackedTrainingDataset
-from DexGrasp.data.audit import audit_dataset
+"""Training datasets, split audits and grasp data generation."""
+from importlib import import_module
 
-__all__ = ['GraspDataset', 'ThreeStageDataset', 'PackedTrainingDataset', 'audit_dataset']
+__all__ = ["GraspDataset", "ThreeStageDataset", "PackedTrainingDataset", "audit_dataset"]
+
+_MODULES = {
+    "GraspDataset": ".hdf5",
+    "ThreeStageDataset": ".hdf5",
+    "PackedTrainingDataset": ".packed",
+    "audit_dataset": ".audit",
+}
+
+
+def __getattr__(name):
+    """Keep data preparation and generation CLI imports independent of training dependencies."""
+    if name not in _MODULES:
+        raise AttributeError(name)
+    value = getattr(import_module(_MODULES[name], __name__), name)
+    globals()[name] = value
+    return value

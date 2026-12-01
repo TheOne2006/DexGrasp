@@ -1,0 +1,458 @@
+{
+  "Dexonomy": {
+    "work": "Dexonomy: Synthesizing All Dexterous Grasp Types in a Grasp Taxonomy (RSS 2025)",
+    "authors": [
+      "Jiayi Chen",
+      "Yubin Ke",
+      "Lin Peng",
+      "He Wang"
+    ],
+    "upstream": "https://github.com/JYChen18/Dexonomy",
+    "upstream_commit": "d561ff9df8545deef7a3f9e7cfb4045ef66f6913",
+    "integration_snapshot": "9c220bd8127eb0a1afd76e9c7ab5b48abf92d277",
+    "license": "CC-BY-NC-4.0.txt",
+    "paper": "https://arxiv.org/abs/2504.18829",
+    "changes": "Sharpa asset adapters, mixed-world MuJoCo Warp physics, resident refinement, three-stage controls, streaming generation, and evaluation protocols. The file map records the source used for each adaptation and its SHA-256 before integration.",
+    "additional_adapter": "DexGrasp/envs/dexonomy/controllers/dexonomy.py adapts upstream dexonomy/op/gen_grasp.py for single-pose pregrasp and squeeze.",
+    "files": {
+      "DexGrasp/envs/__init__.py": {
+        "upstream_path": "dexonomy/__init__.py",
+        "snapshot_sha256": "913849b5da31974fc6dee1d3e8e6f1913ea923f4df4c6aad8ca781fcfd44becf"
+      },
+      "DexGrasp/envs/dexonomy/diagnostics.py": {
+        "upstream_path": "dexonomy/acceptance_audit.py",
+        "snapshot_sha256": "a277ed5c4be77758728dc263d44fef7b36044efd2b2c6eb95d2e67cf3d414644"
+      },
+      "DexGrasp/envs/dexonomy/assets/validation.py": {
+        "upstream_path": "dexonomy/cli.py",
+        "snapshot_sha256": "b6e03e2ace39d8f58c44764f731c28bf265e55c31b5bae7d17bd0cc904ebb4d9"
+      },
+      "config/envs/__init__.py": {
+        "upstream_path": "dexonomy/config/__init__.py",
+        "snapshot_sha256": "913849b5da31974fc6dee1d3e8e6f1913ea923f4df4c6aad8ca781fcfd44becf"
+      },
+      "config/envs/asset_manifest.json": {
+        "upstream_path": "dexonomy/config/asset_manifest.json",
+        "snapshot_sha256": "862efbea3ee2b0095a8a71989ca7d7387ea2af316dc01ae73f9ebd33b4ba8d04"
+      },
+      "config/envs/base.yaml": {
+        "upstream_path": "dexonomy/config/base.yaml",
+        "snapshot_sha256": "fa6eea077b4cb3f76f4f757d530233fd386bf00522f849a0b3dc74be1bd8c60d"
+      },
+      "config/envs/hand/sharpa_v2.yaml": {
+        "upstream_path": "dexonomy/config/hand/sharpa_v2.yaml",
+        "snapshot_sha256": "521fbd0be6dc128687e994d5624073eab1cc4863e206eeab2b2430b7aaba1ff9"
+      },
+      "config/envs/op/eval.yaml": {
+        "upstream_path": "dexonomy/config/op/eval.yaml",
+        "snapshot_sha256": "d98e6461eb7a6f4877e704e8e437b16cc8367054bc298d416300e68249a6b02a"
+      },
+      "config/envs/op/grasp.yaml": {
+        "upstream_path": "dexonomy/config/op/grasp.yaml",
+        "snapshot_sha256": "b4046f498ef1d58dc1ae2e5b4e8aeba5e262c8bc523d7e0462920d116dac29bd"
+      },
+      "config/envs/op/grasp_admm.yaml": {
+        "upstream_path": "dexonomy/config/op/grasp_admm.yaml",
+        "snapshot_sha256": "f33cd858f7c1bd1f0e26d5b9f1e138582c9384f5ead6b90042115b0482ffa819"
+      },
+      "config/envs/op/init.yaml": {
+        "upstream_path": "dexonomy/config/op/init.yaml",
+        "snapshot_sha256": "9c06a14286d57f8577466a8a34aef02450dab40784ce6ae9f531018f193e5758"
+      },
+      "DexGrasp/envs/dexonomy/assets/__init__.py": {
+        "upstream_path": "dexonomy/data/__init__.py",
+        "snapshot_sha256": "913849b5da31974fc6dee1d3e8e6f1913ea923f4df4c6aad8ca781fcfd44becf"
+      },
+      "DexGrasp/envs/dexonomy/assets/family_pool.py": {
+        "upstream_path": "dexonomy/data/family_pool.py",
+        "snapshot_sha256": "eb27412c85d0758b3ccbc097ee541e49a240f7340d95375494a29833c16a5d6e"
+      },
+      "DexGrasp/envs/dexonomy/assets/hand_loader.py": {
+        "upstream_path": "dexonomy/data/hand_loader.py",
+        "snapshot_sha256": "4822580fedfb34e6874346223fe9e8c9bba08f8da0caacab971147349ace6646"
+      },
+      "DexGrasp/envs/dexonomy/assets/obj_loader.py": {
+        "upstream_path": "dexonomy/data/obj_loader.py",
+        "snapshot_sha256": "2484ec49d0ff539246c4776648046153736e9765e78ba5af74bb0ad15e17e27e"
+      },
+      "DexGrasp/envs/dexonomy/allocation.py": {
+        "upstream_path": "dexonomy/night_contracts.py",
+        "snapshot_sha256": "ac50884b5824ed5435d22eced8beac0c54a6686b34e991c9cbd17a15f2ec71e0"
+      },
+      "DexGrasp/envs/dexonomy/stages/__init__.py": {
+        "upstream_path": "dexonomy/op/__init__.py",
+        "snapshot_sha256": "913849b5da31974fc6dee1d3e8e6f1913ea923f4df4c6aad8ca781fcfd44becf"
+      },
+      "DexGrasp/envs/dexonomy/stages/eval_force_closure_warp.py": {
+        "upstream_path": "dexonomy/op/eval_force_closure_warp.py",
+        "snapshot_sha256": "26091d034c23858c32ea5cf9f7093e2f965f05a0c359e3c3fb7e3e1011beff06"
+      },
+      "DexGrasp/envs/dexonomy/stages/eval_force_closure_warp_mixed.py": {
+        "upstream_path": "dexonomy/op/eval_force_closure_warp_mixed.py",
+        "snapshot_sha256": "c8fc47d73790ee1b687efead05ef6b29b5ecfdff8d4707edc3de4ddfaaf72db5"
+      },
+      "DexGrasp/envs/dexonomy/stages/gen_grasp.py": {
+        "upstream_path": "dexonomy/op/gen_grasp.py",
+        "snapshot_sha256": "99c8a1cc9a8ecc1220608c34e37ed8295ee57615cba1cdc6368ff885fedcaf9b"
+      },
+      "DexGrasp/envs/dexonomy/stages/gen_grasp_admm.py": {
+        "upstream_path": "dexonomy/op/gen_grasp_admm.py",
+        "snapshot_sha256": "3b3694f12b0f78c80879c4d78fef841761c7166b7f9e672350c760a245b7b0f4"
+      },
+      "DexGrasp/envs/dexonomy/stages/gen_grasp_warp_resident.py": {
+        "upstream_path": "dexonomy/op/gen_grasp_warp_resident.py",
+        "snapshot_sha256": "2bba72822764b77344c33719efc211614744a76584ec9c4ec15deb921e17d0ca"
+      },
+      "DexGrasp/envs/dexonomy/stages/gen_init.py": {
+        "upstream_path": "dexonomy/op/gen_init.py",
+        "snapshot_sha256": "d934b124c5507f09be40ce8302532da1f41cc2a662057d6d3e84cc5f1702b503"
+      },
+      "DexGrasp/envs/dexonomy/stages/simulation_isolation.py": {
+        "upstream_path": "dexonomy/op/simulation_isolation.py",
+        "snapshot_sha256": "60f9cac57c1395819bfa32681eb38cb2ad2a648f28f172ee72a2bc51580248dd"
+      },
+      "DexGrasp/envs/dexonomy/preparation.py": {
+        "upstream_path": "dexonomy/preparation_policy.py",
+        "snapshot_sha256": "15fc2da289257ecc55a13284f9fc7d71d4996d5e3f2c99f732c0d4d91324066e"
+      },
+      "DexGrasp/envs/dexonomy/solvers/__init__.py": {
+        "upstream_path": "dexonomy/qp/__init__.py",
+        "snapshot_sha256": "913849b5da31974fc6dee1d3e8e6f1913ea923f4df4c6aad8ca781fcfd44becf"
+      },
+      "DexGrasp/envs/dexonomy/solvers/qp_batched.py": {
+        "upstream_path": "dexonomy/qp/qp_batched.py",
+        "snapshot_sha256": "5e2a22d1019e591a023829f2d44bffa1ad45a8ecbd3051b95c9e1a86eb8a1e52"
+      },
+      "DexGrasp/envs/dexonomy/solvers/qp_single.py": {
+        "upstream_path": "dexonomy/qp/qp_single.py",
+        "snapshot_sha256": "5de5484ed350aae6631fb410210b247a8eacdf7e4ac6d7052c8bfe88b4198d60"
+      },
+      "DexGrasp/envs/dexonomy/solvers/refine_batched.py": {
+        "upstream_path": "dexonomy/qp/refine_batched.py",
+        "snapshot_sha256": "3e9ebc32c4ab3f2f5bfef1dbb681d9dfe5dd59a2e7b09d8ccc3447ed2d6a207b"
+      },
+      "DexGrasp/envs/dexonomy/solvers/traditional_pool.py": {
+        "upstream_path": "dexonomy/qp/traditional_pool.py",
+        "snapshot_sha256": "63aa97d98a2423d00cb65ae45a363c1e7e00051ae2bcd5e0cc21592d9a78a8ba"
+      },
+      "DexGrasp/envs/dexonomy/physics/__init__.py": {
+        "upstream_path": "dexonomy/sim/__init__.py",
+        "snapshot_sha256": "30f328022543c0bc3b3f83c12fa733862acc1f86b668735f207410de63209f36"
+      },
+      "DexGrasp/envs/dexonomy/physics/admm_cpu_projection.py": {
+        "upstream_path": "dexonomy/sim/admm_cpu_projection.py",
+        "snapshot_sha256": "96e1464f729d36cd2b0e3ef133b7f967b0ad90c6975149877579be6f75fdabd2"
+      },
+      "DexGrasp/envs/dexonomy/physics/basic.py": {
+        "upstream_path": "dexonomy/sim/basic.py",
+        "snapshot_sha256": "a6c26eee224ece9e56dbde161f1b9570b72ed12e479be8793ba38ee58f13cdbf"
+      },
+      "DexGrasp/envs/dexonomy/physics/data_workspace.py": {
+        "upstream_path": "dexonomy/sim/data_workspace.py",
+        "snapshot_sha256": "77238fea34095573449e1e0ca2d99f6ae866fa22e3091674c5de7a4341b74fda"
+      },
+      "DexGrasp/envs/dexonomy/physics/eval_workspace.py": {
+        "upstream_path": "dexonomy/sim/eval_workspace.py",
+        "snapshot_sha256": "37a641c254a5d69fcb473958332dfe03f9bc965be0aaf5d11e357acc1d2f2389"
+      },
+      "DexGrasp/envs/dexonomy/physics/fc_execution.py": {
+        "upstream_path": "dexonomy/sim/fc_execution.py",
+        "snapshot_sha256": "e95fb75b615489a5a65e8ff1e74f7d192b11c7a67733871e1f82d5d19bb36ab6"
+      },
+      "DexGrasp/envs/dexonomy/physics/model_disk_cache.py": {
+        "upstream_path": "dexonomy/sim/model_disk_cache.py",
+        "snapshot_sha256": "3dfb39a9680299350d515c6eab5290c135df0e4f0ee71404dc792f919ace11a7"
+      },
+      "DexGrasp/envs/dexonomy/physics/mujoco_env.py": {
+        "upstream_path": "dexonomy/sim/mujoco_env.py",
+        "snapshot_sha256": "d9022b748bdb39f3be782dd5db5cc90fa261f6f2080dcb67f33bb6c8ec816606"
+      },
+      "DexGrasp/envs/dexonomy/physics/mujoco_warp_admm.py": {
+        "upstream_path": "dexonomy/sim/mujoco_warp_admm.py",
+        "snapshot_sha256": "5f9843cdad50bef99b157ccfd88c276a766cc0742f30bcebc124b9219b487c15"
+      },
+      "DexGrasp/envs/dexonomy/physics/mujoco_warp_env.py": {
+        "upstream_path": "dexonomy/sim/mujoco_warp_env.py",
+        "snapshot_sha256": "98a624b63de80b44b008bc558f1fac74f460264c0d0439f34c85c874418b8743"
+      },
+      "DexGrasp/envs/dexonomy/physics/mujoco_warp_mesh_pool.py": {
+        "upstream_path": "dexonomy/sim/mujoco_warp_mesh_pool.py",
+        "snapshot_sha256": "a52a38b05fd6e2d0501d80903e6fba61776c83914b125da861eaccd5cb3dd4a6"
+      },
+      "DexGrasp/envs/dexonomy/physics/mujoco_warp_mixed.py": {
+        "upstream_path": "dexonomy/sim/mujoco_warp_mixed.py",
+        "snapshot_sha256": "ccea98855c74ddcf5832e3bb4deaf3b8b4ad303410df4b37beb34bfc07430d5e"
+      },
+      "DexGrasp/envs/dexonomy/physics/mujoco_warp_resident_env.py": {
+        "upstream_path": "dexonomy/sim/mujoco_warp_resident_env.py",
+        "snapshot_sha256": "5953ae6e32ba089409218387a19bcec732d6c11a1f3d4aae922b4399b125b5f8"
+      },
+      "DexGrasp/envs/dexonomy/physics/upstream_physics.py": {
+        "upstream_path": "dexonomy/sim/upstream_physics.py",
+        "snapshot_sha256": "26d1c1afaf8b8c05f2a4be5bdce0b79e7795b3447076130eaa9e9f7be1ba7bd3"
+      },
+      "DexGrasp/envs/dexonomy/physics/warp_refinement_kernels.py": {
+        "upstream_path": "dexonomy/sim/warp_refinement_kernels.py",
+        "snapshot_sha256": "1edb0281eeee559215db0315c83642173ad322c9ee418e291c06e856a0025aff"
+      },
+      "DexGrasp/envs/dexonomy/physics/warp_stability_kernels.py": {
+        "upstream_path": "dexonomy/sim/warp_stability_kernels.py",
+        "snapshot_sha256": "b2e1b9275e301db1636535368b81e2421f544bceedaf6c38bb809260ed9168dc"
+      },
+      "DexGrasp/envs/dexonomy/physics/world_retirement.py": {
+        "upstream_path": "dexonomy/sim/world_retirement.py",
+        "snapshot_sha256": "386f7d56be586abd4ce298a11ffe88c2f50f6e1d92cbf97c6fddac3ebbc1d070"
+      },
+      "DexGrasp/envs/dexonomy/physics/world_rows.py": {
+        "upstream_path": "dexonomy/sim/world_rows.py",
+        "snapshot_sha256": "167e3d1d542f418e4d66f94ef75dcd4ab89d84cfae46d116b26bc21943d9f20e"
+      },
+      "DexGrasp/envs/tabletop/batcher.py": {
+        "upstream_path": "dexonomy/tabletop_batcher.py",
+        "snapshot_sha256": "fe96b1e3947f4977e373a2ef024c98b77ae9f4fe19c3bb160b4926e25783146b"
+      },
+      "DexGrasp/envs/tabletop/kernels.py": {
+        "upstream_path": "dexonomy/tabletop_kernels.py",
+        "snapshot_sha256": "73ed1c50d947a7a037fba0fe614a7474d403f145a477b9a3a47eed96e66e3227"
+      },
+      "DexGrasp/envs/tabletop/protocol.py": {
+        "upstream_path": "dexonomy/tabletop_protocol.py",
+        "snapshot_sha256": "f16e56ec477e56643ad12f296ddd27da889d4ec9ae44bba725c1d17cdcd1b460"
+      },
+      "DexGrasp/envs/tabletop/trajectory.py": {
+        "upstream_path": "dexonomy/tabletop_trajectory.py",
+        "snapshot_sha256": "2826542cdfb939b6372d3f613720c1b8222acdf29c0d74e586ea8e4a8d03f60c"
+      },
+      "DexGrasp/envs/tabletop/warp.py": {
+        "upstream_path": "dexonomy/tabletop_warp.py",
+        "snapshot_sha256": "5b1aa5999eeac9ced0e769baf1c1d8b1e7adff5f43f8e1505d566e06b44a76ee"
+      },
+      "DexGrasp/data/generation/scene_requests.py": {
+        "upstream_path": "dexonomy/upstream.py",
+        "snapshot_sha256": "fe7f7cb91abef6159846934c1dcbf4105408c098075f596ef5b537fda1181782"
+      },
+      "DexGrasp/data/generation/stage_config.py": {
+        "upstream_path": "dexonomy/upstream_stream.py",
+        "snapshot_sha256": "fc59153aba2232e7f7a71d24fdd474902cf725bb36712fd996536acefb71cc7f"
+      },
+      "DexGrasp/envs/dexonomy/util/__init__.py": {
+        "upstream_path": "dexonomy/util/__init__.py",
+        "snapshot_sha256": "913849b5da31974fc6dee1d3e8e6f1913ea923f4df4c6aad8ca781fcfd44becf"
+      },
+      "DexGrasp/envs/dexonomy/util/cpu_slots.py": {
+        "upstream_path": "dexonomy/util/cpu_slots.py",
+        "snapshot_sha256": "a2cbf3746b4d3fd67992073a2c1aeb61a73cef5f5ed83e1c7cb2c83d2139cf08"
+      },
+      "DexGrasp/envs/dexonomy/util/file_util.py": {
+        "upstream_path": "dexonomy/util/file_util.py",
+        "snapshot_sha256": "9d18cd1057d74771d26fcdf4451b4dddc813d52dbe7416c0c4a1fc004a0c4452"
+      },
+      "DexGrasp/envs/dexonomy/util/np_util.py": {
+        "upstream_path": "dexonomy/util/np_util.py",
+        "snapshot_sha256": "870fc7b856a4c147728e45c6a445220ba934bc622cc1afe746c84a7f8e5eeabb"
+      },
+      "DexGrasp/envs/dexonomy/util/torch_util.py": {
+        "upstream_path": "dexonomy/util/torch_util.py",
+        "snapshot_sha256": "210b92a58fc2206ed642e0b0d536c39c9b6a759720b8d0a5c9a66990342b725f"
+      },
+      "DexGrasp/envs/dexonomy/util/traj_util.py": {
+        "upstream_path": "dexonomy/util/traj_util.py",
+        "snapshot_sha256": "62864499d4bed2bb5ea8ac0962a62c15c7722eb26b5ceb48785e9a3352e9ca61"
+      },
+      "DexGrasp/envs/dexonomy/util/warp_util.py": {
+        "upstream_path": "dexonomy/util/warp_util.py",
+        "snapshot_sha256": "8f0037c155d0bc7bbe9ac32a26327bdd02c801dfe372646ce88bd68dcc2a2584"
+      },
+      "config/data/generation/floating.json": {
+        "upstream_path": "examples/unified-night/floating.base.json",
+        "snapshot_sha256": "78ba7fc9ae75f03e418d904cb06507baffd9b0f75df893ac72b326b44bf1025b"
+      },
+      "config/data/generation/tabletop.json": {
+        "upstream_path": "examples/unified-night/tabletop.base.json",
+        "snapshot_sha256": "7fbb2243275e5c81c79fb3ae5e3d5a907adb720eca0ade32bc6e29b431a01deb"
+      },
+      "DexGrasp/data/generation/jobs/capacity_policy.py": {
+        "upstream_path": "scripts/grouped_production/night_capacity_policy.py",
+        "snapshot_sha256": "06f7647d3b6c60234678cf123add09410596e5a2493c90755e29e6f3c89e670c"
+      },
+      "DexGrasp/data/generation/jobs/capacity_rank.py": {
+        "upstream_path": "scripts/grouped_production/night_capacity_rank.py",
+        "snapshot_sha256": "7af8d1f4638b03a72a94faba96d3db9b1c0dac681d4ffe8656be7d237067c71f"
+      },
+      "DexGrasp/data/generation/jobs/capacity_replay.py": {
+        "upstream_path": "scripts/grouped_production/night_capacity_replay.py",
+        "snapshot_sha256": "2055db3aecc0201f915e43e64e2e3026015f7f8778d903b7eca6a2cd45cb490e"
+      },
+      "DexGrasp/data/generation/jobs/identity.py": {
+        "upstream_path": "scripts/grouped_production/night_checkpoint_identity.py",
+        "snapshot_sha256": "b9846d4c68598521c25c40d8c039065975130a3b8f4307864952d5bb7ceac7ac"
+      },
+      "DexGrasp/data/generation/jobs/settings.py": {
+        "upstream_path": "scripts/grouped_production/night_config.py",
+        "snapshot_sha256": "e6bed297a454e45d73b5ef71d3f9ccc86e28401096c02851691e1474cbf03cf5"
+      },
+      "DexGrasp/data/generation/jobs/configure.py": {
+        "upstream_path": "scripts/grouped_production/night_configure.py",
+        "snapshot_sha256": "df081cfb87fac70165121bf6fe564ca9c917aa50b508c47158fc6cec0611232a"
+      },
+      "DexGrasp/data/generation/jobs/inventory.py": {
+        "upstream_path": "scripts/grouped_production/night_inventory.py",
+        "snapshot_sha256": "ab1c425457c186d4c061d7ad1d1d83aaed26bab959541bbbb3f61839d9e04d8c"
+      },
+      "DexGrasp/data/generation/jobs/schedule.py": {
+        "upstream_path": "scripts/grouped_production/night_schedule.py",
+        "snapshot_sha256": "519b866d1090a380aa7995c05db7f2150761745f7c09c36256a05bc47a82f885"
+      },
+      "DexGrasp/data/generation/jobs/stop.py": {
+        "upstream_path": "scripts/grouped_production/night_stop.py",
+        "snapshot_sha256": "c17e0723eeb8c84c53a50be098596dd6ea8c99335fb44f0e9545a38120008d73"
+      },
+      "DexGrasp/data/generation/jobs/templates.py": {
+        "upstream_path": "scripts/grouped_production/night_templates.py",
+        "snapshot_sha256": "2daa2e41b424f0b74a6028944e50cec2e377f73c3bb45e69c50b35e9709396d1"
+      },
+      "DexGrasp/data/generation/jobs/transactions.py": {
+        "upstream_path": "scripts/grouped_production/night_transactions.py",
+        "snapshot_sha256": "7d8bed3a5a38c5921f76051264901ff1fd9f8fae487175067a74a61e5bff0f60"
+      },
+      "DexGrasp/data/generation/jobs/verify.py": {
+        "upstream_path": "scripts/grouped_production/night_verify.py",
+        "snapshot_sha256": "b4feaba8c9b991aaedd57154b17eeb6a1e3c74c7274e6c720a9c4ddffbc65ac5"
+      },
+      "DexGrasp/data/generation/jobs/worker.py": {
+        "upstream_path": "scripts/grouped_production/night_worker.py",
+        "snapshot_sha256": "87f87037edb8fc6afacee9f943a9320877f55d4e654642f61001cb7f22f3ddb3"
+      },
+      "DexGrasp/data/generation/jobs/pid_bootstrap.py": {
+        "upstream_path": "scripts/grouped_production/pid_bootstrap.py",
+        "snapshot_sha256": "85bc2c6e088f29132f630592d6b297b8198af83ccd27adb57f0f50f63e8326d8"
+      },
+      "DexGrasp/data/generation/jobs/run.py": {
+        "upstream_path": "scripts/grouped_production/run.py",
+        "snapshot_sha256": "bbb5f385774bd56ca5a9b31f994b0e58f8eb543085e2b53823b543babf98b930"
+      },
+      "tests/generation/test_adaptive_capacity.py": {
+        "upstream_path": "scripts/grouped_production/test_night_adaptive_capacity.py",
+        "snapshot_sha256": "f4427d0535a69c5e0bd304366ec6bb63ee08e2e9b48144b8a79adba0a6b561d1"
+      },
+      "tests/generation/test_capacity_policy.py": {
+        "upstream_path": "scripts/grouped_production/test_night_capacity_policy.py",
+        "snapshot_sha256": "017a15f67c44a6f0819fca78487d5cc6360b7344bc6f3ad554c8ebb06d5e60cd"
+      },
+      "tests/generation/test_config.py": {
+        "upstream_path": "scripts/grouped_production/test_night_config.py",
+        "snapshot_sha256": "59d60d6f5e9dfe7e810b4d192533db5222cefc33bc6150a18176766cb03f20b4"
+      },
+      "tests/generation/test_configure.py": {
+        "upstream_path": "scripts/grouped_production/test_night_configure.py",
+        "snapshot_sha256": "1f57cfce461dfcb83235fbc8be104a016e3e56ed4056965aa02196328820ae14"
+      },
+      "tests/generation/test_identity.py": {
+        "upstream_path": "scripts/grouped_production/test_night_identity.py",
+        "snapshot_sha256": "c4c46a5bbf0526754e11cc72096cef388c57de08f8e9c337f0467daf8fc21410"
+      },
+      "tests/generation/test_schedule.py": {
+        "upstream_path": "scripts/grouped_production/test_night_schedule.py",
+        "snapshot_sha256": "73be5912aa7ac057d522c813975723c62f5e896d073a37651f48683977710b43"
+      },
+      "tests/generation/test_templates.py": {
+        "upstream_path": "scripts/grouped_production/test_night_templates.py",
+        "snapshot_sha256": "43731cfa07590e85cad7935f4096cb753858e50a46bcb0c54bc01c34ab17aae3"
+      },
+      "tests/generation/test_worker_transactions.py": {
+        "upstream_path": "scripts/grouped_production/test_night_worker_transactions.py",
+        "snapshot_sha256": "82846386754c9708cd9184ea80c5b24a4498648caeaf6ce8ee299b17c0c2a538"
+      },
+      "tests/generation/test_pid_bootstrap.py": {
+        "upstream_path": "scripts/grouped_production/test_pid_bootstrap.py",
+        "snapshot_sha256": "8c9b2dd990fc6b89cc47dfd600601e9fb35063f609f487f50afa3a5daa1e5742"
+      },
+      "tests/generation/test_tabletop_inventory.py": {
+        "upstream_path": "scripts/grouped_production/test_tabletop_inventory.py",
+        "snapshot_sha256": "24725b3fe1b5a3f9824be9c97398033d398e61d213de2dbaff398c0015514b42"
+      },
+      "DexGrasp/data/generation/jobs/stats.py": {
+        "upstream_path": "scripts/grouped_production/vnext_stats.py",
+        "snapshot_sha256": "fc6388e2c9894ec933ce3082dd3c322e0cf54949e5ee2e29af205609bbd2ad06"
+      },
+      "DexGrasp/data/generation/jobs/verify_stages.py": {
+        "upstream_path": "scripts/grouped_production/vnext_verify.py",
+        "snapshot_sha256": "9a8ccec0ef2bece8eb57ec301e7743f40056d2aa1778d15d9f30cf621190383f"
+      },
+      "tests/generation/fixtures/stage_defaults.json": {
+        "upstream_path": "scripts/grouped_production/fixtures/night_config_baseline.json",
+        "snapshot_sha256": "5ee43ff129f3920d95ac3a605cdea01102611d135b37197f01b25effb1526d98"
+      },
+      "DexGrasp/evaluation/replay_recipe.py": {
+        "upstream_path": "dexgrasp/data/generation/config.py",
+        "snapshot_sha256": "459a5533487363c6e538f384cc537b8ff49c69316141f2b4dfdf1f8c816c74a9"
+      }
+    },
+    "data": {
+      "upstream": "https://huggingface.co/datasets/JiayiChenPKU/Dexonomy",
+      "revision": "aa432b9f9d7a7355e9ab4fa881154a5f1ac4f881",
+      "use": "External retargeting dataset. Derived records retain their archive and source identifiers."
+    }
+  },
+  "GraspADMM": {
+    "authors": [
+      "Liangwang Ruan",
+      "Jiayi Chen",
+      "He Wang",
+      "Baoquan Chen"
+    ],
+    "paper": "https://arxiv.org/abs/2603.13832",
+    "files": [
+      "DexGrasp/envs/dexonomy/stages/gen_grasp_admm.py",
+      "DexGrasp/envs/dexonomy/physics/mujoco_warp_admm.py"
+    ],
+    "changes": "The native refinement branch uses surface projections from Dexonomy and a local batched MJWarp implementation."
+  },
+  "MinkowskiEngine": {
+    "copyright": "Copyright NVIDIA Corporation and Chris Choy",
+    "license": "MinkowskiEngine-MIT.txt",
+    "source": "https://github.com/NVIDIA/MinkowskiEngine",
+    "patch_revision": "02fc608bea4c0549b0a7b00ca1bf15dee4a0b228",
+    "adapted_from": "https://github.com/Yuansen-Huang/KPGrasp/blob/89716dd5953ff3c88effbad7e7d4312c82653279/src/dexgrasp/network/backbones/mink_unet.py",
+    "files": [
+      "DexGrasp/models/vendor/mink_unet.py",
+      "scripts/tools/patches/minkowski-cuda12.patch",
+      "scripts/tools/patches/minkowski-isaac-cu128.patch"
+    ],
+    "changes": "Sparse backbone definitions and private build patches for CUDA 12, CCCL, GCC, NVTX and the Isaac image BLAS. Original source headers are retained, including the NVIDIA/cuDF Apache-2.0 headers."
+  },
+  "PyTorch": {
+    "license": "PyTorch-LICENSE.txt",
+    "source": "https://github.com/pytorch/pytorch/blob/v2.9.0/torch/optim/_muon.py",
+    "files": [
+      "DexGrasp/models/vendor/muon.py"
+    ],
+    "changes": "Absolute optimizer import and a local scalar helper."
+  },
+  "PyTorch3D": {
+    "license": "PyTorch3D-BSD.txt",
+    "source": "https://github.com/facebookresearch/pytorch3d",
+    "files": [
+      "DexGrasp/envs/dexonomy/util/torch_util.py"
+    ],
+    "changes": "Rotation utilities adapted in the native Dexonomy implementation."
+  },
+  "Sharpa": {
+    "copyright": "Copyright 2025 Sharpa Group",
+    "source": "https://github.com/sharpa-robotics/sharpa-urdf-usd-xml/tree/d323b371d02f4fc04a0873c19c5234cae6d803dd",
+    "licenses": [
+      "sharpa21_LICENSE.txt",
+      "sharpa21_NOTICE.txt",
+      "Apache-2.0.txt"
+    ],
+    "files": [
+      "DexGrasp/evaluation/diversity/resources/sharpa21_v1.json"
+    ],
+    "changes": "The team's sharpa_21point_v1 mapping supplies 21 diagnostic landmarks. Its JSON records source file hashes. Full hand models, templates, meshes and object assets are supplied separately."
+  },
+  "ShadowHand": {
+    "license": "Apache-2.0.txt",
+    "source": "https://github.com/JYChen18/Dexonomy/blob/d561ff9df8545deef7a3f9e7cfb4045ef66f6913/assets/hand/shadow/right.xml",
+    "use": "The external dataset preparation derives kinematics from the MuJoCo Menagerie hand and copies its upstream attribution with the external asset."
+  }
+}

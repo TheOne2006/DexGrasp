@@ -12,7 +12,7 @@ import tempfile
 import time
 import numpy as np
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
-from DexGrasp.Evaluation.frozen import decoded, now, save
+from DexGrasp.evaluation.frozen import decoded, now, save
 from DexGrasp.artifacts import sha256 as digest
 
 BASE = Path(__file__).resolve().parents[3]
@@ -64,7 +64,7 @@ def prepare(root):
     protocol=dict(schema='dexgrasp-static-quality-v1',created_at=now(),parent_plan_sha256=digest(root/'plan.json'),
         test_count=len(rows),objects=len(plan['objects']),observations=len(needed),groups=jobs,
         hand_xml=str(scratch/'hand/collision.xml'),hand_spec=str(data/'hand/hand_spec.json'),
-        source_sha256=digest(__file__),metric_source_sha256=digest(BASE/'DexGrasp/DexGrasp/simulation/pose.py'),
+        source_sha256=digest(__file__),metric_source_sha256=digest(BASE/'DexGrasp/DexGrasp/evaluation/single_pose.py'),
         geometry='MuJoCo Warp static collision queries; official Sharpa collision geoms, cached CoACD object pieces; 10 mm contact query margin',
         cdc='range of five finger minimum signed distances; missing finger distance capped at +10 mm',
         pd='maximum hand-object contact penetration per grasp, metres converted to mm',
@@ -78,7 +78,7 @@ def prepare(root):
 
 def diversity(root):
     from scipy.spatial.transform import Rotation
-    from DexGrasp.simulation.pose import pca_diversity
+    from DexGrasp.evaluation.single_pose import pca_diversity
     out=root/'quality';p=json.loads((out/'protocol.json').read_text());centers=np.load(out/'centers.npy')[np.load(out/'test_observations.npy')]
     hand=json.loads(Path(p['hand_spec']).read_text());frame=np.asarray(hand['official_from_grasp_rotation'])
     results={}
@@ -97,9 +97,9 @@ def worker(root,gpu,limit=None):
     import warp as wp
     from scipy.spatial.transform import Rotation
     from DexGrasp.geometry.hand import URDFHand
-    from DexGrasp.simulation.pose import PoseEvaluator, FINGERS
-    from DexGrasp.Evaluation.contact_kernels import reduce_contacts
-    from DexGrasp.simulation.sim.mujoco_warp_env import check_warp_allocation
+    from DexGrasp.evaluation.single_pose import PoseEvaluator, FINGERS
+    from DexGrasp.evaluation.contact_kernels import reduce_contacts
+    from DexGrasp.envs.dexonomy.physics.mujoco_warp_env import check_warp_allocation
     wp.set_device(f'cuda:{gpu}');out=root/'quality';p=json.loads((out/'protocol.json').read_text());obs=np.load(out/'test_observations.npy');centers=np.load(out/'centers.npy')
     arrays={g:decoded(root,g) for g in 'ABCD'};hand=URDFHand(p['hand_spec']);groups=p['groups'][gpu::8];groups=groups if limit is None else groups[:limit]
     folder=out/f'gpu{gpu}';folder.mkdir(exist_ok=True);total=0;started=time.time()

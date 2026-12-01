@@ -6,7 +6,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 
 def main():
-    from DexGrasp.Evaluation.formal import prepare, run, compare
+    from DexGrasp.evaluation.formal import prepare, run, compare
     import torch
     torch.set_num_threads(4)
     parser = argparse.ArgumentParser(description=__doc__)

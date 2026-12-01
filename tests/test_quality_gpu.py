@@ -7,7 +7,7 @@ import numpy as np
 class QualityGPU(unittest.TestCase):
     def test_world_isolation_and_signed_distances(self):
         import warp as wp
-        from DexGrasp.Evaluation.contact_kernels import reduce_contacts
+        from DexGrasp.evaluation.contact_kernels import reduce_contacts
         wp.set_device('cuda:0')
         # Geoms: finger0, finger1, palm, object. Hand-self penetration is ignored.
         cats=wp.array([0,1,-1,5],dtype=int)

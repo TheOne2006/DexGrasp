@@ -12,10 +12,10 @@ import traceback
 
 import mujoco
 import numpy as np
-from DexGrasp.Evaluation.generated import replay as direct
+from DexGrasp.evaluation.generated import replay as direct
 from DexGrasp.artifacts import recorded_path
 from DexGrasp.artifacts import sha256 as digest
-from DexGrasp.Evaluation.frozen import save
+from DexGrasp.evaluation.frozen import save
 
 GROUPS=('A1','A2','B1','B2','D1','D2','G7')
 BLOCK=16

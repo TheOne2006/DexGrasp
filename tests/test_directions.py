@@ -1,7 +1,7 @@
 import unittest
 from collections import Counter
 import numpy as np
-from DexGrasp.Evaluation.directions import cube_directions, direction_summary
+from DexGrasp.evaluation.directions import cube_directions, direction_summary
 
 
 class DirectionTests(unittest.TestCase):

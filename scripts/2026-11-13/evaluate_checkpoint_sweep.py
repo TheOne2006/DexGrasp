@@ -16,7 +16,7 @@ import subprocess
 import sys
 import time
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from DexGrasp.Evaluation.checkpoint_policy import exclusion
+from DexGrasp.evaluation.checkpoint_policy import exclusion
 
 
 def digest(path):
@@ -70,7 +70,7 @@ def prepare(checkpoints, selection, output, reuse_root):
         target = snapshot/p.relative_to(repo)
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(p, target)
-    source_keys = ['DexGrasp/Evaluation/metrics.py','DexGrasp/geometry/inverse_kinematics.py',
+    source_keys = ['DexGrasp/evaluation/metrics.py','DexGrasp/geometry/inverse_kinematics.py',
                    'DexGrasp/geometry/direction.py','DexGrasp/geometry/hand.py','DexGrasp/train/objectives.py']
     plan = dict(schema='dexgrasp-checkpoint-sweep-v1', created_at=now(), checkpoint_root=str(checkpoints),
                 selection=str(output/'selection.json'), selection_sha256=digest(output/'selection.json'),

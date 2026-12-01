@@ -9,7 +9,7 @@ import numpy as np
 repo = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(repo))
 from DexGrasp.artifacts import sha256 as digest
-from DexGrasp.Evaluation.frozen import save
+from DexGrasp.evaluation.frozen import save
 from analyze_direction_coverage import analyze as analyze_coverage
 from analyze_noise_diversity import analyze as analyze_shape
 

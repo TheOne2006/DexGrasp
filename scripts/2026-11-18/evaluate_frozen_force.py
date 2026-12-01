@@ -11,9 +11,9 @@ import mujoco
 import numpy as np
 
 from DexGrasp.geometry.hand import URDFHand
-from DexGrasp.Evaluation.frozen import decoded, save
+from DexGrasp.evaluation.frozen import decoded, save
 from DexGrasp.artifacts import sha256 as digest
-from DexGrasp.simulation.pose import PoseEvaluator, PROTOCOL
+from DexGrasp.evaluation.single_pose import PoseEvaluator, PROTOCOL
 
 
 def read(path):
@@ -74,7 +74,7 @@ def main(root, inputs, output, mode, workers):
             for g in models
         },
         code=digest(__file__),
-        physics_code=digest(Path(__file__).resolve().parents[2] / "DexGrasp/simulation/pose.py"),
+        physics_code=digest(Path(__file__).resolve().parents[2] / "DexGrasp/evaluation/single_pose.py"),
         git=subprocess.check_output(
             ["git", "-C", str(Path(__file__).resolve().parents[2]), "rev-parse", "HEAD"], text=True
         ).strip(),

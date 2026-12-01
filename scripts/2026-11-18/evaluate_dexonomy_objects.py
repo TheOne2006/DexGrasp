@@ -9,7 +9,7 @@ import sys
 
 import numpy as np
 from DexGrasp.data.source_objects import observation_objects, split_objects
-from DexGrasp.Evaluation.frozen import decode_shard, init_decode, save
+from DexGrasp.evaluation.frozen import decode_shard, init_decode, save
 from DexGrasp.artifacts import sha256 as digest
 
 

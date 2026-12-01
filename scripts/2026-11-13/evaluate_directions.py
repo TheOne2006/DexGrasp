@@ -20,7 +20,7 @@ from DexGrasp.geometry.mesh import measure_palm_gap, validate_closed_mesh
 from DexGrasp.models.checkpoint import load_model
 from DexGrasp.provenance import source_state
 from DexGrasp.inference.sampling import sample_model as sample_keypoints
-from DexGrasp.Evaluation.directions import cube_directions, direction_summary
+from DexGrasp.evaluation.directions import cube_directions, direction_summary
 
 
 @torch.no_grad()

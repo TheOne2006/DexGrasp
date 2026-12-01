@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 import numpy as np
-from DexGrasp.Evaluation.frozen import decode_shard, init_decode, save
+from DexGrasp.evaluation.frozen import decode_shard, init_decode, save
 from DexGrasp.artifacts import sha256 as digest
 
 

@@ -9,7 +9,7 @@ import numpy as np
 
 from DexGrasp.geometry.palm_depth import PalmSurfaceDepth
 from DexGrasp.artifacts import sha256 as digest
-from DexGrasp.Evaluation.frozen import save
+from DexGrasp.evaluation.frozen import save
 
 
 def evaluate_group(job):

@@ -9,7 +9,7 @@ from scipy.spatial.distance import pdist
 from scipy.spatial.transform import Rotation
 
 from DexGrasp.geometry.hand import URDFHand
-from DexGrasp.Evaluation.frozen import decoded
+from DexGrasp.evaluation.frozen import decoded
 
 
 def distances(poses, hand, tips):

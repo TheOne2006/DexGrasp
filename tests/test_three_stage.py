@@ -23,10 +23,10 @@ from DexGrasp.geometry.hand import URDFHand
 from DexGrasp.models.keypoint_flow.model import KeypointModel
 from DexGrasp.models.registry import MODEL_BRANCHES, ModelBranch
 from DexGrasp.inference.predict import predict
-from DexGrasp.Evaluation.physics_input import export_request
+from DexGrasp.evaluation.physics_input import export_request
 from DexGrasp.inference.generate import generate
 from DexGrasp.inference.decode import decode_file
-from DexGrasp.Evaluation.outcomes import evaluate
+from DexGrasp.evaluation.outcomes import evaluate
 from DexGrasp.train.distributed import FMLossModule
 from DexGrasp.train.batches import streaming_loader
 from DexGrasp.train.objectives import fm_pair, flowmap_loss

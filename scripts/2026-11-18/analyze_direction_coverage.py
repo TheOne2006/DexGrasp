@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 from scipy.spatial import cKDTree
-from DexGrasp.Evaluation.frozen import decoded
+from DexGrasp.evaluation.frozen import decoded
 
 
 def sphere_bins(directions):

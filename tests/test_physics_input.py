@@ -2,7 +2,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from DexGrasp.Evaluation.physics_input import export_request
+from DexGrasp.evaluation.physics_input import export_request
 
 
 class PhysicsExport(unittest.TestCase):
@@ -50,7 +50,7 @@ class PhysicsExport(unittest.TestCase):
 class Report(unittest.TestCase):
     def test_unknown_stays_unknown_and_hash_is_checked(self):
         import hashlib
-        from DexGrasp.Evaluation.physics_report import summarize
+        from DexGrasp.evaluation.physics_report import summarize
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);decoded=root/'decoded';report=root/'report'
             decoded.write_text(json.dumps(dict(sample_index=0,candidate_index=0))+'\n')

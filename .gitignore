@@ -24,8 +24,7 @@ __pycache__/
 /docs/agent-context/
 
 # Machine-local experiments: scripts, private configs, logs, reports and links.
-# Keep reusable implementations in dexgrasp/, simulation/dexonomy/, scripts/
-# and tests/. New local runs belong under .local/experiments/<experiment_id>/.
+# The workspace stores shared datasets, checkpoints and dated results outside this checkout.
 /.local/
 
 # Compatibility/output locations used by local launchers. These are directories,
@@ -37,12 +36,6 @@ __pycache__/
 /output/
 /tmp/
 /scratch/
-/simulation/experiments/
-/simulation/results/
-/simulation/runs/
-/simulation/logs/
-/simulation/output/
-/simulation/outputs/
 
 # Runtime caches and experiment trackers, at any depth.
 .cache/

@@ -15,14 +15,14 @@ import time
 import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 BASE = Path(__file__).resolve().parents[3]
-from DexGrasp.Evaluation.frozen import DTYPE, decode_shard, init_decode, load_decoded_shard, now, save
+from DexGrasp.evaluation.frozen import DTYPE, decode_shard, init_decode, load_decoded_shard, now, save
 from DexGrasp.artifacts import sha256 as digest
 
 def prepare(out):
     from DexGrasp.data.formal_corpus import verified_packed_identity
     from DexGrasp.provenance import source_state
-    from DexGrasp.Evaluation.directions import cube_directions
-    from DexGrasp.Evaluation.formal import check_model_source
+    from DexGrasp.evaluation.directions import cube_directions
+    from DexGrasp.evaluation.formal import check_model_source
     import torch
     root=BASE/'data/2026-11-11/sharpa_formal_20261111/local_cache'
     out.mkdir(parents=True,exist_ok=False)

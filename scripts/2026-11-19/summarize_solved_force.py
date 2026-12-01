@@ -10,7 +10,7 @@ import numpy as np
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from DexGrasp.Evaluation.force_summary import solved_force_metrics
+from DexGrasp.evaluation.force_summary import solved_force_metrics
 
 
 def read(path):

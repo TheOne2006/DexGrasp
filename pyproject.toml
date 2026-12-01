@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,13 +7,14 @@ name = "epic-dexgrasp"
 version = "0.1.0"
 description = "Scene-conditioned Sharpa keypoint Flow Matching and FlowMap distillation"
 requires-python = ">=3.10"
+license-files = ["licenses/*.txt", "licenses/sources.json"]
 dependencies = ["torch>=2.2", "numpy==2.3.1", "h5py>=3.9", "scipy>=1.10"]
 
 [project.optional-dependencies]
 mesh = ["trimesh>=4"]
 eval = ["mujoco>=3.12,<4.1", "trimesh>=4", "rtree", "coacd==1.0.7"]
 
-simulation = [
+envs = [
     "torch>=2.5.1,<3",
     "scipy>=1.15.3,<2",
     "mujoco>=3.12,<3.18",
@@ -31,16 +32,14 @@ simulation = [
 
 [project.scripts]
 dexgrasp = "DexGrasp.__main__:main"
-
-dexgrasp-generate = "DexGrasp.simulation.generation:main"
-dexgrasp-diversity = "DexGrasp.Evaluation.diversity.__main__:main"
+dexgrasp-generate = "DexGrasp.data.generation.__main__:main"
+dexgrasp-diversity = "DexGrasp.evaluation.diversity.__main__:main"
 
 [tool.setuptools.packages.find]
-include = ["DexGrasp", "DexGrasp.*", "config", "config.simulation"]
+include = ["DexGrasp", "DexGrasp.*", "config", "config.envs"]
 namespaces = false
 
 [tool.setuptools.package-data]
 config = ["**/*.json"]
-"config.simulation" = ["*.yaml", "*.json", "hand/*.yaml", "op/*.yaml", "examples/*/*.json", "environments/*.txt"]
-"DexGrasp.Evaluation.diversity" = ["resources/*.json", "resources/*.txt"]
-"DexGrasp.simulation" = ["NOTICE.md", "SOURCES.json", "licenses/*.txt"]
+"config.envs" = ["*.yaml", "*.json", "hand/*.yaml", "op/*.yaml", "environments/*.txt"]
+"DexGrasp.evaluation.diversity" = ["resources/*.json"]

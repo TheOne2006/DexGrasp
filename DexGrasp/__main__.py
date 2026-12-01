@@ -74,10 +74,10 @@ def main(argv=None):
             from DexGrasp.inference.decode import decode_file
             result = decode_file(args.samples, args.output, tolerance_m=args.tolerance_m, max_nfev=args.max_nfev)
         elif args.command == 'test-physics':
-            from DexGrasp.Evaluation.physics_report import summarize
+            from DexGrasp.evaluation.physics_report import summarize
             result = summarize(args.decoded, args.report)
         else:
-            from DexGrasp.Evaluation.outcomes import evaluate
+            from DexGrasp.evaluation.outcomes import evaluate
             result = evaluate(args.decoded, verdicts=args.verdicts, gap_tolerance_m=args.gap_tolerance_m,
                               direction_tolerance_deg=args.direction_tolerance_deg)
         print(json.dumps(result, indent=2, ensure_ascii=False, allow_nan=False))

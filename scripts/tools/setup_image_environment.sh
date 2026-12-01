@@ -22,7 +22,7 @@ if ! "$python" -c 'from importlib.metadata import version; assert version("warp-
     "$python" -m pip install --no-deps 'https://github.com/NVIDIA/warp/releases/download/v1.19.0/warp_lang-1.19.0%2Bcu12-py3-none-manylinux_2_28_x86_64.whl#sha256=f95d9581ed12663df272e45a50101b171e143fde1ef7b2433a8bfc9fba096598'
 fi
 "$python" -m pip install --no-build-isolation -c "$snapshot" \
-    -c "$repo/config/simulation/environments/isaacsim-6.2.txt" \
-    -e "$repo[simulation]"
+    -c "$repo/config/envs/environments/isaacsim-6.2.txt" \
+    -e "$repo[envs]"
 "$python" -m pip check
-"$python" -m DexGrasp.simulation.preflight
+"$python" -m DexGrasp.envs.runtime

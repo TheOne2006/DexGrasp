@@ -15,7 +15,7 @@ def record_object(job):
     from scipy.spatial.distance import pdist
     from scipy.spatial.transform import Rotation
     from dexonomy.util.traj_util import get_planner
-    from DexGrasp.simulation.controllers.dexonomy import make_scene, controls, floating_scene
+    from DexGrasp.envs.dexonomy.controllers.dexonomy import make_scene, controls, floating_scene
     import mujoco
 
     gid = group_by_observation[observations[ids[0]]]
@@ -82,7 +82,7 @@ def main(args):
     sys.path.insert(0, str(args.reference.resolve()))
     if args.image_packages:
         sys.path.append(str(args.image_packages))
-    from DexGrasp.Evaluation.frozen import decoded, save
+    from DexGrasp.evaluation.frozen import decoded, save
     from DexGrasp.artifacts import sha256 as digest
     from dexonomy.op.gen_grasp import GraspFilter
     from omegaconf import OmegaConf

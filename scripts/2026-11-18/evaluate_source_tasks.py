@@ -11,7 +11,7 @@ import numpy as np
 repo = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(repo))
 from DexGrasp.artifacts import sha256 as digest
-from DexGrasp.Evaluation.frozen import save
+from DexGrasp.evaluation.frozen import save
 
 
 def load(path):
@@ -19,8 +19,8 @@ def load(path):
 
 
 def convert_object(job):
-    from DexGrasp.simulation.upstream import SCHEMA_VERSION, convert_request
-    from DexGrasp.simulation.util.file_util import load_scene_cfg
+    from DexGrasp.data.generation.scene_requests import SCHEMA_VERSION, convert_request
+    from DexGrasp.envs.dexonomy.util.file_util import load_scene_cfg
 
     name, xml, out = job
     folder = out / "assets" / name
@@ -144,8 +144,8 @@ def prepare(args):
             spec=frozen["hand_spec"],
             selected=digest(root / "test_rows.npy" if args.all_rows else stages / "paired.npy"),
             selection="all" if args.all_rows else "ten_per_object",
-            resident_source=digest(repo / "DexGrasp/simulation/controllers/resident.py"),
-            cpu_adapter=digest(repo / "DexGrasp/simulation/controllers/dexonomy.py"),
+            resident_source=digest(repo / "DexGrasp/envs/dexonomy/controllers/resident.py"),
+            cpu_adapter=digest(repo / "DexGrasp/envs/dexonomy/controllers/dexonomy.py"),
             hand_sha=digest(args.hand),
             poses=frozen["pose_files"],
             code=digest(__file__),
@@ -159,12 +159,12 @@ def prepare(args):
 
 def init_controls(out, plan):
     from omegaconf import OmegaConf
-    from DexGrasp.simulation.op.gen_grasp import GraspFilter
+    from DexGrasp.envs.dexonomy.stages.gen_grasp import GraspFilter
 
     global settings, repo_out, source_plan, arrays, frame
     repo_out = out
     source_plan = plan
-    op = OmegaConf.load(repo / "config/simulation/op/grasp.yaml")
+    op = OmegaConf.load(repo / "config/envs/op/grasp.yaml")
     settings = OmegaConf.create(
         dict(hand=dict(xml_path=plan["hand"]), op=OmegaConf.to_container(op, resolve=False))
     )
@@ -175,9 +175,9 @@ def init_controls(out, plan):
 
 
 def build_commands(sid):
-    from DexGrasp.simulation.controllers.dexonomy import controls
-    from DexGrasp.simulation.data.obj_loader import ObjSampleDataset
-    from DexGrasp.simulation.op.gen_grasp_warp_resident import _make_refinement_host
+    from DexGrasp.envs.dexonomy.controllers.dexonomy import controls
+    from DexGrasp.envs.dexonomy.assets.obj_loader import ObjSampleDataset
+    from DexGrasp.envs.dexonomy.stages.gen_grasp_warp_resident import _make_refinement_host
     from scipy.spatial.transform import Rotation
 
     dest = repo_out / "commands" / f"{sid}.npy"
@@ -250,11 +250,11 @@ def prepare_commands(args, plan):
 
 
 def simulate(args, plan):
-    from DexGrasp.simulation.op.eval_force_closure_warp_mixed import evaluate_force_closure_data_warp_mixed
-    from DexGrasp.simulation.tabletop_protocol import evaluate, make_host
-    from DexGrasp.simulation.op.gen_grasp_warp_resident import _make_refinement_host
-    from DexGrasp.simulation.data.obj_loader import ObjSampleDataset
-    from DexGrasp.simulation.controllers.resident import resident_commands
+    from DexGrasp.envs.dexonomy.stages.eval_force_closure_warp_mixed import evaluate_force_closure_data_warp_mixed
+    from DexGrasp.envs.tabletop.protocol import evaluate, make_host
+    from DexGrasp.envs.dexonomy.stages.gen_grasp_warp_resident import _make_refinement_host
+    from DexGrasp.envs.dexonomy.assets.obj_loader import ObjSampleDataset
+    from DexGrasp.envs.dexonomy.controllers.resident import resident_commands
     from omegaconf import OmegaConf
 
     cfg = OmegaConf.create(
@@ -279,7 +279,7 @@ def simulate(args, plan):
             warp_device="cuda:0",
             physics_profile="native",
             op=OmegaConf.to_container(
-                OmegaConf.load(repo / "config/simulation/op/grasp.yaml"), resolve=False
+                OmegaConf.load(repo / "config/envs/op/grasp.yaml"), resolve=False
             ),
         )
     )
@@ -387,8 +387,8 @@ if __name__ == "__main__":
         if (
             digest(__file__) != plan["code"]
             or digest(plan["hand"]) != plan["hand_sha"]
-            or digest(repo / "DexGrasp/simulation/controllers/resident.py") != plan["resident_source"]
-            or digest(repo / "DexGrasp/simulation/controllers/dexonomy.py") != plan["cpu_adapter"]
+            or digest(repo / "DexGrasp/envs/dexonomy/controllers/resident.py") != plan["resident_source"]
+            or digest(repo / "DexGrasp/envs/dexonomy/controllers/dexonomy.py") != plan["cpu_adapter"]
         ):
             raise ValueError("Source task implementation or hand differs from frozen plan")
         if args.action == "controls":

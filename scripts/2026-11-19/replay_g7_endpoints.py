@@ -20,7 +20,7 @@ PUBLIC = BASE / 'reference/Dexonomy'
 BENCH = BASE / 'reference/DexGraspBench'
 sys.path.insert(0, str(REPO))
 from DexGrasp.artifacts import sha256 as digest
-from DexGrasp.Evaluation.frozen import save
+from DexGrasp.evaluation.frozen import save
 
 
 def read(path):
@@ -28,8 +28,8 @@ def read(path):
 
 
 def public_scene(sid, ids):
-    from DexGrasp.simulation.controllers.dexonomy import floating_scene, make_scene
-    from DexGrasp.simulation.dexgraspbench import build_replay, evaluate
+    from DexGrasp.envs.dexonomy.controllers.dexonomy import floating_scene, make_scene
+    from DexGrasp.envs.dexgraspbench import build_replay, evaluate
     from dexonomy.util.file_util import load_scene_cfg
     from dexonomy.util.traj_util import get_planner
     if suite == 'official':
@@ -85,8 +85,8 @@ def public_scene(sid, ids):
 
 
 def native_scene(sid, ids):
-    from DexGrasp.simulation.tabletop_protocol import evaluate, make_host
-    from DexGrasp.simulation.op.eval_force_closure_warp_mixed import evaluate_force_closure_data_warp_mixed
+    from DexGrasp.envs.tabletop.protocol import evaluate, make_host
+    from DexGrasp.envs.dexonomy.stages.eval_force_closure_warp_mixed import evaluate_force_closure_data_warp_mixed
     path = source_dir / 'scenes' / f'{sid}.npy'
     scene = np.load(path, allow_pickle=True).item()
     obj = scene['scene'][scene['task']['obj_name']]['pose']
@@ -202,7 +202,7 @@ def main(args):
                 skip_pregrasp=False,trans_thre=.05,rot_thre=15)))
     else:
         from dexonomy.op.gen_grasp import GraspFilter
-        from DexGrasp.simulation.dexgraspbench import load_backend, load_config
+        from DexGrasp.envs.dexgraspbench import load_backend, load_config
         settings = OmegaConf.load(PUBLIC/'dexonomy/config/op/grasp.yaml')
         if suite=='official':
             public_plan = read(OLD/'official/plan.json')

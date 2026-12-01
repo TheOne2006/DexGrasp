@@ -18,7 +18,7 @@ from DexGrasp.models.keypoint_flow.model import KeypointModel
 from DexGrasp.train.config import model_config
 from DexGrasp.inference.generate import generate
 from DexGrasp.inference.decode import decode_file
-from DexGrasp.Evaluation.outcomes import evaluate
+from DexGrasp.evaluation.outcomes import evaluate
 from helpers import dataset_fixture, run_config, FixtureEncoder
 
 

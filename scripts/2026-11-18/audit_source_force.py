@@ -10,8 +10,8 @@ import h5py
 import numpy as np
 
 from DexGrasp.artifacts import sha256 as digest
-from DexGrasp.Evaluation.frozen import save
-from DexGrasp.Evaluation.source_receipts import physics_verified
+from DexGrasp.evaluation.frozen import save
+from DexGrasp.evaluation.source_receipts import physics_verified
 
 
 def check_shard(job):

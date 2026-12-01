@@ -4,7 +4,7 @@ import unittest
 
 import numpy as np
 
-from DexGrasp.Evaluation.frozen import decoded, save
+from DexGrasp.evaluation.frozen import decoded, save
 from DexGrasp.artifacts import sha256 as digest
 
 

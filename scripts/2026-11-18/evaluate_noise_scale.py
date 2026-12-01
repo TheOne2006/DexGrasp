@@ -9,7 +9,7 @@ import sys
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from DexGrasp.Evaluation.frozen import decode_shard, init_decode, load_decoded_shard, save
+from DexGrasp.evaluation.frozen import decode_shard, init_decode, load_decoded_shard, save
 from DexGrasp.artifacts import sha256 as digest
 
 

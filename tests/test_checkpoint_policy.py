@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from DexGrasp.Evaluation.checkpoint_policy import exclusion, require_eligible
+from DexGrasp.evaluation.checkpoint_policy import exclusion, require_eligible
 
 
 class CheckpointPolicyTests(unittest.TestCase):

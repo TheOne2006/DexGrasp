@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 import h5py
 import numpy as np
 
-from DexGrasp.simulation.dexgraspbench import build_replay, load_backend, load_config
+from DexGrasp.envs.dexgraspbench import build_replay, load_backend, load_config
 from DexGrasp.artifacts import sha256 as digest
 
 

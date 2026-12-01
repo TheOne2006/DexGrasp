@@ -9,9 +9,9 @@ import numpy as np
 
 from DexGrasp.geometry.palm_depth import PalmSurfaceDepth
 from DexGrasp.artifacts import sha256 as digest
-from DexGrasp.Evaluation.frozen import save
-from DexGrasp.Evaluation.formal import official_hand
-from DexGrasp.Evaluation.metrics import decode_metrics
+from DexGrasp.evaluation.frozen import save
+from DexGrasp.evaluation.formal import official_hand
+from DexGrasp.evaluation.metrics import decode_metrics
 
 
 def init_worker(hand_spec):

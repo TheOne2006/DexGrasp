@@ -1,6 +1,6 @@
 # Sparse ResNet/MinkUNet definitions from KPGrasp, originally NVIDIA MinkowskiEngine.
 # Copyright (c) NVIDIA Corporation and Chris Choy. MIT license.
-# See licenses/MinkowskiEngine-MIT.txt and THIRD_PARTY_NOTICES.md.
+# See licenses/MinkowskiEngine-MIT.txt and licenses/sources.json.
 # Adaptation: point-cloud wrappers removed; definitions below retained unchanged.
 import torch.nn as nn
 import MinkowskiEngine as ME

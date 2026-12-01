@@ -10,12 +10,12 @@ import time
 import numpy as np
 from scipy.spatial.transform import Rotation
 
-from DexGrasp.Evaluation.generated.decode import install_fk, read
+from DexGrasp.evaluation.generated.decode import install_fk, read
 from DexGrasp.artifacts import recorded_path
 from DexGrasp.geometry.inverse_kinematics import decode_keypoints
-from DexGrasp.Evaluation.formal import official_hand
+from DexGrasp.evaluation.formal import official_hand
 from DexGrasp.artifacts import sha256 as digest
-from DexGrasp.Evaluation.frozen import save
+from DexGrasp.evaluation.frozen import save
 
 GROUPS=('A1','A2','B1','B2','D1','D2','G7')
 BLOCK=16

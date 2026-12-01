@@ -14,7 +14,7 @@ from DexGrasp.models.checkpoint import load_model
 from DexGrasp.inference.sampling import integrate_residual
 from DexGrasp.models.registry import configure_execution
 from DexGrasp.artifacts import sha256 as digest
-from DexGrasp.Evaluation.frozen import save
+from DexGrasp.evaluation.frozen import save
 
 BASE = REPO.parent
 FROZEN = BASE / 'outputs/2026-11-17/final_full_abcd_20261117'

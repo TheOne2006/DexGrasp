@@ -11,7 +11,7 @@ import numpy as np
 import trimesh
 
 from DexGrasp.geometry.hand import URDFHand
-from DexGrasp.Evaluation.frozen import DTYPE, decoded, save
+from DexGrasp.evaluation.frozen import DTYPE, decoded, save
 from DexGrasp.artifacts import sha256 as digest
 
 

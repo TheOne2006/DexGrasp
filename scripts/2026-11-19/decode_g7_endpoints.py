@@ -10,10 +10,10 @@ import numpy as np
 from scipy.spatial.transform import Rotation
 
 from evaluate_g7_anchors import BASE, FROZEN, source
-from DexGrasp.Evaluation.formal import official_hand
+from DexGrasp.evaluation.formal import official_hand
 from DexGrasp.artifacts import sha256 as digest
-from DexGrasp.Evaluation.frozen import load_decoded_shard, save
-from DexGrasp.Evaluation.metrics import decode_metrics
+from DexGrasp.evaluation.frozen import load_decoded_shard, save
+from DexGrasp.evaluation.metrics import decode_metrics
 
 
 def pack(rotation, translation, joints):

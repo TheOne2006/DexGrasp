@@ -35,7 +35,7 @@ class FullEvaluationTests(unittest.TestCase):
                 m.decode_all(root, workers=1)
 
     def test_partition_and_cube_controls(self):
-        from DexGrasp.Evaluation.directions import cube_directions
+        from DexGrasp.evaluation.directions import cube_directions
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp);rows=np.array([1,3,5,7,9]);np.save(root/'test_rows.npy',rows)
             np.save(root/'object_indices.npy',np.array([0,0,1,1,1]));np.save(root/'direction_rows.npy',np.array([1,5]))
@@ -56,7 +56,7 @@ class FullEvaluationTests(unittest.TestCase):
                 np.testing.assert_array_equal(block[26],[0,0,1])
 
     def test_aggregate_retains_failures(self):
-        from DexGrasp.Evaluation.directions import cube_directions
+        from DexGrasp.evaluation.directions import cube_directions
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp);(root/'A').mkdir()
             m.save(root/'split_protocol.json',dict(object_groups={'x':'x','y':'y'}))

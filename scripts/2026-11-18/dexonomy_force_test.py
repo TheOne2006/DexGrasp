@@ -13,9 +13,9 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from DexGrasp.artifacts import recorded_path
-from DexGrasp.simulation.controllers import dexonomy as dexonomy_control
-from DexGrasp.simulation.controllers.dexonomy import make_scene, test_pose
-from DexGrasp.Evaluation.frozen import decoded, save
+from DexGrasp.envs.dexonomy.controllers import dexonomy as dexonomy_control
+from DexGrasp.envs.dexonomy.controllers.dexonomy import make_scene, test_pose
+from DexGrasp.evaluation.frozen import decoded, save
 from DexGrasp.artifacts import sha256 as sha
 
 
@@ -28,7 +28,7 @@ def evaluate_scene(index):
 
     scene = load_scene_cfg(plan["scenes"][index]["path"])
     context = make_scene(scene, hand_xml, spec, settings)
-    from DexGrasp.simulation.dexgraspbench import build_replay
+    from DexGrasp.envs.dexgraspbench import build_replay
 
     obj = scene["scene"][scene["task"]["obj_name"]]
     np.testing.assert_allclose(obj["scale"], obj["scale"][0])
@@ -58,7 +58,7 @@ def main(args):
     if args.image_packages:
         sys.path.append(str(args.image_packages.resolve()))
     from omegaconf import OmegaConf
-    from DexGrasp.simulation.dexgraspbench import load_backend, load_config
+    from DexGrasp.envs.dexgraspbench import load_backend, load_config
 
     global plan, settings, spec, hand_xml, arrays, frame
     root = args.inputs
@@ -105,7 +105,7 @@ def main(args):
         bench_upstream=subprocess.check_output(
             ["git", "-C", str(args.bench), "rev-parse", "HEAD"], text=True
         ).strip(),
-        bench_adapter=sha(Path(__file__).resolve().parents[2] / "DexGrasp/simulation/dexgraspbench.py"),
+        bench_adapter=sha(Path(__file__).resolve().parents[2] / "DexGrasp/envs/dexgraspbench.py"),
         hand=sha(hand_xml),
         mujoco=mujoco.__version__,
         controls="Dexonomy QP squeeze and pregrasp margin rollout; hold grasp target if contact QP unavailable; all candidates counted",
@@ -125,7 +125,7 @@ def main(args):
             save(chunks / f"{i}.json", rows)
             if done % 100 == 0:
                 print(done, "/", len(futures), flush=True)
-    from DexGrasp.Evaluation.force_summary import summarize_official
+    from DexGrasp.evaluation.force_summary import summarize_official
 
     save(output / "summary.json", summarize_official(root, output))
 

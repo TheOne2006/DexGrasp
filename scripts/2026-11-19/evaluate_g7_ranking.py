@@ -10,7 +10,7 @@ from scipy.spatial.transform import Rotation
 
 import replay_g7_endpoints as replay
 from DexGrasp.artifacts import sha256 as digest
-from DexGrasp.Evaluation.frozen import save
+from DexGrasp.evaluation.frozen import save
 
 ARMS=('random','paper','released')
 
@@ -19,7 +19,7 @@ def run_scene(sid):
     dest=folder/'physics'/f'{sid}.json'
     if dest.exists():
         return
-    from DexGrasp.Evaluation.metrics import decode_metrics
+    from DexGrasp.evaluation.metrics import decode_metrics
     results={}
     for g in groups:
         with np.load(folder/g/f'{sid}.npz') as z:
@@ -91,7 +91,7 @@ def main(args):
         raise RuntimeError('Wrong public benchmark environment')
     from dexonomy.op.gen_grasp import GraspFilter
     from DexGrasp.geometry.hand import URDFHand
-    from DexGrasp.simulation.dexgraspbench import load_backend, load_config
+    from DexGrasp.envs.dexgraspbench import load_backend, load_config
     from omegaconf import OmegaConf
     replay.public_plan=replay.read(replay.OLD/'official/plan.json')
     path=Path(replay.public_plan['hand_spec'])

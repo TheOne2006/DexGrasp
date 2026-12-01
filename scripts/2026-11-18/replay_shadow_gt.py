@@ -13,7 +13,7 @@ def run(row):
     from dexonomy.sim import HandCfg, MuJoCo_EvalCfg, MuJoCo_EvalEnv
     from dexonomy.util.file_util import load_scene_cfg
     from dexonomy.util.traj_util import get_planner
-    from DexGrasp.simulation.dexgraspbench import build_replay, evaluate
+    from DexGrasp.envs.dexgraspbench import build_replay, evaluate
     from DexGrasp.data.dexonomy_scale import released_grasp_scale
 
     archive = np.load(row["grasp"], allow_pickle=True).item()
@@ -78,9 +78,9 @@ def main(args):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
     if args.image_packages:
         sys.path.append(str(args.image_packages))
-    from DexGrasp.simulation.dexgraspbench import load_backend, load_config
+    from DexGrasp.envs.dexgraspbench import load_backend, load_config
     from DexGrasp.artifacts import sha256 as digest
-    from DexGrasp.Evaluation.frozen import save
+    from DexGrasp.evaluation.frozen import save
     import mujoco
 
     bench_hand = args.bench.resolve() / "assets/hand/shadow/right_hand.xml"

@@ -36,6 +36,7 @@ class GenerationRecordsTest(unittest.TestCase):
                     row['eval'] = dict(score=score)
                 atomic_json(scene_path(root,self.scene),dict(**self.scene,run_identity=identity,candidates=rows))
             with patch('dexgrasp.data.generation.run.load_config', return_value=(cfg,[self.scene],{})), \
+                 patch('dexgrasp.data.generation.run.package_identity', return_value='test-implementation'), \
                  patch('dexgrasp.data.generation.run.launch_workers', side_effect=worker) as launch:
                 generate('example')
                 self.assertTrue(generate('example')['resumed'])

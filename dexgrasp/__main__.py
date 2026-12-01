@@ -6,6 +6,15 @@ import json
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest='command', required=True)
+    generate_parser = sub.add_parser('generate', help='Generate grasp candidates from a frozen configuration')
+    generate_parser.add_argument('--config', required=True)
+    generate_parser.add_argument('--objects', help='Override the object/scale roster')
+    generate_parser.add_argument('--output', help='Override the run directory')
+    select_parser = sub.add_parser('select', help='Select scored candidates from a completed run')
+    select_parser.add_argument('run')
+    select_parser.add_argument('--output', required=True)
+    select_parser.add_argument('--min-score', type=float)
+    select_parser.add_argument('--top', type=int)
     prepare = sub.add_parser('prepare-data')
     prepare.add_argument('--root', required=True)
     prepare.add_argument('--seed', type=int, default=0)
@@ -49,7 +58,13 @@ def main(argv=None):
     physical.add_argument('--report', required=True)
     args = parser.parse_args(argv)
     try:
-        if args.command == 'prepare-data':
+        if args.command == 'generate':
+            from .data.generation.run import generate as generate_grasps
+            result = generate_grasps(args.config, args.output, args.objects)
+        elif args.command == 'select':
+            from .data.generation.select import select
+            result = select(args.run, args.output, args.min_score, args.top)
+        elif args.command == 'prepare-data':
             from .data.prepare import prepare_dataset
             result = prepare_dataset(args.root, seed=args.seed, grasps_per_shard=args.grasps_per_shard)
         elif args.command == 'audit-data':

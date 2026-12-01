@@ -170,6 +170,18 @@ DexGrasp/                         自有 Git 仓库
 | test · 关键点生成与 IK | [evaluate_formal.py](scripts/evaluate_formal.py)（固定条件抽样）或 [evaluate_final.py](scripts/evaluate_final.py)（全量 test 与 26 方向） | [运动学指标](dexgrasp/test/metrics.py) · [分片解码与回执](dexgrasp/test/frozen.py) |
 | test · 物理回放 | [evaluate_source_tasks.py](scripts/evaluate_source_tasks.py)（原场景任务）或 [replay_source_scenes.py](scripts/replay_source_scenes.py)（批量回放） | [Floating 与 Tabletop 执行协议](simulation/docs/generation-evaluation.md#两个固定物理协议) |
 
+### Floating C 生成与跨版本接续
+
+`execution.ik_processes_per_worker` 指定每张 GPU 配套的 CPU IK 进程数，缺省为 1。可在同一输入上测 1、4、8，所选档位须在每卡获配的 CPU 核数内。每个子进程只解一个候选的三个端点，复用手模型，每个数值库使用一个线程。接触模板投影和原生 C 的串行 QP 仍由 GPU worker 负责。场景收据的 `refine_cpu_qp_s` 是已计入 refine 时间的层内耗时。
+
+同一提交、配置、名册和输出根，重跑 `dexgrasp generate --config CONFIG` 可接续原批次。更换 Git SHA 时，原始运行身份包含 SHA 和实现摘要，按以下流程保留各版本的原始归属。
+
+1. 生产负责人暂停原调度器的自动重试，排空或正常停止各个 guard 和发布者。核对进程、GPU UUID 锁及原根的 `run.lock` 均已归还。
+2. 冻结已封口的 `scenes/<dataset>/<scene_id>.json.gz`。逐场景读回核对原 manifest 的运行身份、场景键、固定预算、候选 ID；记录绝对路径、字节数和 SHA256。忽略临时文件。以原总名册的顺序取差集，写出仅含未封口场景的 `{"cases":[...]}` 名册。每个场景键使用 dataset、object_id 和 scale_code 三项。
+3. 在新提交上用 `dexgrasp generate --config CONFIG --objects remaining.json --output NEW_ROOT`。模型、资产、物理协议、采样预算和 seed 与原批一致；使用独立输出根及 guard 日志目录，沿用同一组公用 GPU 锁。候选 ID 的生成独立于提交、进程数和 GPU。切换时在途的个别场景从该场景起点计算。
+4. 按场景键对账。保留每个源根的 SHA、运行身份、分片路径、摘要与归属，不同根的已封场景须互斥，并集须与总名册一致。筛选跨根队列时从该联合索引读取各源根；现有 `select` 命令接受单个已封口的 run。
+5. 若要回退，先排空新调度器，按相同规则冻结**两个**源根。旧提交在第三个全新目录仅运行二者并集的补集。所有已验收分片继续按原路径引用。
+
 ## 镜像执行环境
 
 当前默认复用 `/opt/isaacsim`（Isaac Sim 6.2 / Python 3.12 / Torch 2.11 cu128），

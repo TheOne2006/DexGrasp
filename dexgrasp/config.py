@@ -57,7 +57,7 @@ def load_config(path):
         if not isinstance(model_path, str) or not model_path:
             raise ValueError('model_config must be a model recipe path')
         raw['model'] = read_model_settings(path.parent / model_path)
-    allowed = set(DEFAULT_RUN) | {'cuda_prefetch', 'checkpoint_transformer_blocks', 'model', 'dataset_root', 'hand_spec', 'run_dir',
+    allowed = set(DEFAULT_RUN) | {'retain_steps', 'cuda_prefetch', 'checkpoint_transformer_blocks', 'model', 'dataset_root', 'hand_spec', 'run_dir',
                                  'checkpoint_dir', 'teacher_checkpoint', 'initial_checkpoint', 'data_audit', 'official_test_root'}
     if set(raw) - allowed:
         raise ValueError(f'unknown config keys: {sorted(set(raw) - allowed)}')
@@ -72,8 +72,8 @@ def load_config(path):
             raise ValueError('invalid warmup/cosine settings')
     if cfg['schema_version'] != 1 or cfg['method'] not in ('fm', 'flowmap'):
         raise ValueError('expected v1 fm or flowmap configuration')
-    if cfg['initialization'] not in ('random', 'fm_teacher', 'checkpoint', 'frozen_grasp'):
-        raise ValueError('initialization must be random, fm_teacher or checkpoint')
+    if cfg['initialization'] not in ('random', 'fm_teacher', 'checkpoint', 'pretrained_weights', 'frozen_grasp'):
+        raise ValueError('unsupported initialization mode')
     if cfg['initialization'] == 'fm_teacher' and cfg['method'] != 'flowmap':
         raise ValueError('fm_teacher initialization is only for FlowMap')
     for key in ('freeze_encoders', 'overfit_diagnostic', 'compile_transformer', 'checkpoint_direction_bias',
@@ -85,6 +85,13 @@ def load_config(path):
                 'prefetch_factor', 'cpu_threads', 'muon_ns_steps'):
         if type(cfg[key]) is not int or cfg[key] < 1:
             raise ValueError(f'{key} must be a positive integer')
+    if 'retain_steps' in cfg:
+        steps = cfg['retain_steps']
+        if not isinstance(steps, list) or any(
+            type(step) is not int or not 0 < step <= cfg['max_steps']
+            or (step != cfg['max_steps'] and step % cfg['save_every']) for step in steps
+        ):
+            raise ValueError('retain_steps must select scheduled checkpoint steps')
     for key in ('num_workers', 'observation_cache_size', 'seed'):
         if type(cfg[key]) is not int or not 0 <= cfg[key] < 2**32:
             raise ValueError(f'{key} must be a nonnegative integer')
@@ -145,7 +152,7 @@ def load_config(path):
     initial = cfg.get('initial_checkpoint')
     if (model.get('family') == 'frozen_grasp_residual') != (cfg['initialization'] == 'frozen_grasp'):
         raise ValueError('frozen residual training requires frozen_grasp initialization')
-    if (cfg['initialization'] in ('checkpoint', 'frozen_grasp')) != bool(initial):
+    if (cfg['initialization'] in ('checkpoint', 'pretrained_weights', 'frozen_grasp')) != bool(initial):
         raise ValueError('checkpoint initialization requires initial_checkpoint and vice versa')
     if initial:
         cfg['initial_checkpoint'] = str((path.parent / initial).resolve())

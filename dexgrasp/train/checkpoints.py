@@ -25,8 +25,12 @@ def atomic_checkpoint(path, state):
     try:
         torch.save(state, temporary)
         step = state['step']
-        if path.name == 'last.pt' and (step % state.get('config', {}).get('save_every', ARCHIVE_EVERY) == 0
-                                     or step == state.get('config', {}).get('max_steps')):
+        config = state.get('config', {})
+        if 'retain_steps' in config:
+            retain = step in config['retain_steps']
+        else:
+            retain = step % config.get('save_every', ARCHIVE_EVERY) == 0 or step == config.get('max_steps')
+        if path.name == 'last.pt' and retain:
             retain_checkpoint(temporary, step)
         os.replace(temporary, path)
     finally:

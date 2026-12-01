@@ -106,7 +106,7 @@ def plan(cfg):
         blockers.append('CUDA unavailable in this Python environment')
     if cfg['method'] == 'flowmap' and not Path(cfg['teacher_checkpoint']).is_file():
         blockers.append('frozen FM teacher checkpoint is missing')
-    if cfg.get('initialization') in ('checkpoint', 'frozen_grasp') and not Path(cfg['initial_checkpoint']).is_file():
+    if cfg.get('initialization') in ('checkpoint', 'pretrained_weights', 'frozen_grasp') and not Path(cfg['initial_checkpoint']).is_file():
         blockers.append('initial checkpoint is missing')
     return dict(status='blocked' if blockers else 'ready', training_started=False, blockers=blockers,
                 config=cfg, model=resolved, dataset=dataset,
@@ -139,7 +139,7 @@ def initialize_student(student, teacher):
     student.load_state_dict(state, strict=True)
 
 
-def initialize_checkpoint(model, path, identity, hand_hash):
+def initialize_checkpoint(model, path, identity, hand_hash, *, pretrained=False):
     state = torch.load(path, map_location='cpu', weights_only=False)
     if model.cfg.family == 'frozen_grasp_residual':
         if (state.get('method') != 'fm' or state.get('step', 0) < 1 or state.get('schema') != 'dexgrasp-v1'
@@ -151,7 +151,11 @@ def initialize_checkpoint(model, path, identity, hand_hash):
     if (state.get('schema') != model.cfg.checkpoint_schema or state.get('method') != model.method
             or state.get('step', 0) < 1 or config_from_settings(state['model_config']) != model.cfg):
         raise ValueError('initial checkpoint method/variant/dimensions mismatch or no training steps')
-    if not checkpoint_identity_matches(state['data_identity'], identity, state['config']['dataset_root']) or state['hand_spec_sha256'] != hand_hash:
+    if pretrained:
+        if (state['hand_spec_sha256'] != hand_hash or not identity.get('hand_urdf_sha256')
+                or state['data_identity'].get('hand_urdf_sha256') != identity['hand_urdf_sha256']):
+            raise ValueError('pretrained model hand calibration or URDF mismatch')
+    elif not checkpoint_identity_matches(state['data_identity'], identity, state['config']['dataset_root']) or state['hand_spec_sha256'] != hand_hash:
         raise ValueError('initial checkpoint must use the same dataset and hand calibration')
     model.load_state_dict(state['model'], strict=True)
     return sha256(path)
@@ -241,8 +245,9 @@ def run(cfg, *, resume=None, stop_after=None, encoder_factory=None):
     torch.manual_seed(cfg['seed'])
     model = build_model(mc, cfg['method'], encoder_factory=encoder_factory).to(device)
     initial_hash = None
-    if cfg.get('initialization') in ('checkpoint', 'frozen_grasp'):
-        initial_hash = initialize_checkpoint(model, cfg['initial_checkpoint'], identity, hand_hash)
+    if cfg.get('initialization') in ('checkpoint', 'pretrained_weights', 'frozen_grasp'):
+        initial_hash = initialize_checkpoint(model, cfg['initial_checkpoint'], identity, hand_hash,
+                                             pretrained=cfg['initialization'] == 'pretrained_weights')
     teacher = None
     teacher_hash = None
     if cfg['method'] == 'flowmap':

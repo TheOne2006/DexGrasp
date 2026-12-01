@@ -998,14 +998,3 @@ class MuJoCo_VisEnv(MuJoCo_BaseEnv):
             full_tm.append(posed_tm)
         full_tm = trimesh.util.concatenate(full_tm)
         return full_tm
-
-
-if __name__ == "__main__":
-    xml_path = os.path.join(
-        os.environ.get("DEXGRASP_ASSET_ROOT", "assets"), "hand/shadow/right.xml"
-    )
-    kinematic = MuJoCo_VisEnv(hand_cfg=HandCfg(xml_path=xml_path), vis_mode="visual")
-    hand_qpos = np.zeros((22))
-    xmat, xpos = kinematic.forward_kinematics(hand_qpos)
-    visual_mesh = kinematic.get_posed_mesh(xmat, xpos)
-    visual_mesh.export(f"debug_hand.obj")

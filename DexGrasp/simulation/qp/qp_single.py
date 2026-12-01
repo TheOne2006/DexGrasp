@@ -7,7 +7,7 @@ import scipy
 # import cvxpy as cp
 # from cvxpylayers.torch import CvxpyLayer
 
-from DexGrasp.simulation.util.np_util import np_normalize_vector, np_normal_to_rot
+from DexGrasp.simulation.util.np_util import np_normal_to_rot
 
 
 class ContactQP:
@@ -288,29 +288,3 @@ class ContactQPTorch:
         wrench_error = torch.norm(total_wrench)
 
         return wrench_error
-
-
-if __name__ == "__main__":
-
-    miu_coef = [0.01, 0.002]
-    contactqp = ContactQP(miu_coef)
-
-    for i in range(10):
-        print(i, "#" * 20)
-        # pos = np.random.rand(num_contact, 3)
-        # normal = np_normalize_vector(np.random.rand(num_contact, 3))
-        pos = np.array([[0.1, 0.0, 0.0], [-0.1, 0.0, 0.0]])
-        normal = np_normalize_vector(np.array([[-1.0, 0.0, 0.0], [1.0, 0.0, 0.0]]))
-        gravity = np.array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
-        gravity_center = np.array([0.0, 0, 0.0])
-
-        contact_wrenches, wrench_error = contactqp.solve(
-            pos,
-            normal,
-            gravity,
-            gravity_center,
-            # retract_force=old_contact_wrenches[:, :3],
-            # retract_weight=1.0,
-        )
-        print(contact_wrenches)
-        print("error", wrench_error.mean())

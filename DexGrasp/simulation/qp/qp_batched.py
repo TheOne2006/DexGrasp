@@ -345,38 +345,3 @@ class _RELUQP:
                     break
 
         return x
-
-
-if __name__ == "__main__":
-    # NOTE: this version doesn't have equality constraint enhancement
-    # min 1/2 x' * H * x + g' * x
-    # s.t. l <= A * x <= u
-    device = "cuda:0"
-    H = torch.tensor(
-        [[6, 2, 1], [2, 5, 2], [1, 2, 4.0]], dtype=torch.float32, device=device
-    )
-    g = torch.tensor([-8, -3, -3], dtype=torch.float32, device=device)
-    A = torch.tensor(
-        [[1.0, 0, 1], [0, 1, 1], [1, 0, 0], [0, 1, 0], [0, 0, 1]],
-        dtype=torch.float32,
-        device=device,
-    )
-    l = torch.tensor([3.0, 0, -10.0, -10, -10], dtype=torch.float32, device=device)
-    u = torch.tensor(
-        [3.0, 0, torch.inf, torch.inf, torch.inf], dtype=torch.float32, device=device
-    )
-
-    batch = 1000
-    H = H.unsqueeze(0).repeat(batch, 1, 1)
-    g = g.unsqueeze(0).repeat(batch, 1)
-    A = A.unsqueeze(0).repeat(batch, 1, 1)
-    u = u.unsqueeze(0).repeat(batch, 1)
-    import time
-
-    qp = _RELUQP(batch, H.shape[1], A.shape[1], device)
-
-    for i in range(10):
-        s = time.time()
-        x = qp.solve(H=H, g=g, A=A, l=l, u=u)
-        print(x)
-        print(time.time() - s)

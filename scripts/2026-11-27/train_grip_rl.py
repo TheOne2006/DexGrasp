@@ -2,7 +2,6 @@
 from datetime import datetime
 from zoneinfo import ZoneInfo
 import argparse
-import hashlib
 import json
 import os
 import subprocess
@@ -14,6 +13,7 @@ import torch
 import torch.distributed as dist
 
 from DexGrasp.RL.training import train_bc, train_rl
+from DexGrasp.artifacts import sha256
 
 
 def main():
@@ -65,13 +65,20 @@ def main():
             args.output.mkdir(parents=True, exist_ok=False)
             if args.mode != "smoke":
                 args.checkpoints.mkdir(parents=True, exist_ok=False)
-            files = [Path(__file__), *(repo/"DexGrasp/RL").rglob("*.py"), repo/"DexGrasp/simulation/grip.py", repo/"DexGrasp/simulation/grip_commands.py"]
+            files = [
+                Path(__file__).resolve(),
+                *(repo / "DexGrasp/RL").rglob("*.py"),
+                repo / "DexGrasp/simulation/grip.py",
+                repo / "DexGrasp/simulation/grip_commands.py",
+                repo / "DexGrasp/train/checkpoints.py",
+                repo / "DexGrasp/artifacts.py",
+            ]
             protocol = dict(args=vars(args), world_size=size, split=manifest["split"],
                             mujoco=mujoco.__version__, mjwarp=version("mujoco-warp"), warp=version("warp-lang"),
                             torch=torch.__version__, gpu=torch.cuda.get_device_name(device),
                             git=subprocess.check_output(["git", "-C", repo, "rev-parse", "HEAD"], text=True).strip(),
-                            sources={f.name: hashlib.sha256(f.read_bytes()).hexdigest() for f in files},
-                            manifest_sha256=hashlib.sha256(manifest_path.read_bytes()).hexdigest(),
+                            sources={str(path.relative_to(repo)): sha256(path) for path in sorted(files)},
+                            manifest_sha256=sha256(manifest_path),
                             evaluation="GPU training reward: equal parts six-pass and fraction of directions passed")
             (args.output / "protocol.json").write_text(json.dumps(protocol, indent=2, default=str))
         if size > 1:

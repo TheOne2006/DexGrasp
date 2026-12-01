@@ -1,4 +1,4 @@
-"""Training recipes and paths. Model structure is defined in models.config."""
+"""Resolve training recipes, dataset bindings and registered model configurations."""
 from dataclasses import fields
 import json
 import math

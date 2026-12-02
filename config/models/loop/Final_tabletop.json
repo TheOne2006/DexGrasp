@@ -1,0 +1,27 @@
+{
+  "family": "keypoint_flow",
+  "width": 512,
+  "depth": 8,
+  "heads": 8,
+  "tokens": 128,
+  "backbone_channels": 512,
+  "keypoints": 21,
+  "coord_scale_m": 0.2,
+  "voxel_size_m": 0.005,
+  "stages": 3,
+  "self_attention_backend": "centered_fp32",
+  "conditioning": {
+    "adaln": true,
+    "direction_adaln": false,
+    "geometry_bias": true,
+    "depth": true
+  },
+  "target": "absolute",
+  "geometry_source": "grasp",
+  "geometry_bias_scale": 1.0,
+  "repeat_middle_pair": true,
+  "core_repeats": 3,
+  "scene_conditioning": true,
+  "shared_scene_backbone": true,
+  "alternate_scene_attention": true
+}

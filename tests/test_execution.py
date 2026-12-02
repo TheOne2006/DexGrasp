@@ -64,6 +64,57 @@ class RematerializedTransformerTests(unittest.TestCase):
 @unittest.skipUnless(os.environ.get('DEXGRASP_GPU_TESTS') == '1' and torch.cuda.is_available(),
                      'explicit DEXGRASP_GPU_TESTS=1 required')
 class ExecutionTests(unittest.TestCase):
+    def test_shared_scene_backbone_preserves_fps_groups_and_alternating_cross_attention(self):
+        from DexGrasp.models.keypoint_flow.config import ModelConfig
+        from pathlib import Path
+        recipe = Path(__file__).resolve().parents[1]/'config/models/loop/Final_tabletop.json'
+        cfg = replace(ModelConfig.from_file(recipe, hand_reference_length_m=.2),
+                      width=32, heads=4, tokens=8, backbone_channels=16)
+        model = KeypointModel(cfg).cuda().eval()
+        raw = condition(batch=1, device='cuda')
+        raw['h32'] = raw['palm_gap']
+        model.cache_condition_indices(raw)
+        calls = []
+        handle = model.object_encoder.backbone.register_forward_hook(lambda *_: calls.append(1))
+        self.addCleanup(handle.remove)
+        state = torch.randn(1, *cfg.state_shape, device='cuda')
+        time = torch.full((1,), .5, device='cuda')
+        with torch.no_grad():
+            context = model.encode(raw, cache_kv=True)
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(len(model.feature_encoders()), 1)
+            for i, prefix in enumerate(('object', 'scene')):
+                torch.testing.assert_close(context.centers[i][0],
+                    raw[prefix+'_points'][0, raw[prefix+'_fps_indices'][0]], rtol=0, atol=0)
+            self.assertEqual([len(context.kv[i]) for i in cfg.block_order], [1, 2]*6)
+            cached = model(state, time, context)
+            context.kv = None
+            torch.testing.assert_close(model(state, time, context), cached)
+
+    def test_cached_voxels_join_repeated_observations_and_average_mixed_masks(self):
+        import numpy as np
+        from DexGrasp.data.observation_geometry import ObservationGeometry
+        cfg = replace(small_config(), tokens=8, variant='full')
+        obj = np.full((2, 1024, 3), -0.01, dtype=np.float32)
+        scene = np.zeros((2, 2048, 3), dtype=np.float32)
+        scene[:, :1024] = obj
+        scene[1, 1024:] = 0.15
+        mask = np.zeros((2, 2048), dtype=np.float32)
+        mask[:, :512] = 1
+        geometry = ObservationGeometry(dict(object_points=obj, scene_points=scene, scene_mask=mask),
+            cfg, mode='voxels', device=torch.device('cuda'), fps_backend='triton')
+        batch = geometry.batch(np.array([1, 0, 1]))
+        coords = batch['voxel_coordinates']
+        for i in range(3):
+            mixed = (coords[:, 0] == i) & (coords[:, 1] < 0)
+            self.assertEqual(mixed.sum().item(), 1)
+            self.assertEqual(batch['voxel_features'][mixed].item(), 0.75)
+        selected = coords[batch['token_voxel_rows']]
+        torch.testing.assert_close(selected[..., 0], torch.arange(3)[:, None].expand_as(selected[..., 0]).int())
+        expected = torch.floor(batch['token_centers'] / (cfg.voxel_size_m / cfg.coord_scale_m)).int()
+        torch.testing.assert_close(selected[..., 1:], expected)
+        torch.testing.assert_close(batch['token_centers'][0], batch['token_centers'][2])
+
     def test_selected_sparse_gather_matches_slice_forward_and_backward(self):
         import MinkowskiEngine as ME
         from DexGrasp.models.shared.geometry_encoder import selected_point_features

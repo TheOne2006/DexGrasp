@@ -23,7 +23,8 @@ from DexGrasp.data.device import device_batches, move_batch
 from DexGrasp.train.checkpoints import ARCHIVE_EVERY, atomic_checkpoint
 from DexGrasp.provenance import source_state, runtime_identity
 from DexGrasp.train.initialization import load_teacher, initialize_student, initialize_checkpoint, train_mode
-from DexGrasp.train.batches import ResumeBatchSampler
+from DexGrasp.train.batches import ResumeBatchSampler, training_collate
+from DexGrasp.data.host_cache import HostTrainingDataset
 
 
 def plan(cfg):
@@ -190,14 +191,23 @@ def run(cfg, *, resume=None, stop_after=None, encoder_factory=None):
         raise ValueError('checkpoint already reached max_steps')
     if stop_after is not None and not start < stop_after <= cfg['max_steps']:
         raise ValueError('stop_after must be after the resumed step and at most max_steps')
+    use_host_cache = cfg.get('data_loading') == 'host_cache'
     datasets = {s: hdf5_dataset(dataset_format)(cfg['dataset_root'], s, mc.coord_scale_m,
                                observation_cache_size=cfg['observation_cache_size'],
                                max_open_shards=cfg['max_open_shards'],
-                               condition_keys=mc.condition_keys) for s in ('train',)}
+                               condition_keys=mc.condition_keys, training_only=use_host_cache,
+                               batched_tensors=use_host_cache) for s in ('train',)}
+    if use_host_cache:
+        datasets['train'] = HostTrainingDataset(datasets['train'])
+        if cfg.get('observation_geometry', 'online') != 'online':
+            from DexGrasp.data.observation_geometry import GeometryTrainingDataset
+            datasets['train'] = GeometryTrainingDataset(datasets['train'], model, cfg)
     sampler = ResumeBatchSampler(len(datasets['train']), cfg['batch_size'], cfg['seed'],
                                 start*cfg['accumulation'], (cfg['max_steps']-start)*cfg['accumulation'])
     loader_options = dict(num_workers=cfg['num_workers'], pin_memory=device.type == 'cuda',
                           persistent_workers=cfg['num_workers'] > 0)
+    if use_host_cache:
+        loader_options['collate_fn'] = training_collate
     # Separate RNGs avoid loader iterator creation consuming model noise/time RNG state.
     train_loader = DataLoader(datasets['train'], batch_sampler=sampler,
                               generator=torch.Generator().manual_seed(cfg['seed']), **loader_options)
@@ -252,6 +262,7 @@ def run(cfg, *, resume=None, stop_after=None, encoder_factory=None):
                         raise FloatingPointError('nonfinite training loss')
                     (loss/cfg['accumulation']).backward()
                     total += float(loss.detach())/cfg['accumulation']
+                    del loss
                 norm = torch.nn.utils.clip_grad_norm_(model.parameters(), cfg['grad_clip'], error_if_nonfinite=True)
                 optimizer.step()
                 record = dict(step=step, loss=total, grad_norm=float(norm), seconds=time.monotonic()-started)

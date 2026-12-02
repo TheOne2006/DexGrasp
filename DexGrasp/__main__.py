@@ -44,6 +44,20 @@ def main(argv=None):
     evaluate.add_argument('--verdicts')
     evaluate.add_argument('--gap-tolerance-m', type=float, default=0.005)
     evaluate.add_argument('--direction-tolerance-deg', type=float, default=10.)
+    conditions = sub.add_parser('test-final-plan', help='Draw paired Floating/Tabletop conditions')
+    conditions.add_argument('--official-root', required=True, help='Dexonomy test asset root')
+    conditions.add_argument('--output', required=True, help='New NPZ plan path')
+    conditions.add_argument('--seed', type=int, required=True)
+    conditions.add_argument('--subset', choices=('full', 'tiny'), default='full',
+                            help='Use the full official Test or the fixed 200-object Tiny Test')
+    conditions.add_argument('--config', help='Override the three H32 intervals in mm')
+    select = sub.add_parser('test-final-select')
+    select.add_argument('--plan', required=True)
+    select.add_argument('--scores', required=True, help='CNF log likelihoods as [objects,36,100] NPY')
+    select.add_argument('--output', required=True)
+    summary = sub.add_parser('test-final-summary')
+    summary.add_argument('--selection', required=True)
+    summary.add_argument('--reports', nargs='+', required=True, help='Physics result JSONs for one protocol')
     physical = sub.add_parser('test-physics')
     physical.add_argument('--decoded', required=True)
     physical.add_argument('--report', required=True)
@@ -73,6 +87,15 @@ def main(argv=None):
         elif args.command == 'decode':
             from DexGrasp.inference.decode import decode_file
             result = decode_file(args.samples, args.output, tolerance_m=args.tolerance_m, max_nfev=args.max_nfev)
+        elif args.command == 'test-final-plan':
+            from DexGrasp.evaluation.final_conditions import write_plan
+            result = write_plan(args.official_root, args.output, seed=args.seed, config=args.config, subset=args.subset)
+        elif args.command == 'test-final-select':
+            from DexGrasp.evaluation.final_conditions import select_candidates
+            result = select_candidates(args.plan, args.scores, args.output)
+        elif args.command == 'test-final-summary':
+            from DexGrasp.evaluation.final_conditions import summarize_candidates
+            result = summarize_candidates(args.selection, args.reports)
         elif args.command == 'test-physics':
             from DexGrasp.evaluation.physics_report import summarize
             result = summarize(args.decoded, args.report)

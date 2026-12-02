@@ -14,7 +14,7 @@ class KeypointModel(nn.Module):
             raise ValueError('method must be fm or flowmap')
         self.cfg, self.method = cfg, method
         self.object_encoder = encoder_factory(cfg)
-        self.scene_encoder = encoder_factory(cfg) if cfg.use_scene else None
+        self.scene_encoder = encoder_factory(cfg) if cfg.use_scene and not cfg.shared_scene_backbone else None
         self.gap = nn.Sequential(nn.Linear(1, 128), nn.SiLU(), nn.Linear(128, cfg.width)) if cfg.use_gap else None
         self.direction_embedding = (nn.Sequential(nn.Linear(3, 128), nn.SiLU(), nn.Linear(128, cfg.width))
                                     if cfg.direction_adaln else None)
@@ -29,7 +29,7 @@ class KeypointModel(nn.Module):
         self.head = heads[0] if cfg.stages == 1 else nn.ModuleList(heads)
 
     def feature_encoders(self):
-        return (self.object_encoder, self.scene_encoder) if self.cfg.use_scene else (self.object_encoder,)
+        return (self.object_encoder, self.scene_encoder) if self.scene_encoder is not None else (self.object_encoder,)
 
     @torch.no_grad()
     def cache_condition_indices(self, condition):
@@ -39,17 +39,26 @@ class KeypointModel(nn.Module):
     def encode(self, condition, *, cache_kv=False):
         if cache_kv and (self.training or torch.is_grad_enabled()):
             raise ValueError('K/V caching is inference-only; call eval() under no_grad')
-        missing = set(self.cfg.condition_keys) - condition.keys()
+        cached_voxels = 'voxel_coordinates' in condition
+        required = set(self.cfg.condition_keys)
+        if cached_voxels:
+            if self.cfg.use_scene and not self.cfg.shared_scene_backbone:
+                raise ValueError('joint cached voxels require a shared scene backbone')
+            required -= {'object_points', 'scene_points', 'scene_mask'}
+            required.update(('voxel_coordinates', 'voxel_features', 'token_centers', 'token_voxel_rows'))
+        missing = required - condition.keys()
         if missing:
             raise ValueError(f'missing model conditions: {sorted(missing)}')
-        obj = condition['object_points']
-        b = len(obj)
-        if obj.shape != (b, 1024, 3):
-            raise ValueError('invalid object dimensions')
-        if not all(torch.isfinite(condition[k]).all() for k in self.cfg.condition_keys if k not in ('scene_points', 'scene_mask')):
+        b = len(condition['token_centers' if cached_voxels else 'object_points'])
+        if not cached_voxels:
+            obj = condition['object_points']
+            if obj.shape != (b, 1024, 3):
+                raise ValueError('invalid object dimensions')
+            if self.cfg.use_scene:
+                scene, mask = scene_inputs(condition, b)
+        if not all(torch.isfinite(condition[k]).all() for k in self.cfg.condition_keys
+                   if k in condition and k not in ('scene_points', 'scene_mask')):
             raise ValueError('conditions must be finite')
-        if self.cfg.use_scene:
-            scene, mask = scene_inputs(condition, b)
         if self.cfg.use_gap:
             gap = condition[self.cfg.depth_key]
             if gap.shape != (b, 1) or (gap < 0).any():
@@ -63,13 +72,25 @@ class KeypointModel(nn.Module):
             if (norm <= 1e-8).any():
                 raise ValueError('grasp direction must be nonzero')
             direction = direction / norm
-        object_options = {'indices': condition['object_fps_indices']} if 'object_fps_indices' in condition else {}
-        go, co = self.object_encoder(obj, torch.ones_like(obj[..., 0]), **object_options)
-        tokens, centers = (go,), (co,)
-        if self.cfg.use_scene:
-            scene_options = {'indices': condition['scene_fps_indices']} if 'scene_fps_indices' in condition else {}
-            gs, cs = self.scene_encoder(scene, mask, **scene_options)
-            tokens, centers = (go, gs), (co, cs)
+        if cached_voxels:
+            geometry, positions = self.object_encoder.encode_voxels(condition)
+            tokens, centers = geometry.split(self.cfg.tokens, 1), positions.split(self.cfg.tokens, 1)
+        else:
+            object_options = {'indices': condition['object_fps_indices']} if 'object_fps_indices' in condition else {}
+            object_mask = torch.ones_like(obj[..., 0])
+            if self.cfg.shared_scene_backbone:
+                combined_tokens, combined_centers = self.object_encoder(
+                    obj, object_mask, scene_points=scene, scene_mask=mask,
+                    scene_indices=condition.get('scene_fps_indices'), **object_options)
+                tokens = combined_tokens.split(self.cfg.tokens, dim=1)
+                centers = combined_centers.split(self.cfg.tokens, dim=1)
+            else:
+                go, co = self.object_encoder(obj, object_mask, **object_options)
+                tokens, centers = (go,), (co,)
+                if self.scene_encoder is not None:
+                    scene_options = {'indices': condition['scene_fps_indices']} if 'scene_fps_indices' in condition else {}
+                    gs, cs = self.scene_encoder(scene, mask, **scene_options)
+                    tokens, centers = (go, gs), (co, cs)
         kv = tuple(block.prepare_kv(tokens) for block in self.blocks) if cache_kv else None
         gap_embedding = self.gap(gap / self.cfg.hand_reference_length_m) if self.cfg.use_gap else None
         direction_embedding = self.direction_embedding(direction) if self.cfg.direction_adaln else None

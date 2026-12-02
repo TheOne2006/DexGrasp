@@ -10,7 +10,8 @@ class ConditionalBlock(nn.Module):
     def __init__(self, cfg, layer_index=0, *, ffn_ratio=4):
         super().__init__()
         w = cfg.width
-        branches = 2 if cfg.use_scene else 1
+        scene_attention = cfg.use_scene and (not cfg.alternate_scene_attention or layer_index % 2 == 1)
+        branches = 2 if scene_attention else 1
         self.conditions = cfg.block_conditions[layer_index]
         self.norms = nn.ModuleList(nn.LayerNorm(w) for _ in range(branches+2))
         self.modulations = nn.ModuleList(nn.Sequential(nn.SiLU(), nn.Linear(w, 3*w))

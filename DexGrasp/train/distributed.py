@@ -204,7 +204,9 @@ def run(cfg, *, resume=None, stop_after=None, fork_from=None, resize_from=None):
                                   frozen_parameters=sum(p.numel() for p in model.parameters() if not p.requires_grad), physical_success_evaluated=False,
                                   distributed=dict(world_size=world, backend='nccl', local_batch_size=cfg['batch_size'],
                                                    global_batch_size=global_batch, sync_batchnorm=True,
-                                                   accumulation=cfg['accumulation'], gpu_input_cache=cache is not None, cached_fps=cache is not None, gradient_as_bucket_view=True,
+                                                   accumulation=cfg['accumulation'], gpu_input_cache=cache is not None,
+                                                   cached_fps=cache is not None or cfg.get('observation_geometry', 'online') != 'online',
+                                                   observation_geometry=cfg.get('observation_geometry', 'online'), gradient_as_bucket_view=True,
                                                    optimizer=cfg['optimizer'], fused_adamw=True, tf32=torch.backends.cuda.matmul.allow_tf32, precision=cfg['precision'],
                                                    sampler='global shuffled epoch stream; repeats only across epoch boundaries'),
                                   checkpoint_selection_metric='last_optimizer_step; generation evaluation deferred')
@@ -230,6 +232,8 @@ def run(cfg, *, resume=None, stop_after=None, fork_from=None, resize_from=None):
                             loss = ddp(batch) / cfg['accumulation']
                         loss.backward()
                     step_loss += loss.detach().float()
+                    # Sparse convolution contexts can still own tensors after backward.
+                    del loss
                 norm = torch.nn.utils.clip_grad_norm_(model.parameters(), cfg['grad_clip'], error_if_nonfinite=True)
                 if cfg.get('abort_grad_norm', 0) and norm.item() > cfg['abort_grad_norm']:
                     if rank == 0:

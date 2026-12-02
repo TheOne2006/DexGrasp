@@ -79,7 +79,7 @@ def candidate_data(row, names, host):
 
 
 def floating_cpu(host, scene, data):
-    """Six independent resets/preambles; identical fixed holds and pose criteria."""
+    """Fork six independent holds from the complete post-squeeze MuJoCo state."""
     import mujoco
     import numpy as np
     from DexGrasp.envs.dexonomy.stages.eval_force_closure_warp import FORCE_DIRECTIONS, _candidate_trajectory, _interpolate_segment
@@ -93,11 +93,15 @@ def floating_cpu(host, scene, data):
             mujoco.mj_step(host._model, host._data)
             if not np.isfinite(host._data.qpos).all() or not np.isfinite(host._data.qvel).all() or host._data.warning.number.any():
                 raise RuntimeError('MuJoCo nonfinite state or warning')
+    host.reset_qpos(controls[0])
+    for i, (a, b) in enumerate(zip(controls[:-1], controls[1:])):
+        for q in _interpolate_segment(a, b, types[i], 5):
+            host.set_ctrl(q, types[i])
+            step(5)
+    terminal = mujoco.MjData(host._model)
+    mujoco.mj_copyData(terminal, host._model, host._data)
     for direction in FORCE_DIRECTIONS:
-        host.reset_qpos(controls[0])
-        for i, (a, b) in enumerate(zip(controls[:-1], controls[1:])):
-            for q in _interpolate_segment(a, b, types[i], 5):
-                host.set_ctrl(q, types[i]); step(5)
+        mujoco.mj_copyData(host._data, host._model, terminal)
         checks = []
         # Match the fixed GPU force-update cadence: one update per five steps.
         for _ in range(10):
@@ -139,45 +143,71 @@ def evaluate_three_pose_predictions(request, cfg, protocol, world_limit):
                 launched_eval_world_steps=work)
 
 
-def evaluate(request, *, backend='cpu', batch_size=6):
-    import importlib.metadata
-    from DexGrasp.data.generation.provenance import runtime_hashes
-    import numpy as np
-    if backend not in ('cpu', 'warp') or batch_size < 1:
-        raise ValueError('invalid backend/batch size')
-    from DexGrasp.envs.runtime import check_cpu_runtime, require_mixed_warp
-    check_cpu_runtime()
-    if backend == 'warp':
-        require_mixed_warp()
+def _cpu_worker_init():
+    # Each replay process owns a CPU slot. Tiny joint transforms need one BLAS thread.
+    import os
+    for variable in ('OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'OMP_NUM_THREADS', 'BLIS_NUM_THREADS'):
+        os.environ[variable] = '1'
+
+
+def _replay_host(protocol, scene_path, hand_xml):
     from DexGrasp.envs.dexonomy.stages.eval_force_closure_warp import _make_environment, _prepare_scene
-    from DexGrasp.envs.tabletop.protocol import make_host, model_identity, evaluate as tabletop_evaluate
-    rows, hosts = [], {}
-    started = time.perf_counter()
-    for row in request['candidates']:
+    from DexGrasp.envs.tabletop.protocol import make_host, model_identity
+
+    if protocol == 'tabletop':
+        host = make_host(scene_path, hand_xml)
+        identity = host.tabletop_identity
+        return host, host.tabletop_scene, identity['model_sha256'], identity['scene_sha256']
+    scene = _prepare_scene(scene_path, .1)
+    host = _make_environment(scene, hand_xml, (.6, .02), False, 0, 'native')
+    host._model.opt.tolerance = 1e-8
+    host._model.opt.noslip_tolerance = 1e-6
+    return host, scene, model_identity(host._model), hashlib.sha256(Path(scene_path).read_bytes()).hexdigest()
+
+
+def _evaluate_group(job):
+    """Each job owns one scene and its mutable simulation state."""
+    from contextlib import ExitStack
+    with ExitStack() as resources:
+        return _replay_rows(*job, resources)
+
+
+def _replay_rows(request, indexed, backend, batch_size, cache_dir, cache_scope, resources):
+    from DexGrasp.envs.tabletop.protocol import evaluate as tabletop_evaluate
+    rows = []
+    host = cache = None
+    hits = 0
+    for index, row in indexed:
         result = {k: row[k] for k in ('sample_index', 'candidate_index')}
         result.update(physical_success=None, collision_free=None, status='invalid_input')
         if row.get('invalid_reason'):
             result['reason'] = row['invalid_reason']; rows.append(result); continue
         try:
             scene_path = row['scene']
-            if scene_path not in hosts:
-                if request['protocol'] == 'tabletop':
-                    host = make_host(scene_path, request['hand_xml']); scene = host.tabletop_scene
-                else:
-                    scene = _prepare_scene(scene_path, .1)
-                    host = _make_environment(scene, request['hand_xml'], (.6, .02), False, 0, 'native')
-                    host._model.opt.tolerance = 1e-8; host._model.opt.noslip_tolerance = 1e-6
-                hosts[scene_path] = (host, scene)
-            host, scene = hosts[scene_path]
+            if host is None:
+                host, scene, model_sha, scene_sha = _replay_host(request['protocol'], scene_path, request['hand_xml'])
             data = candidate_data(row, request['joint_names'], host)
-            result['model_sha256'] = model_identity(host._model)
-            result['scene_sha256'] = hashlib.sha256(Path(scene_path).read_bytes()).hexdigest()
+            result['model_sha256'] = model_sha
+            result['scene_sha256'] = scene_sha
         except (ValueError, KeyError, OSError) as exc:
             result['reason'] = str(exc); rows.append(result); continue
+        if cache_dir is not None:
+            from DexGrasp.evaluation.replay_cache import ReplayCache, fingerprint
+            if cache is None:
+                cache = ReplayCache(cache_dir, scene_sha)
+                resources.callback(cache.close)
+            key = fingerprint([cache_scope, model_sha, scene_sha, row,
+                               index if request['protocol'] == 'tabletop' else None])
+            saved = cache.get(key)
+            if saved is not None:
+                result.update(saved)
+                rows.append(result)
+                hits += 1
+                continue
         result['status'] = 'simulation_error'
         try:
             if request['protocol'] == 'tabletop':
-                report = tabletop_evaluate([{'id': str(len(rows)), 'data': data}], [host], [0],
+                report = tabletop_evaluate([{'id': str(index), 'data': data}], [host], [0],
                                            backend=backend, batch_size=batch_size)
                 metrics = dict(slide=report['slide'], direction_results=report['directions'], combined=report['combined'])
                 passed = report['counts']['joint_pass'] == 1
@@ -189,24 +219,87 @@ def evaluate(request, *, backend='cpu', batch_size=6):
                 cfg = OmegaConf.create(dict(hand=dict(xml_path=request['hand_xml']), obj_mass=.1,
                     physics_profile='native', warp_device='cuda:0', op=dict(miu_coef=[.6,.02],
                     hard=False, noslip_iterations=0, skip_pregrasp=False, trans_thre=.05, rot_thre=15)))
-                report = evaluate_force_closure_data_warp_mixed([data], cfg, source_names=[str(len(rows))], world_batch_size=batch_size)
+                report = evaluate_force_closure_data_warp_mixed([data], cfg, source_names=[str(index)], world_batch_size=batch_size)
                 metrics = report['results'][0]['metrics']; passed = report['results'][0]['success']
-            result.update(status='success' if passed else 'failure', physical_success=bool(passed), metrics=metrics)
+            outcome = dict(status='success' if passed else 'failure', physical_success=bool(passed), metrics=metrics)
+            result.update(outcome)
         except (ValueError, RuntimeError) as exc:
             result['reason'] = str(exc)
+        else:
+            if cache is not None:
+                cache.put(key, outcome)
         rows.append(result)
+    return [i for i, _ in indexed], rows, hits
+
+
+def evaluate(request, *, backend='cpu', batch_size=6, cpu_workers=None, result_cache=None):
+    import importlib.metadata
+    import math
+    import multiprocessing
+    from concurrent.futures import ProcessPoolExecutor
+    from DexGrasp.data.generation.provenance import runtime_hashes
+    from DexGrasp.envs.dexonomy.util.cpu_slots import detect_available_cpu_slots
+    from DexGrasp.envs.runtime import check_cpu_runtime, require_mixed_warp
+    if backend not in ('cpu', 'warp') or batch_size < 1 or (cpu_workers is not None and cpu_workers < 1):
+        raise ValueError('invalid backend, batch size or CPU worker count')
+    if backend == 'warp' and (cpu_workers is not None or result_cache is not None):
+        raise ValueError('CPU workers and result cache require the CPU backend')
+    check_cpu_runtime()
+    if backend == 'warp':
+        require_mixed_warp()
+    started = time.perf_counter()
+    sources = runtime_hashes(Path(__file__).resolve().parents[2], worker="prediction_worker.py")
+    versions = {n: importlib.metadata.version(n) for n in
+                (('numpy','mujoco','mujoco-warp','warp-lang') if backend == 'warp' else ('numpy','mujoco'))}
+    metadata = {k: v for k, v in request.items() if k != 'candidates'}
+    groups = {}
+    for i, row in enumerate(request['candidates']):
+        groups.setdefault(row['scene'], []).append((i, row))
+    total = len(request['candidates'])
+    workers = 1
+    if backend == 'cpu':
+        slots = detect_available_cpu_slots()
+        workers = min(slots, total, cpu_workers or max(len(groups), math.ceil(total / 8)))
+    if not total:
+        raise ValueError('empty candidate set')
+    # Split long scenes only when they would occupy more than an even share of the work.
+    size = math.ceil(total / workers)
+    scope = None
+    if result_cache is not None:
+        from DexGrasp.evaluation.replay_cache import fingerprint
+        scope = fingerprint([sources, versions, importlib.metadata.version('scipy'),
+                             request['joint_names'], request['protocol'], batch_size])
+    jobs = [(metadata, group[start:start+size], backend, batch_size, result_cache, scope)
+            for group in groups.values() for start in range(0, len(group), size)]
+    workers = min(workers, len(jobs))
+    rows = [None] * total
+    hits = 0
+
+    def collect(parts):
+        nonlocal hits
+        for indices, results, reused in parts:
+            for i, row in zip(indices, results):
+                rows[i] = row
+            hits += reused
+
+    if workers == 1:
+        collect(map(_evaluate_group, jobs))
+    else:
+        with ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context('spawn'),
+                                 initializer=_cpu_worker_init) as pool:
+            collect(pool.map(_evaluate_group, jobs))
     measured = sum(r['physical_success'] is not None for r in rows)
     return dict(schema='dexgrasp-physics-result/v1', decoded_sha256=request['decoded_sha256'],
-                protocol=request['protocol']+'-noslip0/v1', backend=backend,
+                protocol=('tabletop-noslip0/v2' if request['protocol']=='tabletop' else 'floating-noslip0/v1'), backend=backend,
+                **({'selection_sha256': request['selection_sha256']} if 'selection_sha256' in request else {}),
                 control_source=request['control_source'], results=rows,
                 counts={s: sum(r['status'] == s for r in rows) for s in ('success','failure','invalid_input','simulation_error')},
                 candidates=len(rows), physics_coverage=measured/len(rows),
                 physical_success_rate=sum(r['physical_success'] is True for r in rows)/len(rows) if measured == len(rows) else None,
                 elapsed_s=time.perf_counter()-started,
                 hand_xml_sha256=hashlib.sha256(Path(request['hand_xml']).read_bytes()).hexdigest(),
-                runtime_sources=runtime_hashes(Path(__file__).resolve().parents[2], worker="prediction_worker.py"),
-                versions={n: importlib.metadata.version(n) for n in
-                    (('numpy','mujoco','mujoco-warp','warp-lang') if backend == 'warp' else ('numpy','mujoco'))},
+                runtime_sources=sources, versions=versions,
+                **(dict(cpu_workers=workers, result_cache_hits=hits) if backend == 'cpu' else {}),
                 collision_note='Collision-free was not independently measured; null is not true.')
 
 
@@ -215,6 +308,8 @@ def main():
     p.add_argument('request'); p.add_argument('--output', required=True)
     p.add_argument('--backend', choices=('cpu','warp'), default='cpu')
     p.add_argument('--batch-size', type=int, default=6)
+    p.add_argument('--cpu-workers', type=int, help='CPU replay processes (default: auto, bounded by CPU quota)')
+    p.add_argument('--result-cache', help='Directory for verified completed CPU candidate replays')
     p.add_argument('--three-pose-config', help='Use the same versioned floating controller and evaluator as generation')
     p.add_argument('--trusted-scenes', action='store_true', help='Authorize reading local pickle-backed Dexonomy scene files')
     p.add_argument('--check-only', action='store_true')
@@ -226,7 +321,7 @@ def main():
         if not a.trusted_scenes:
             p.error('existing Dexonomy scenes use pickle; pass --trusted-scenes only for trusted local assets')
         if a.three_pose_config:
-            if a.backend != 'warp':
+            if a.backend != 'warp' or a.cpu_workers is not None or a.result_cache is not None:
                 p.error('Three-pose production replay requires --backend warp')
             from omegaconf import OmegaConf
             from DexGrasp.evaluation.replay_recipe import load_config
@@ -234,7 +329,8 @@ def main():
             result = evaluate_three_pose_predictions(request, OmegaConf.create(recipe['eval_config']),
                 config['pipeline']['eval']['protocol'], a.batch_size)
         else:
-            result = evaluate(request, backend=a.backend, batch_size=a.batch_size)
+            result = evaluate(request, backend=a.backend, batch_size=a.batch_size,
+                              cpu_workers=a.cpu_workers, result_cache=a.result_cache)
     result['request_sha256'] = hashlib.sha256(Path(a.request).read_bytes()).hexdigest()
     import numpy as np
     def serial(value):

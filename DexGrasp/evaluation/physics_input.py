@@ -7,11 +7,12 @@ import hashlib
 import json
 import numpy as np
 from pathlib import Path
+from DexGrasp.artifacts import sha256
 from DexGrasp.geometry.frames import STAGE_ORDER, world_hand_pose
 
 
 def export_request(decoded, output, *, protocol, hand_xml, joint_names, scenes,
-                   frame_transforms, controls=None, control_source=None):
+                   frame_transforms, controls=None, control_source=None, final_selection=None):
     """scenes maps scene_id to trusted scene path; controls maps (sample,candidate).
 
     Each controls entry contains pregrasp and squeeze, each with R/t/q in world
@@ -62,6 +63,8 @@ def export_request(decoded, output, *, protocol, hand_xml, joint_names, scenes,
                    hand_pose_frame='official_hand_root', frame_transforms=frame_transforms,
                    joint_names=list(joint_names), control_source=control_source,
                    decoded_sha256=hashlib.sha256(source).hexdigest(), candidates=candidates)
+    if final_selection is not None:
+        request['selection_sha256'] = sha256(final_selection)
     with Path(output).open('x') as stream:
         json.dump(request, stream, allow_nan=False, indent=2)
     return request

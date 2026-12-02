@@ -1,5 +1,45 @@
 # 抓姿评测
 
+## Final 的 Dexonomy 官方 Test 方案
+
+Floating 与 Tabletop 分别评测官方 Test 的全部 2,139 个物体（DGN 1,140 个，Objaverse 999 个）。每物体从单位球面独立均匀采样 36 个给定腕轴方向。每个方向配一个参考 H₃₂，每档分配 12 个方向，H₃₂ 在该档的毫米区间内均匀采样。两种场景共用以下固定默认区间。P25、P50、P75 是区间来源的标签。更换数据包时沿用这些毫米端点，另设区间的批次在评测配置中记录实际端点。
+
+| 深度档 | 默认参考 H₃₂（mm） | 每物体条件数 |
+| --- | ---: | ---: |
+| P25 | 20.66–25.52 | 12 |
+| P50 | 45.66–51.02 | 12 |
+| P75 | 64.85–68.97 | 12 |
+
+每个固定条件用 100 个独立噪声生成同一候选池。无放回随机选 10 个和按 CNF 对数似然取前 10 个，分别报告逐候选 GSR 和逐条件 OSR@10；另报似然第一名的 GSR。每个条件的 OSR@10 只看该策略选中的十个候选是否至少成功一次。
+
+Tabletop 从初始 pregrasp 开始，在第一步动力学积分前检查手和桌面。初始手碰桌的候选立即记物理失败。其余候选依次执行 pregrasp → grasp → squeeze → 带重力向上抬升 10 cm，再从同一抬升终态独立执行 ±X、±Y、±Z。手在任何阶段碰桌均失败；允许物体在抓起前由桌面支撑，抬升中离桌后再接触、抬升结束仍接触、六向保持期间再接触均失败。默认以手或物体的碰撞几何到桌面距离 ≤0 m 判接触。候选保留原编号，占用一次尝试。新版预测报告标为 `tabletop-noslip0/v2`。[Tabletop 判定](../DexGrasp/envs/tabletop/protocol.py)
+
+生成条件计划时，`--config` 可覆盖三组毫米端点。NPZ 按官方来源、物体 ID 和物体内条件顺序排列，保存方向 `dirs`、米制深度 `h32`、噪声起始种子 `pool_seed` 和随机十个的池内编号 `random_id`。池内第 j 个候选使用起始种子加 j。两种测试共享条件计划，分别提供各自模型的 CNF 分数与回放结果。[默认配置](../config/test/final_conditions.json)
+
+```bash
+scripts/tools/python.sh -m DexGrasp test-final-plan --official-root ../data/2026-11-18/dexonomy_official_test --seed 42 --output "$out/conditions.npz"
+scripts/tools/python.sh -m DexGrasp test-final-select --plan "$out/conditions.npz" --scores "$out/scores.npy" --output "$out/selection.npz"
+scripts/tools/python.sh -m DexGrasp test-final-summary --selection "$out/selection.npz" --reports "$out"/physics-*.json
+```
+
+其中 `out` 是本批评测目录。`scores.npy` 为模型推理产生的 [物体数, 36, 100] CNF 对数似然。回放两个入选集合的并集，`sample_index = 36 × 物体序号 + 物体内条件序号`，`candidate_index` 保留 0–99 的原池编号；生成预测请求时将 `selection.npz` 路径传给 `export_request(final_selection=...)`。汇总按选择文件哈希核对回放报告。缺少入选候选的物理判定时，受影响的比率记缺测，并报告缺测数；同条件已有一个成功时，OSR@10 判定已确定。[条件采样、选择与汇总](../DexGrasp/evaluation/final_conditions.py)
+
+### Tiny Test（固定 200 个物体）
+
+快速比较 checkpoint 时使用同一份 Tiny Test 名单。DGN 107 个、Objaverse 93 个，按官方 Test 两个来源的比例取整。全部物体在 Final Floating 的测试包中有观测，并已排除 Final Floating 与 Final Tabletop 训练划分中的物体 ID。官方 1,140 个 DGN Test 物体中，535 个也出现在本批 Tabletop V3 train。这一排除只用于 Tiny Test 的固定选样。[物体名单及来源哈希](../config/test/tiny_test.json)
+
+- DGN 从 Core 取 10 个类别、ShapeNetSem（ID 前缀 `sem`）取 72 个类别，另取 10 个 DDG 和 15 个 MuJoCo 来源物体。产品类别按物体名称标注。候选覆盖碗、瓶、相机、键盘、乐器、鞋和积木等。
+- Objaverse 取 67 个可用 LVIS 类别各一个，余下 26 个从无 LVIS 标签的物体中按形状轮流抽取。[Objaverse LVIS 标注](https://objaverse.allenai.org/docs/objaverse-1.0/)
+- 对 OBB 三边排序为 `a ≤ b ≤ c`，用 `a/b < 0.55` 表示扁平，`b/c < 0.55` 表示细长。整份名单含 63 个紧凑、74 个扁平、35 个细长、28 个兼具扁平与细长特征的物体。Tiny Test 优先覆盖类别，其成功率须标注为 Tiny Test。
+
+给 `test-final-plan` 加 `--subset tiny`。相同 seed 下，每个物体的腕轴、H₃₂、100 个候选种子和随机十抓都与全量计划逐项一致。`full_object_index` 保存其在全量名单中的零基序号；Tiny Test 的 `sample_index` 仍按子集内的物体序号计算。
+
+```bash
+scripts/tools/python.sh -m DexGrasp test-final-plan --official-root ../data/2026-11-18/dexonomy_official_test --subset tiny --seed 42 --output "$out/tiny-conditions.npz"
+```
+
+两种场景沿用同一份计划，每种场景各 7,200 个条件、720,000 个池内候选、预计 136,800 个去重回放。两项前十 GSR 的分母各为 72,000，两个 OSR@10 和似然第一 GSR 的分母各为 7,200。后续选择与汇总使用同一组 CLI，分数形状为 `[200, 36, 100]`。[已生成的 seed 42 计划](../../data/2026-12-02/tiny_test/conditions.npz) · [资产与划分核验](../../outputs/2026-12-02/tiny_test/verification.json)
+
 ## 三帧留出集的默认物理评测
 
 输入是冻结的观测、候选和三帧关键点。解码先用刚性掌部锚点配准手根，再用解析 Jacobian 最小二乘求 22 个手指角。默认留出集协议允许角度越过 URDF 静态限位，按帧另报越限数。每帧 21 点的**最大欧氏误差 ≤5 mm**，以及三帧同时达标的比例，是 IK 诊断。所有三帧有限的控制目标进入物理回放。真值组使用源控制目标并校验 FK。[解码与执行实现](../DexGrasp/evaluation/generated/)
@@ -24,11 +64,15 @@ bash scripts/2026-11-24/evaluate_generated_grasps.sh "$bundle" "$out" 16
 scripts/tools/python.sh -m DexGrasp.evaluation.prediction_eval request.json \
   --check-only --output input-check.json
 scripts/tools/python.sh -m DexGrasp.evaluation.prediction_eval request.json \
-  --backend cpu --trusted-scenes --output physics.json
+  --backend cpu --trusted-scenes --result-cache "$cache_dir" --output physics.json
 scripts/tools/python.sh -m DexGrasp test-physics --decoded decoded.jsonl --report physics.json
 ```
 
-`--trusted-scenes` 用于读取可信本地 pickle-backed `.npy` 场景。Floating 在自由物体上独立 reset 后分别测 ±X、±Y、±Z，每向检查十轮、每轮 50 个物理步，平移须小于 5 cm，旋转须小于 15°。Tabletop 保留桌面，先做官方 +Z 10 cm Slide，通过的候选从同一完整终态分别开始六向测试。GPU 三端点 Floating 另可用 `--three-pose-config` 选择版本化的六向稳定性或物体系首次边界载荷协议。按报告中的候选状态区分已测、无效输入与仿真异常，覆盖不足时该入口的完整成功率为 `null`。[评测入口](../DexGrasp/evaluation/prediction_eval.py) · [三端点配方](../DexGrasp/evaluation/replay_recipe.py)
+CPU 默认按场景分配进程，受进程亲和性与 cgroup 配额限制。`--cpu-workers N` 可指定进程上限，`--cpu-workers 1` 用于单进程复核。将 `cache_dir` 设为本批 `../data/YYYY-MM-DD/` 下的缓存目录，续跑指向同一路径。首次回放将已测候选的成功、失败和逐向明细写入缓存，再次回放核对候选控制、场景、编译模型、评测源码和依赖版本。报告的 `result_cache_hits` 给出实际复用数，仿真异常会在下次重试。已有编译模型缓存可通过 `DEXONOMY_MJB_CACHE` 指定。MuJoCo 3.12 首次编译和从 MJB 重载的模型签名可能不同，首次切换会重新回放；后续沿用相同来源即可命中。
+
+5090_train_kingsoft 上，534 个历史 Floating 候选首次回放在 16、64、96、178 进程下分别达到 21.88、46.22、49.25、46.71 候选/秒。同等规模可用 `--cpu-workers 96`；续跑同时指定原 `--result-cache` 目录。[实测配置与逐候选核对](../../outputs/2026-12-02/six_force_cpu_speed/README.md)
+
+`--trusted-scenes` 用于读取可信本地 pickle-backed `.npy` 场景。Floating 的 CPU 回放执行一次抓取轨迹，保存收紧后的完整 MuJoCo 状态，从该状态独立施加 ±X、±Y、±Z，每向检查十轮、每轮 50 个物理步，平移须小于 5 cm，旋转须小于 15°。Tabletop 保留桌面，先做官方 +Z 10 cm Slide，通过的候选从同一完整终态分别开始六向测试。GPU 三端点 Floating 另可用 `--three-pose-config` 选择版本化的六向稳定性或物体系首次边界载荷协议。按报告中的候选状态区分已测、无效输入与仿真异常，覆盖不足时该入口的完整成功率为 `null`。[评测入口](../DexGrasp/evaluation/prediction_eval.py) · [三端点配方](../DexGrasp/evaluation/replay_recipe.py)
 
 ## 2026-11-11 单帧 A/B/C/D 的条件指标
 

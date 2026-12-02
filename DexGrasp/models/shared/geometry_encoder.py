@@ -57,7 +57,33 @@ class GeometryEncoder(nn.Module):
         self.project = nn.Linear(cfg.backbone_channels, cfg.width)
         self.position = nn.Sequential(nn.Linear(3, 128), nn.SiLU(), nn.Linear(128, cfg.width))
 
-    def forward(self, points, mask, *, indices=None):
+    def encode_voxels(self, condition):
+        centers = condition['token_centers']
+        with torch.autocast(device_type=centers.device.type, enabled=False):
+            sparse = self.ME.SparseTensor(features=condition['voxel_features'],
+                coordinates=condition['voxel_coordinates'])
+            output = self.backbone(sparse)
+            if output.coordinate_map_key != sparse.coordinate_map_key:
+                raise ValueError('cached voxel lookup requires a stride-one output on the input map')
+            features = output.F[sparse.inverse_mapping[condition['token_voxel_rows']].long()]
+        return self.project(features) + self.position(centers), centers
+
+    def sample_indices(self, points, indices):
+        if indices is None:
+            if self.fps_backend == 'triton':
+                from ..backends.fps_triton import farthest_point_indices_triton
+                indices = farthest_point_indices_triton(points, self.tokens)
+            else:
+                indices = farthest_point_indices(points, self.tokens)
+        elif indices.shape != (len(points), self.tokens) or indices.dtype != torch.long or indices.device != points.device:
+            raise ValueError('invalid cached FPS indices')
+        return indices
+
+    def forward(self, points, mask, *, indices=None, scene_points=None, scene_mask=None, scene_indices=None):
+        object_points = points
+        if scene_points is not None:
+            points = torch.cat((object_points, scene_points), dim=1)
+            mask = torch.cat((mask, scene_mask), dim=1)
         b, n, _ = points.shape
         if points.is_cuda and not self.ME.is_cuda_available():
             raise RuntimeError('CUDA point clouds require a CUDA-enabled MinkowskiEngine build')
@@ -72,14 +98,11 @@ class GeometryEncoder(nn.Module):
             )
             # Averaging preserves mixed target/background voxels instead of choosing a random label.
             output = self.backbone(field.sparse())
-        if indices is None:
-            if self.fps_backend == 'triton':
-                from ..backends.fps_triton import farthest_point_indices_triton
-                indices = farthest_point_indices_triton(points, self.tokens)
-            else:
-                indices = farthest_point_indices(points, self.tokens)
-        elif indices.shape != (b, self.tokens) or indices.dtype != torch.long or indices.device != points.device:
-            raise ValueError('invalid cached FPS indices')
+        indices = self.sample_indices(object_points, indices)
+        if scene_points is not None:
+            # Keep FPS membership in each original point set after joint voxelization.
+            scene_rows = self.sample_indices(scene_points, scene_indices) + object_points.shape[1]
+            indices = torch.cat((indices, scene_rows), dim=1)
         rows = torch.arange(b, device=points.device)[:, None]
         centers = points[rows, indices]
         features = (selected_point_features(output, field, indices, n) if self.select_tokens_before_slice

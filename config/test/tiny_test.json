@@ -1,0 +1,1213 @@
+{
+  "version": 1,
+  "selection_seed": 42,
+  "official_test_sha256": {
+    "DGN_5k": "da8fbccc01e2d7a98e60f278d7cb09d3e748fdc5c547ae460744aad29e54c919",
+    "objaverse_5k": "f35eed29b07f9799367fd69fea999db7418b0ae5ce4fa72d51de13e9adce0704"
+  },
+  "floating_split_sha256": "0989f69cf5d36b70322b50a78d6fc4e9998482ed06ac2c40336d41f402cffa8f",
+  "tabletop_split_sha256": "ac8fbd9d7a0bcc0f200569348e2d469fd4d64e88ecdb95410f077fcb718e60ef",
+  "lvis_sha256": "20e51323d82caf2e8bca9f3b33322cfdf58d3a63c45d0c70ebb8683887aefdc5",
+  "objects": [
+    {
+      "source": "DGN_5k",
+      "object_id": "core_bottle_20b7adb178ea2c71d8892a9c05c4aa0e",
+      "shape": "elongated",
+      "category": "bottle"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "core_bowl_dd381b3459767f7b18f18cdcd25d1bbb",
+      "shape": "flat",
+      "category": "bowl"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "core_camera_e9f2c58d90e723f7cc57882dfaef8a57",
+      "shape": "compact",
+      "category": "camera"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "core_can_17ef524ca4e382dd9d2ad28276314523",
+      "shape": "compact",
+      "category": "can"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "core_cellphone_d809653bf5a21f10e5b8860dcdb97aaa",
+      "shape": "flat_elongated",
+      "category": "cellphone"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "core_jar_ffc7e98720e71017b3878cedd8c8fe6c",
+      "shape": "compact",
+      "category": "jar"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "core_mug_8f550770386a6cf82f23d8349a133d2b",
+      "shape": "compact",
+      "category": "mug"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "core_pillow_c898517ee2fab5ace3f7a74e12a274ef",
+      "shape": "flat",
+      "category": "pillow"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "core_pistol_5f540dfb9dd0f21c9f433921788191f3",
+      "shape": "flat",
+      "category": "pistol"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "core_remote_4c78551ab00fb1873fbe480a485feffd",
+      "shape": "flat_elongated",
+      "category": "remote"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "ddg_bigbird_nature_valley_soft_baked_oatmeal_squares_peanut_butter",
+      "shape": "flat",
+      "category": "snack_bar"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "ddg_gd_banana_poisson_004",
+      "shape": "flat_elongated",
+      "category": "banana"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "ddg_gd_box_poisson_001",
+      "shape": "flat",
+      "category": "box"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "ddg_gd_jar_poisson_019",
+      "shape": "compact",
+      "category": "jar"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "ddg_gd_light_bulb_poisson_009",
+      "shape": "compact",
+      "category": "light_bulb"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "ddg_gd_rubik_cube_poisson_005",
+      "shape": "compact",
+      "category": "rubik_cube"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "ddg_gd_spray_can_poisson_000",
+      "shape": "elongated",
+      "category": "spray_can"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "ddg_gd_toilet_paper_poisson_004",
+      "shape": "compact",
+      "category": "toilet_paper"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "ddg_kit_CoughDropsHoney",
+      "shape": "flat",
+      "category": "cough_drops"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "ddg_ycb_073_f_lego_duplo",
+      "shape": "compact",
+      "category": "lego_duplo"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "mujoco_3D_Dollhouse_Lamp",
+      "shape": "elongated",
+      "category": "lamp"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "mujoco_Cole_Hardware_Dishtowel_BlueWhite",
+      "shape": "flat",
+      "category": "dish_towel"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "mujoco_Deskstar_Desk_Top_Hard_Drive_1_TB",
+      "shape": "flat",
+      "category": "hard_drive"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "mujoco_Markings_Letter_Holder",
+      "shape": "compact",
+      "category": "letter_holder"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "mujoco_OVAL_XYLOPHONE",
+      "shape": "flat",
+      "category": "xylophone"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "mujoco_Office_Depot_HP_950XL_Ink_Cartridge_Black_CN045AN",
+      "shape": "compact",
+      "category": "ink_cartridge"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "mujoco_Olive_Kids_Trains_Planes_Trucks_Bogo_Backpack",
+      "shape": "compact",
+      "category": "backpack"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "mujoco_Razer_BlackWidow_Stealth_2014_Keyboard_07VFzIVabgh",
+      "shape": "flat_elongated",
+      "category": "keyboard"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "mujoco_Schleich_Bald_Eagle",
+      "shape": "compact",
+      "category": "animal_figurine"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "mujoco_Spectrum_Wall_Mount",
+      "shape": "flat",
+      "category": "wall_mount"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "mujoco_Sushi_Mat",
+      "shape": "flat_elongated",
+      "category": "sushi_mat"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "mujoco_Threshold_Tray_Rectangle_Porcelain",
+      "shape": "flat_elongated",
+      "category": "serving_tray"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "mujoco_UGG_Bailey_Button_Triplet_Womens_Boots_Black_7",
+      "shape": "flat",
+      "category": "boot"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "mujoco_Ubisoft_RockSmith_Real_Tone_Cable_Xbox_360",
+      "shape": "flat",
+      "category": "instrument_cable"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "mujoco_Wooden_ABC_123_Blocks_50_pack",
+      "shape": "flat",
+      "category": "building_blocks"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Airplane_866180a3962eb78526acd17789ec9c7b",
+      "shape": "flat",
+      "category": "Airplane"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Battery_b19a5b014dc258084c67f377a28bcf90",
+      "shape": "elongated",
+      "category": "Battery"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_BeanBag_231fc7a5fee77fb49d033c6b39a97cb6",
+      "shape": "compact",
+      "category": "BeanBag"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Bear_345b945db322120d4cccbece4754c7cf",
+      "shape": "flat",
+      "category": "Bear"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Bird_41c002793fb78ecd73b3b0e3e8724599",
+      "shape": "flat",
+      "category": "Bird"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Book_6d12de155ea37ea8c37837f2575f34ab",
+      "shape": "flat",
+      "category": "Book"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Bottle_5e896bc124bc0af9fd590443d27a974e",
+      "shape": "elongated",
+      "category": "Bottle"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Bowl_95ac294f47fd7d87e0b49f27ced29e3",
+      "shape": "flat",
+      "category": "Bowl"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Calculator_3b947648cfb77c92dc6e31f308657eca",
+      "shape": "flat",
+      "category": "Calculator"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Camera_2fc6168fba3ef6953ada8db96f6d95a3",
+      "shape": "compact",
+      "category": "Camera"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Canister_abeaed132c7266b73e9c38134dedd15c",
+      "shape": "elongated",
+      "category": "Canister"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Cap_c2cf2cf35d08662945c5fa74440a4519",
+      "shape": "flat",
+      "category": "Cap"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_CellPhone_93d617cb7bf7558671fd17a89eb6aa70",
+      "shape": "flat_elongated",
+      "category": "CellPhone"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_CerealBox_a69cca2394a1da2c3df318a0e4be8421",
+      "shape": "flat",
+      "category": "CerealBox"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Clock_7797e617b7360daf11896682a870a6da",
+      "shape": "compact",
+      "category": "Clock"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Coin_b748261bf05afa1e4dec1b3e5b450774",
+      "shape": "flat",
+      "category": "Coin"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Compass_2add5d4bbef562f578832031b48c2b4d",
+      "shape": "flat",
+      "category": "Compass"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_ComputerMouse_d249653931daa9e6fd56d9106430c3fe",
+      "shape": "flat",
+      "category": "ComputerMouse"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Detergent_c02d623423a67ed9bda72093f9b5aa73",
+      "shape": "compact",
+      "category": "Detergent"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Dog_35f73ca2716aefcfbeccafa1b3b5f850",
+      "shape": "flat_elongated",
+      "category": "Dog"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_DrinkingUtensil_fad118b32085f3f2c2c72e575af174cd",
+      "shape": "compact",
+      "category": "DrinkingUtensil"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_FileCabinet_1880ed173d662f92c78621ab7e0ef193",
+      "shape": "flat",
+      "category": "FileCabinet"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Fish_8456c4a8189a91fb27eb00c151c6f711",
+      "shape": "elongated",
+      "category": "Fish"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Flashlight_5c7bf45b0f847489181be2d6e974dccd",
+      "shape": "elongated",
+      "category": "Flashlight"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_FoodItem_64874803fbb586c95bcfebc04aae4834",
+      "shape": "flat",
+      "category": "FoodItem"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Fruit_a62129fa3fe48f0197d8a3751675d89f",
+      "shape": "flat_elongated",
+      "category": "Fruit"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Gun_4030809eb34e18c6ffeb4ecfde76572d",
+      "shape": "flat",
+      "category": "Gun"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Hammer_6683cadf1d45d69a3a3cbcf1ae739c36",
+      "shape": "flat_elongated",
+      "category": "Hammer"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Headphones_f46f30be3625300857dd908c302893fa",
+      "shape": "flat",
+      "category": "Headphones"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Ipad_5a476554ce6f1b8bbd6868ef6592b424",
+      "shape": "flat",
+      "category": "Ipad"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Ipod_4521175b100d29d539a4971adc53c51d",
+      "shape": "flat_elongated",
+      "category": "Ipod"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Key_41128930ff1e7a85763ffa228e9509c8",
+      "shape": "flat_elongated",
+      "category": "Key"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_LightBulb_f16f59cbfaa7de05ff2eead8e091e281",
+      "shape": "compact",
+      "category": "LightBulb"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Lock_856b24cbdfb69fafcb0c0d433974e32b",
+      "shape": "flat",
+      "category": "Lock"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_MediaDiscs_ca05e4cfb246b6fe522fcc08b7c3238",
+      "shape": "flat",
+      "category": "MediaDiscs"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Microscope_3a6cd06d50e0f37e59ceafb827a4418d",
+      "shape": "compact",
+      "category": "Microscope"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Motorcycle_748e994cf5beeb7ec9e6d67e63729156",
+      "shape": "elongated",
+      "category": "Motorcycle"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Pan_e8cd2c495f1a33cdd068168ae86ef29a",
+      "shape": "flat",
+      "category": "Pan"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_PersonStanding_ccb97bb42531ef32720fafea2a58c17c",
+      "shape": "elongated",
+      "category": "PersonStanding"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Phonebooth_b98ce5dc7c3a5594364b8778b9ddcd13",
+      "shape": "elongated",
+      "category": "Phonebooth"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Piano_39497e0b303106f8fe0c8f2952376ac2",
+      "shape": "flat",
+      "category": "Piano"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_PillBottle_6bfcacdff00d57c633774da3deff863",
+      "shape": "compact",
+      "category": "PillBottle"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Pillow_15c98bfa322106a0d291861d5bc3e7c8",
+      "shape": "flat",
+      "category": "Pillow"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Pizza_6f95c4a222fe84b69de3846f6829ce95",
+      "shape": "flat",
+      "category": "Pizza"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Planet_84457e1cd572678623f8c03ebe588da7",
+      "shape": "compact",
+      "category": "Planet"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Plate_fbc3702c344581fc5dca6305fb9f97ca",
+      "shape": "flat",
+      "category": "Plate"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Radio_278964940bbd742bf260956be71b3917",
+      "shape": "compact",
+      "category": "Radio"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_RubiksCube_4e7bd9db2fcdc6e01a092e6cb6aaf525",
+      "shape": "compact",
+      "category": "RubiksCube"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Ship_87e1eda2a99c713d4fbe64e9d0fe42b6",
+      "shape": "flat",
+      "category": "Ship"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Snowman_def36b8e4538fb74d449cd634c927922",
+      "shape": "compact",
+      "category": "Snowman"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_SoapBar_8da3c818adf836fcf2c4595240954986",
+      "shape": "flat",
+      "category": "SoapBar"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_SoapBottle_43762b28fb40088f724d867867ccd9fb",
+      "shape": "flat_elongated",
+      "category": "SoapBottle"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Stapler_d294455c46b7cb6f31fd93e535713515",
+      "shape": "elongated",
+      "category": "Stapler"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Statue_c2f594f29b86cb8fcad6a699dd685278",
+      "shape": "compact",
+      "category": "Statue"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_TableClock_667f4b67f95790b975ffe5b08493cffc",
+      "shape": "elongated",
+      "category": "TableClock"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Tank_ffb4046e7b34813f9fa437cfeba70c2",
+      "shape": "elongated",
+      "category": "Tank"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_TapeDispenser_4674032e53b9fd37c1935c9110af1bff",
+      "shape": "elongated",
+      "category": "TapeDispenser"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Telephone_1b1969121f2d099b27192dc5dc6ab252",
+      "shape": "compact",
+      "category": "Telephone"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Thumbtack_87ced92ffec180dece2fdea99c5936e8",
+      "shape": "compact",
+      "category": "Thumbtack"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_TissueBox_fd9c40cd2ff2aab4a843bb865a04c01a",
+      "shape": "compact",
+      "category": "TissueBox"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_ToasterOven_95b4eee44e668dfb87a77620548f66e9",
+      "shape": "compact",
+      "category": "ToasterOven"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Toaster_2fb52b43697b9341b785a4ac4a0dbd73",
+      "shape": "compact",
+      "category": "Toaster"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_ToiletPaper_aa746904577597f7f133ddb7da6f13",
+      "shape": "compact",
+      "category": "ToiletPaper"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_ToyFigure_ec26ff8e5bcd25a25dfd2d7998768282",
+      "shape": "flat_elongated",
+      "category": "ToyFigure"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Truck_acb1617efd51854339ad6b48a26028ff",
+      "shape": "elongated",
+      "category": "Truck"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_USBStick_858862a2b1a8f3bc9fd64f3f4b1fc8a1",
+      "shape": "flat_elongated",
+      "category": "USBStick"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_VideoGameConsole_c0fe7631c31547b31dd4e193654d2ee5",
+      "shape": "flat",
+      "category": "VideoGameConsole"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_VideoGameController_ed27bf4f15ad49ee200c856a4ef1939f",
+      "shape": "flat",
+      "category": "VideoGameController"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_WallClock_67a508f171d450b735836c728d324152",
+      "shape": "flat",
+      "category": "WallClock"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Wallet_52431cf438b7a1c5606b049766a67fa3",
+      "shape": "flat",
+      "category": "Wallet"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_WineBottle_1c79735033726294724d5ee7f09ab66b",
+      "shape": "elongated",
+      "category": "WineBottle"
+    },
+    {
+      "source": "DGN_5k",
+      "object_id": "sem_Xbox360_65fa6b739bf4ad8aa85cfef42aa9df43",
+      "shape": "flat",
+      "category": "Xbox360"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "00d7f88db9794a7fb0bd9e79c283a187",
+      "shape": "flat",
+      "category": null
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "0637670d58dc466c8b3060333a9a04c8",
+      "shape": "flat_elongated",
+      "category": null
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "08acb0c266f14531a7860463e66518de",
+      "shape": "flat",
+      "category": "checkerboard"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "08f1f006b4bb4e04831555cfc1a3ea49",
+      "shape": "flat_elongated",
+      "category": "scraper"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "0948b5dcafdb4551a3eb20220b82bfaa",
+      "shape": "flat",
+      "category": "starfish"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "0c59d74e69fe4ebdbbf6747db1b2afa4",
+      "shape": "flat",
+      "category": "knocker_(on_a_door)"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "0c60e89749454792820b04867aaed414",
+      "shape": "flat",
+      "category": "duct_tape"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "0d2826e456a84c798f61f625b1ad30fc",
+      "shape": "elongated",
+      "category": "microphone"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "0d856c423ee5419bbade2416557ec549",
+      "shape": "flat",
+      "category": "flag"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "12c583dfa09a4ef2852eb27828e50626",
+      "shape": "compact",
+      "category": "bracelet"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "195d245f8c9c410b916ff8bbf4b63ecd",
+      "shape": "flat",
+      "category": "hardback_book"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "2546e8814b5249058023eeeb1a2ef491",
+      "shape": "flat_elongated",
+      "category": null
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "277fc0f27a4a45f79b7a2cfc5e9f335c",
+      "shape": "compact",
+      "category": "bedpan"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "292ff36a51c24b72a5655f2a3b011d86",
+      "shape": "elongated",
+      "category": null
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "2c6e020ea72b41f589b0fae5b78ea36d",
+      "shape": "compact",
+      "category": "pottery"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "2c8f7ea5318642c1a218203ee42ad7e7",
+      "shape": "flat_elongated",
+      "category": null
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "30a3a9483e824fefb8f59d5ec09d20bf",
+      "shape": "flat",
+      "category": "Ferris_wheel"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "3146c02a2b5e41b9ac8481c66c8e1ba1",
+      "shape": "compact",
+      "category": "mug"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "321c2770c5954931a491a619e40cb1b2",
+      "shape": "flat",
+      "category": "measuring_stick"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "32af5f34f17a410a996b528de98f0eb9",
+      "shape": "compact",
+      "category": null
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "335a02885aee470d94dc3f031136dd84",
+      "shape": "elongated",
+      "category": "baseball_bat"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "342ae0be6b324616915e7bf2d4cc06dc",
+      "shape": "flat",
+      "category": "crucifix"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "35d486ea4291438681d5ae8b39170719",
+      "shape": "elongated",
+      "category": null
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "37f5011233d7442bb9ba6243c13f9e69",
+      "shape": "compact",
+      "category": "keg"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "4044fb4864184c0fa360bf327a84ee4d",
+      "shape": "flat_elongated",
+      "category": "guitar"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "40c0747bd8b84d319850ca415644cb72",
+      "shape": "flat",
+      "category": "awning"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "413e2a18d7da438abdb0f783717014b5",
+      "shape": "compact",
+      "category": "cylinder"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "41cecd78f9d8451ea113f68303a307c7",
+      "shape": "elongated",
+      "category": null
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "453ea3fe76b8495b9a9ceddd707a3ed9",
+      "shape": "compact",
+      "category": "jewelry"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "5108048e8b2a409aafe6b60375782927",
+      "shape": "compact",
+      "category": "tablecloth"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "5325402eeba44000a1bc9d34a9b043b2",
+      "shape": "flat",
+      "category": "coin"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "5634c0052f2c4170a1b3b478a0175bc7",
+      "shape": "flat_elongated",
+      "category": "sword"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "589b3a49a1f345d58dacd6309cce0eb6",
+      "shape": "compact",
+      "category": "heart"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "5efbf6ea69374d3e86eacde7d3580522",
+      "shape": "flat",
+      "category": "knob"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "610ed70b89784eb48a82e6d306748f5c",
+      "shape": "flat",
+      "category": null
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "6251f31d9e2d41f195643c6b99a4cdb1",
+      "shape": "flat",
+      "category": null
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "6429ddecad104f13b45b17062ccb9ed8",
+      "shape": "elongated",
+      "category": "pole"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "6b0a5f594ae34cad84d8f07b95b0e347",
+      "shape": "compact",
+      "category": null
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "716d06b81398435ea8e087137d5cf1ba",
+      "shape": "flat_elongated",
+      "category": "pliers"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "74a2d5a123754cb5b3e109df1aafe021",
+      "shape": "compact",
+      "category": null
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "76a5986de5ea44769349d5d2273f2c04",
+      "shape": "elongated",
+      "category": "orange_juice"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "76c21237d8e142729aba9f80194cd73d",
+      "shape": "flat_elongated",
+      "category": "pizza"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "77b75758cac54200bc9bffc8a74e240f",
+      "shape": "flat",
+      "category": "card"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "791ca9ff17a947a9939931ffb80326a1",
+      "shape": "compact",
+      "category": "ping-pong_ball"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "7929fdc545c24a02bae3b2ecdc07ec2f",
+      "shape": "elongated",
+      "category": null
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "7a46652dcb8341b0aba369318eb5a172",
+      "shape": "flat",
+      "category": "gun"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "7a725e6108e34c4ca11315171e87fddb",
+      "shape": "elongated",
+      "category": "fire_extinguisher"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "7ecd93f9bfc94e30957032c81385f6fb",
+      "shape": "elongated",
+      "category": null
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "862bbf4daf8847618df614bad248cd3d",
+      "shape": "flat",
+      "category": "curtain"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "8779541cdb3a4af7a23a597bcac90318",
+      "shape": "compact",
+      "category": "coil"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "90d1ad4c7a0c41f7ba53ac7e636dec0c",
+      "shape": "compact",
+      "category": "cup"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "926548ba3a21496084ec92b0fc6c7620",
+      "shape": "flat_elongated",
+      "category": null
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "95223d14d66a445bb09083dc69f6f02f",
+      "shape": "flat",
+      "category": "ashtray"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "95b6485c508c4b068d683dda16a33252",
+      "shape": "compact",
+      "category": "snowman"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "95df86860aff4dda995481ab7cfe0b52",
+      "shape": "compact",
+      "category": "crate"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "9926c2a955ce4529858a57fd0f9d60d4",
+      "shape": "compact",
+      "category": "pitcher_(vessel_for_liquid)"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "99a0849e8dd24ecb82315bef50855080",
+      "shape": "flat",
+      "category": "locker"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "9b27119fda9c4c128d8abbb057c60550",
+      "shape": "compact",
+      "category": "seashell"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "9c8e4142e27e42b68c6adf823ddc0068",
+      "shape": "flat",
+      "category": "chocolate_cake"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "9e8f88603f52456c8bc0ecf7e37f1ecf",
+      "shape": "elongated",
+      "category": null
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "a0f4ac3a3efd4340b401a6f7a1a33b32",
+      "shape": "compact",
+      "category": "bell"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "a21fe7b11b674fbd973be0f3cdf9326e",
+      "shape": "compact",
+      "category": null
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "a3073cb8ccb74bd28be6c8e7d18c4a81",
+      "shape": "flat",
+      "category": "candy_cane"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "a3ae7f2eb29c404295ffd148ebdd2f63",
+      "shape": "compact",
+      "category": "thimble"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "a425533dc6fb458f9c2ed25ce27c31d1",
+      "shape": "flat",
+      "category": "swimsuit"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "a73300bff80749ab94845d2c600c6653",
+      "shape": "flat",
+      "category": "tartan"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "abb02be176d64b388475b6bead22649f",
+      "shape": "compact",
+      "category": "mammoth"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "ad0c974f18514b0a8ac976d9740e094d",
+      "shape": "compact",
+      "category": "baseball_cap"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "ae7680893dfc48099a5b28c1455bc88c",
+      "shape": "compact",
+      "category": "teapot"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "b2930b4bede74a5196f1c18e13515fb5",
+      "shape": "flat_elongated",
+      "category": null
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "b3389be723684644b731483f31ccfc15",
+      "shape": "compact",
+      "category": "sandal_(type_of_shoe)"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "b463d72bf3a84d45ab15243656023d84",
+      "shape": "compact",
+      "category": "teakettle"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "bcec690c4683424584f7ffb07e72b1cb",
+      "shape": "flat",
+      "category": "mask"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "bd384d46514548cf8c4202f1ae6ea551",
+      "shape": "elongated",
+      "category": "refrigerator"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "c18f4f4b23b446038f655ead27fc0ff7",
+      "shape": "compact",
+      "category": null
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "c4666e51e7664fe39eeaa7b82a766ef0",
+      "shape": "flat",
+      "category": "escargot"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "c7b42c7518ae4763b70a72504bad6f93",
+      "shape": "elongated",
+      "category": null
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "c8c8e123b85340b1ba425f77f275d59c",
+      "shape": "compact",
+      "category": "bucket"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "d1bf6285f4c4458d8128a5ece3749b96",
+      "shape": "elongated",
+      "category": "telephone_booth"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "d1c35963e4f9401abe6777223496449f",
+      "shape": "flat",
+      "category": null
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "d4ccefb4cd0e41c2947dc4feeb4d0409",
+      "shape": "flat",
+      "category": null
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "d919737a5a5b464f809d12f7e1fad78f",
+      "shape": "compact",
+      "category": null
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "da511654cd9e49eeb812af93b1117a31",
+      "shape": "elongated",
+      "category": "water_bottle"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "db6e42a20b2841d2b4037645bca898cb",
+      "shape": "flat_elongated",
+      "category": "machine_gun"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "dbd3fd6a97e64418bfbdedee9a018933",
+      "shape": "elongated",
+      "category": "pipe"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "dc639230642845bf8274b836cdecef93",
+      "shape": "elongated",
+      "category": "table_lamp"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "e4440af0ce2a4bdf8b3c430de4ddd55d",
+      "shape": "flat",
+      "category": null
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "e6b725998e194b7bb770950b57b78a87",
+      "shape": "elongated",
+      "category": "screwdriver"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "f0523b2f44dc449286d84a257cdf13d5",
+      "shape": "compact",
+      "category": null
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "f0848eda94b64b539da908d003cb0b32",
+      "shape": "flat_elongated",
+      "category": null
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "f1a289c083244cc5847faf6b5ce3a45c",
+      "shape": "flat_elongated",
+      "category": "pendulum"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "f5bef92473d94fc5b2b01c16a02154aa",
+      "shape": "flat",
+      "category": "satchel"
+    },
+    {
+      "source": "objaverse_5k",
+      "object_id": "f5e97b7d5dc84c0dbcec18ca0aa16d90",
+      "shape": "flat",
+      "category": "hat"
+    }
+  ]
+}

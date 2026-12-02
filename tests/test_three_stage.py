@@ -352,6 +352,36 @@ class PairedDataTests(unittest.TestCase):
         self.root = Path(tmp.name)/'dataset'
         self.hand, self.poses = paired_shard(self.root)
 
+    def test_host_cache_matches_scene_inputs_and_targets_with_interleaved_shards(self):
+        from DexGrasp.data.host_cache import HostTrainingDataset
+        keys = ('object_points', 'scene_points', 'scene_mask', 'h32', 'grasp_direction_cmd')
+        first = self.root/'shards/part.h5'
+        second = self.root/'shards/second.h5'
+        shutil.copyfile(first, second)
+        for offset, path in enumerate((first, second)):
+            with h5py.File(path, 'r+') as f:
+                obj = f['observations/object_points'][:]
+                f['observations/scene_points'] = np.tile(obj, (1, 2, 1)) + offset
+                mask = np.zeros((len(obj), 2048), dtype='u1')
+                mask[:, :512] = 1
+                f['observations/scene_mask'] = mask
+                f['grasps/h32'][:] = np.arange(4, dtype='f4')[:, None] + offset
+        rows = [(second, 3), (first, 1), (second, 0), (first, 0), (second, 2)]
+        (self.root/'splits/train.jsonl').write_text(''.join(
+            json.dumps(dict(shard=str(path.relative_to(self.root)), grasp_index=i))+'\n' for path, i in rows))
+        source = ThreeStageDataset(self.root, 'train', .2, condition_keys=keys,
+                                   training_only=True, batched_tensors=True)
+        self.addCleanup(source.close)
+        order = [3, 1, 0, 4, 0, 2]
+        expected = source.__getitems__(order)
+        cache = HostTrainingDataset(source)
+        self.addCleanup(cache.close)
+        self.assertEqual(len(cache.clouds['object_points']), 3)
+        actual = cache.__getitems__(order)
+        for key in keys:
+            self.assertTrue(torch.equal(actual['condition'][key], expected['condition'][key]), key)
+        self.assertTrue(torch.equal(actual['keypoints_gt'], expected['keypoints_gt']))
+
     def test_paired_targets_streaming_and_rejection(self):
         model = model_for('object_direction_adaln_h_less')
         dataset = ThreeStageDataset(self.root, 'train', .2, condition_keys=model.cfg.condition_keys)

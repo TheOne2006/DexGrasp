@@ -45,3 +45,7 @@
 ## 2026-11-28
 
 - [Tabletop V3 · 场景条件三帧生成](2026-11-28/tabletop-v3.md)
+
+## 2026-12-02
+
+- [Final Tabletop · 共享点云基座与交替场景注意力](2026-12-02/final-tabletop.md)

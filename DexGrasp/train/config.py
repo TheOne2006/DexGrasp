@@ -72,7 +72,7 @@ def load_config(path):
         if not isinstance(model_path, str) or not model_path:
             raise ValueError('model_config must be a model recipe path')
         raw['model'] = read_model_settings(path.parent / model_path)
-    allowed = set(DEFAULT_RUN) | {'retain_steps', 'cuda_prefetch', 'checkpoint_transformer_blocks', 'model', 'dataset_root', 'hand_spec', 'run_dir',
+    allowed = set(DEFAULT_RUN) | {'retain_steps', 'observation_geometry', 'cuda_prefetch', 'checkpoint_transformer_blocks', 'model', 'dataset_root', 'hand_spec', 'run_dir',
                                  'checkpoint_dir', 'teacher_checkpoint', 'initial_checkpoint', 'data_audit', 'official_test_root'}
     if set(raw) - allowed:
         raise ValueError(f'unknown config keys: {sorted(set(raw) - allowed)}')
@@ -115,8 +115,23 @@ def load_config(path):
             raise ValueError(f'{key} must be finite')
     if cfg['dataset_format'] not in ('data_v1', 'data_v2', 'object_corpus', 'packed', 'packed_v2'):
         raise ValueError('unsupported dataset_format')
-    if cfg['data_loading'] not in ('stream', 'gpu_cache'):
+    if cfg['data_loading'] not in ('stream', 'gpu_cache', 'host_cache'):
         raise ValueError('data_loading must be stream or gpu_cache')
+    if cfg['data_loading'] == 'host_cache' and (
+            cfg['dataset_format'] not in ('data_v1', 'data_v2') or cfg['num_workers'] != 0):
+        raise ValueError('host_cache uses HDF5 training shards and num_workers=0 to keep one copy per rank')
+    geometry = cfg.get('observation_geometry', 'online')
+    if geometry not in ('online', 'fps', 'voxels'):
+        raise ValueError('observation_geometry must be online, fps or voxels')
+    if geometry != 'online':
+        model = cfg.get('model', {})
+        variant = model.get('variant') or ('full' if model.get('conditioning') is None else None)
+        uses_scene = model.get('scene_conditioning', False) or variant in ('full', 'full_h_less')
+        if (model.get('family', 'keypoint_flow') != 'keypoint_flow' or cfg['method'] != 'fm'
+                or (geometry == 'voxels' and uses_scene and not model.get('shared_scene_backbone'))
+                or cfg['num_workers'] or not (cfg['data_loading'] == 'host_cache'
+                    or (cfg['data_loading'] == 'stream' and cfg['dataset_format'] in ('packed', 'packed_v2')))):
+            raise ValueError('cached geometry requires host-resident HDF5 or packed FM with zero workers and a compatible encoder')
     if cfg['fps_backend'] not in ('torch', 'triton'):
         raise ValueError('fps_backend must be torch or triton')
     if cfg['sparse_convolution_mode'] not in ('default', 'direct', 'copy', 'copy_hidden'):

@@ -4,6 +4,7 @@ from torch.utils.data import Sampler
 from torch.utils.data import DataLoader
 from torch.utils.data._utils.collate import default_collate
 from DexGrasp.data.hdf5 import hdf5_dataset
+from DexGrasp.data.host_cache import HostTrainingDataset
 
 
 class ResumeBatchSampler(Sampler):
@@ -90,6 +91,11 @@ def streaming_loader(cfg, model, world, rank, start, stop, *, start_sample=None)
         from DexGrasp.data.object_corpus import ObjectCorpusDataset
         factory = PackedTrainingDataset if cfg['dataset_format'] in ('packed', 'packed_v2') else ObjectCorpusDataset
         dataset = factory(cfg['dataset_root'], 'train', model.cfg.coord_scale_m, condition_keys=model.cfg.condition_keys)
+    if cfg.get('data_loading') == 'host_cache':
+        dataset = HostTrainingDataset(dataset)
+    if cfg.get('observation_geometry', 'online') != 'online':
+        from DexGrasp.data.observation_geometry import GeometryTrainingDataset
+        dataset = GeometryTrainingDataset(dataset, model, cfg)
     if start_sample is None:
         start_sample = start*cfg['accumulation']*world*cfg['batch_size']
     stream = GlobalBatchStream(len(dataset), cfg['batch_size'], world, rank, cfg['seed'], start_sample=start_sample)

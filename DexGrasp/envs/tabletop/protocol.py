@@ -1,4 +1,4 @@
-"""Table-preserving Slide -> six independent FC branches (custom protocol v1).
+"""Table-preserving Slide -> six independent FC branches (custom protocol v2).
 
 Imports are CPU-only. The Warp backend is loaded only by an explicitly selected
 runtime. Physical tests and safety checks are never gated by engineering audit.
@@ -53,7 +53,7 @@ class Protocol:
 
     def __post_init__(self):
         if (self.trans_threshold,self.rot_threshold_deg,self.holds,self.steps_per_hold,self.noslip_iterations)!=(.05,15.,10,50,0):
-            raise ValueError('v1 preserves fixed official evaluation parameters; Eval noslip0')
+            raise ValueError('v2 preserves fixed official evaluation parameters; Eval noslip0')
         if not np.isfinite(self.table_contact_tolerance_m) or self.table_contact_tolerance_m<0:
             raise ValueError('nonnegative geometric contact tolerance required')
 
@@ -66,7 +66,7 @@ def make_host(scene_path, hand_xml):
     planes=[x for x in scene['scene'].values() if x['type']=='plane']
     objects=[x for x in scene['scene'].values() if x['type']=='rigid_object']
     if len(planes)!=1 or len(objects)!=1 or len(scene['scene'])!=2:
-        raise ValueError('v1 supports one rigid target and one world plane')
+        raise ValueError('v2 supports one rigid target and one world plane')
     obj=scene['scene'][task['obj_name']]
     if obj.get('fix_root',False):raise ValueError('Slide target must be movable')
     info=json.loads(Path(obj['info_path']).read_text())
@@ -77,11 +77,11 @@ def make_host(scene_path, hand_xml):
                       arena_memory_bytes=physics_stage_arena_memory_bytes()),False,False)
     host._model.opt.tolerance=1e-8;host._model.opt.noslip_tolerance=1e-6
     if host._model.nplugin or host._model.nuserdata:
-        raise ValueError('v1 excludes plugin/controller userdata state')
+        raise ValueError('v2 excludes plugin/controller userdata state')
     host.tabletop_scene=scene
     host.tabletop_identity={'scene_path':str(Path(scene_path).resolve()),'scene_sha256':hashlib.sha256(Path(scene_path).read_bytes()).hexdigest(),
         'scene_id':scene.get('scene_id',str(scene_path)),'scale':np.asarray(obj['scale']).tolist(),'pose':np.asarray(obj['pose']).tolist(),
-        'mujoco':mujoco.__version__,'protocol':'tabletop-slide-fc/v1','model_identity_schema':'public-model-arrays-options/v2'}
+        'mujoco':mujoco.__version__,'protocol':'tabletop-slide-fc/v2','model_identity_schema':'public-model-arrays-options/v2'}
     host.tabletop_identity['model_sha256']=model_identity(host._model)
     host.tabletop_categories=geom_categories(host)
     return host
@@ -121,15 +121,21 @@ def geom_categories(host):
 
 def contact_summary(categories, pairs, distances, tolerance):
     flags=np.zeros(2,np.int32);near=np.zeros(2,np.int32);minimum=np.full(2,np.inf)
-    for pair,dist in zip(pairs,distances):
-        if np.any(np.asarray(pair)<0) or np.any(np.asarray(pair)>=len(categories)):raise ValueError('invalid contact geom')
-        a,b=categories[pair[0]],categories[pair[1]]
-        other=b if a==1 else a if b==1 else 0
-        if other not in (2,3):continue
-        if not np.isfinite(dist):raise ValueError('non-finite contact distance')
-        j=other-2;minimum[j]=min(minimum[j],dist)
-        if dist<=tolerance:flags[j]+=1
-        else:near[j]+=1
+    pairs, distances = np.asarray(pairs), np.asarray(distances)
+    if not len(pairs):
+        return flags,near,minimum
+    if pairs.min() < 0 or pairs.max() >= len(categories):
+        raise ValueError('invalid contact geom')
+    a, b = categories[pairs].T
+    other = np.where(a == 1, b, np.where(b == 1, a, 0))
+    for j, category in enumerate((2, 3)):
+        relevant = distances[other == category]
+        if relevant.size:
+            if not np.isfinite(relevant).all():
+                raise ValueError('non-finite contact distance')
+            flags[j] = np.count_nonzero(relevant <= tolerance)
+            near[j] = relevant.size - flags[j]
+            minimum[j] = relevant.min()
     return flags,near,minimum
 
 
@@ -172,11 +178,16 @@ class CpuBatch:
             env._data.qfrc_applied[:]=0;env._data.xfrc_applied[:]=0
             self.envs.append(env)
         self.flags=np.zeros((len(indices),2),np.int64);self.near=self.flags.copy();self.minimum=np.full((len(indices),2),np.inf)
+        self.object_lifted = np.zeros(len(indices), dtype=bool)
+        self.object_recontact = np.zeros(len(indices), dtype=bool)
+    def lift_recontacts(self):
+        return self.object_recontact.copy()
+
     def control(self,targets):
         for e,q in zip(self.envs,targets):e.set_ctrl(q)
     def force(self,directions):
         for e,f in zip(self.envs,directions):e.set_active_obj_ext_fdir(np.asarray(f))
-    def step(self,n,contact=False,tolerance=0.):
+    def step(self,n,contact=False,tolerance=0.,lifting=False):
         for _ in range(n):
             for i,e in enumerate(self.envs):
                 mujoco.mj_step(e._model,e._data)
@@ -185,6 +196,10 @@ class CpuBatch:
                 if contact:
                     d=e._data;f,near,m=contact_summary(e.tabletop_categories,d.contact.geom[:d.ncon],d.contact.dist[:d.ncon],tolerance)
                     self.flags[i]+=f;self.near[i]+=near;self.minimum[i]=np.minimum(self.minimum[i],m)
+                    if lifting:
+                        supported = f[0] > 0
+                        self.object_recontact[i] |= self.object_lifted[i] and supported
+                        self.object_lifted[i] |= not supported
     def poses(self):return np.stack([e.get_active_obj_pose() for e in self.envs])
     def qpos(self):return np.stack([e._data.qpos.copy() for e in self.envs])
     def states(self):return [{k:np.array(getattr(e._data,k),copy=True) for k in STATE} for e in self.envs]
@@ -211,10 +226,11 @@ def slide_plan(host,data):
     planner=SlidePlanner(SlideCfg(**task))
     controls,types,forces,target=planner.plan_trajectory(host.get_active_obj_pose().copy(),np.asarray(data['pregrasp_qpos']),
         np.asarray(data['grasp_qpos']),np.asarray(data['squeeze_qpos']),data.get('robot_pose'))
-    if any(t!='ee_pose' for t in types):raise ValueError('v1 supports free-hand ee_pose controls only')
+    if any(t!='ee_pose' for t in types):raise ValueError('v2 supports free-hand ee_pose controls only')
     segments=[_interpolate_segment(a,b,types[i],5) for i,(a,b) in enumerate(zip(controls[:-1],controls[1:]))]
     if len(forces)<len(segments) or any(x is None for x in forces[:len(segments)]):raise ValueError('Slide force plan incomplete')
-    return {'start':controls[0],'segments':segments,'forces':forces[:len(segments)],'target':target,'hold_target':controls[-1]}
+    # The planner appends its move_step lift targets after the three grasp stages.
+    return {'lift_start':len(segments)-planner.move_step, 'start':controls[0],'segments':segments,'forces':forces[:len(segments)],'target':target,'hold_target':controls[-1]}
 
 
 def metrics(target,pose,policy):
@@ -229,7 +245,7 @@ def _evaluate(entries,hosts,host_indices,*,batch_size=8,backend='cpu',policy=Pro
     if len(set(ids))!=len(ids):raise ValueError('duplicate candidate ID')
     if any(i<0 or i>=len(hosts) for i in host_indices):raise ValueError('host index out of range')
     if not entries:
-        return {'schema':'dexonomy-tabletop-slide-fc/v1','backend':backend,'slide':[],'directions':[],'combined':[],'snapshots':{},'traces':{},'counts':{'input':0,'slide_pass':0,'direction_tasks':0,'joint_pass':0},'protocol':vars(policy)}
+        return {'schema':'dexonomy-tabletop-slide-fc/v2','backend':backend,'slide':[],'directions':[],'combined':[],'snapshots':{},'traces':{},'counts':{'input':0,'slide_pass':0,'direction_tasks':0,'joint_pass':0},'protocol':vars(policy)}
     if backend not in ('cpu','warp'):raise ValueError('unknown backend')
     if factory is not None and backend!='warp':raise ValueError('external factory requires warp backend')
     if backend=='cpu':factory=CpuBatch
@@ -241,14 +257,15 @@ def _evaluate(entries,hosts,host_indices,*,batch_size=8,backend='cpu',policy=Pro
     plans=[slide_plan(hosts[i],e['data']) for i,e in zip(host_indices,entries)]
     # Group by control length, never pad or step a completed Slide world.
     groups={}
-    for i,p in enumerate(plans):groups.setdefault(len(p['segments']),[]).append(i)
+    for i,p in enumerate(plans):groups.setdefault((len(p['segments']),p['lift_start']),[]).append(i)
     slides={};snapshots={};traces={};directions=[]
-    from DexGrasp.data.generation.provenance import runtime_hashes
-    source_identity = runtime_hashes(Path(__file__).resolve().parents[3])
-    checkpoint_identity={'schema':'tabletop-slide-checkpoint/v1','ids':ids,'backend':backend,'policy':vars(policy),
-                         'models':[hosts[i].tabletop_identity for i in host_indices],'source':source_identity,
-                         'input_sha256':digest(entries),'trace':trace,'trace_candidates':sorted(selected)}
     checkpoint_path=Path(slide_checkpoint_path) if slide_checkpoint_path else None
+    if checkpoint_path is not None:
+        from DexGrasp.data.generation.provenance import runtime_hashes
+        source_identity = runtime_hashes(Path(__file__).resolve().parents[3])
+        checkpoint_identity={'schema':'tabletop-slide-checkpoint/v2','ids':ids,'backend':backend,'policy':vars(policy),
+                             'models':[hosts[i].tabletop_identity for i in host_indices],'source':source_identity,
+                             'input_sha256':digest(entries),'trace':trace,'trace_candidates':sorted(selected)}
     phase_started=time.perf_counter()
     resumed=False
     if checkpoint_path is not None and checkpoint_path.exists():
@@ -265,22 +282,52 @@ def _evaluate(entries,hosts,host_indices,*,batch_size=8,backend='cpu',policy=Pro
             indexes=group[off:off+batch_size];pp=[plans[i] for i in indexes]
             if on_worlds:on_worlds([(entries[i]['id'],-1) for i in indexes])
             batch=factory(hosts,[host_indices[i] for i in indexes],starts=[p['start'] for p in pp])
+            tolerance = policy.table_contact_tolerance_m
+            initial = batch.end_contacts(tolerance)
+            if np.any(initial[:, 1]):
+                healthy = []
+                for j, i in enumerate(indexes):
+                    if initial[j, 1] == 0:
+                        healthy.append(i)
+                        continue
+                    name = ids[i]
+                    slides[name] = dict(candidate_id=name, passes=False, reason='pregrasp_hand_table_contact',
+                                        initial_table_contacts=initial[j].copy(), target=pp[j]['target'])
+                    if name in selected:
+                        traces[name] = {'slide_qpos': batch.qpos()[j:j+1].copy()}
+                if not healthy:
+                    continue
+                indexes = healthy
+                pp = [plans[i] for i in indexes]
+                if on_worlds:on_worlds([(ids[i],-1) for i in indexes])
+                batch = factory(hosts,[host_indices[i] for i in indexes],starts=[p['start'] for p in pp])
             capture_trace=any(ids[i] in selected for i in indexes)
             frames=[batch.qpos()] if capture_trace else []
             for seg in range(len(pp[0]['segments'])):
                 batch.force([p['forces'][seg] for p in pp])
+                lifting = seg >= pp[0]['lift_start']
                 for sub in range(5):
-                    batch.control([p['segments'][seg][sub] for p in pp]);batch.step(5,contact=True)
+                    batch.control([p['segments'][seg][sub] for p in pp])
+                    batch.step(5,contact=True,tolerance=tolerance,lifting=lifting)
                     if capture_trace:frames.append(batch.qpos())
-            batch.step(50,contact=True);poses=batch.poses();states=batch.states()
+            batch.step(50,contact=True,tolerance=tolerance,lifting=True);poses=batch.poses();states=batch.states()
             slide_flags,slide_near,slide_min=batch.contacts(policy.table_contact_tolerance_m)
             contacts=batch.end_contacts(policy.table_contact_tolerance_m)
+            recontacts = batch.lift_recontacts()
             if capture_trace:frames.append(batch.qpos())
             for j,i in enumerate(indexes):
                 name=ids[i];m=metrics(pp[j]['target'],poses[j],policy)
+                reason = None if m['passes'] else 'slide_pose_error'
+                if slide_flags[j, 1] or contacts[j, 1]:
+                    reason = 'slide_hand_table_contact'
+                elif recontacts[j]:
+                    reason = 'lift_object_table_recontact'
+                elif contacts[j, 0]:
+                    reason = 'lift_object_on_table'
+                m['passes'] = reason is None
                 slides[name]={'candidate_id':name,**m,'target':pp[j]['target'],'final_pose':poses[j],
                               'trajectory_table_contact_counts':slide_flags[j],'trajectory_table_margin_counts':slide_near[j],
-                              'terminal_table_contacts':contacts[j],'reason':None if m['passes'] else 'slide_pose_error'}
+                              'terminal_table_contacts':contacts[j],'reason':reason}
                 if name in selected:traces[name]={'slide_qpos':np.stack([f[j] for f in frames])}
                 if m['passes']:
                     saved=snapshot(hosts[host_indices[i]].tabletop_identity,name,batch.backend,states[j],pp[j]['hold_target'],contacts[j])
@@ -328,7 +375,7 @@ def _evaluate(entries,hosts,host_indices,*,batch_size=8,backend='cpu',policy=Pro
             if name in selected:traces[name][f'fc_{d}_qpos']=np.stack([f[j] for f in frames])
         del batch
     combined=aggregate(ids,slides,directions)
-    return {'schema':'dexonomy-tabletop-slide-fc/v1','backend':backend,'slide_checkpoint_reused':resumed,'timing':{'slide_s':slide_wall_s,'fc_s':time.perf_counter()-phase_started},'slide':list(slides.values()),'directions':directions,
+    return {'schema':'dexonomy-tabletop-slide-fc/v2','backend':backend,'slide_checkpoint_reused':resumed,'timing':{'slide_s':slide_wall_s,'fc_s':time.perf_counter()-phase_started},'slide':[slides[name] for name in ids],'directions':directions,
             'combined':combined,'snapshots':snapshots,'traces':traces,'counts':{'input':len(ids),'slide_pass':len(snapshots),
             'direction_tasks':len(directions),'joint_pass':sum(x['passes'] for x in combined)},'protocol':vars(policy)}
 

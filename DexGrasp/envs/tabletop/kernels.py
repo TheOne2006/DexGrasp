@@ -28,3 +28,13 @@ def table_contacts(nacon:wp.array[int], worldid:wp.array[int], geom:wp.array[wp.
                     wp.atomic_min(minimum,w,j,value)
                     if value<=tolerance:wp.atomic_add(counts,w,j,1)
                     else:wp.atomic_add(near,w,j,1)
+
+
+@wp.kernel
+def track_lift_contact(previous: wp.array2d[int], current: wp.array2d[int],
+                       lifted: wp.array[int], recontact: wp.array[int]):
+    world = wp.tid()
+    if current[world, 0] == previous[world, 0]:
+        lifted[world] = 1
+    elif lifted[world] != 0:
+        recontact[world] = 1

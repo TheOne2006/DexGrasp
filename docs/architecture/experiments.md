@@ -84,3 +84,13 @@ Tabletop V3 沿用 A1 Middle Pair 的八个独立 block 与十二次执行，在
 项目实验分支保留了 Floating C S10 的四个 A1 示例，覆盖从头训练、从已有 A1 300k 只载入权重，以及这两条路径的计时。分支记录给出四卡 × 750 和 300,000 步训练设置。工作区可读的运行回执和权重未能独立核对这两个 run 的最终步数。[原分支说明和配方](https://github.com/TheOne2006/DexGrasp/tree/a429cc49cd51b226da773ede20cb8c6f25e84215/configs/floating_c_s10)
 
 同日 `a1-data-lora-ablation-20261130` 的 `s10_equal`、`s12`、`s14` 已有打包清单，训练行数分别为 2,378,015、2,378,015、1,595,540。可读产物证明了数据准备，尚缺能确认 LoRA 模型结构、实际训练进度的 run 或 checkpoint。[S10 清单](../../../data/2026-11-30/a1-data-lora-ablation-20261130/s10_equal/packed.json) · [S12 清单](../../../data/2026-11-30/a1-data-lora-ablation-20261130/s12/packed.json) · [S14 清单](../../../data/2026-11-30/a1-data-lora-ablation-20261130/s14/packed.json)
+
+## 2026-12-02 Final Tabletop
+
+[共享点云基座与交替场景注意力](2026-12-02/final-tabletop.md) 保留物体与场景两组 token。本批记录真实训练输入的短测吞吐、显存余量与单次前向 FLOPs。[短测记录](../../../outputs/2026-12-02/tabletop_training_speed/README.md)
+
+Floating 和 Tabletop 的标准 Final 训练统一每卡 750、四卡、累积 1，全局 batch 3,000，固定 200K 更新。Floating 通过正式 DDP 入口 100 步复测；Tabletop 已完成 512 步常规验证和 20 步高密度验证。[Floating 配置](../../config/train/formal/Final_floating.json) · [Tabletop 配置](../../config/train/formal/Final_tabletop.json) · [实测记录](../../../outputs/2026-12-02/tabletop_b750_stability/README.md)
+
+## 2026-12-02 · Official-v1-Floating 数据量 scaling
+
+全量 5,250,616、3M、1M、0.5M 四档使用相同的 8,537 个训练物体、A1 Middle Pair 和 200k 更新预算。三个子集按物体无放回均匀抽取并严格嵌套。每 5k 步在独立评估机上对同一候选池做 Floating 与 Tabletop 两场景 Tiny Test，按相同步数对照五项物理指标。[实验目录与调度](../../../outputs/2026-12-02/floating_data_scaling/README.md) · [划分核验](../../../outputs/2026-12-02/floating_data_scaling/split_verification.json) · [逐 checkpoint 对照表](../../../outputs/2026-12-02/floating_data_scaling/tiny_test_scaling.csv)

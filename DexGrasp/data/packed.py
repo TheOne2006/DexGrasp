@@ -33,6 +33,9 @@ class PackedTrainingDataset:
         return self._arrays[name]
 
     def __getitems__(self,indices):
+        return self.training_rows(indices, self.keys)
+
+    def training_rows(self, indices, keys):
         ids=np.asarray(indices,dtype=np.int64)
         if ids.ndim!=1 or (ids<0).any() or (ids>=len(self)).any():raise IndexError('packed row outside split')
         rows=self.array(self.manifest['splits'][self.split]['array'])[ids]
@@ -44,7 +47,7 @@ class PackedTrainingDataset:
                 if index not in joins:joins[index]=self.array(index)[rows]
                 selection=joins[index]
             return torch.from_numpy(self.array(spec['array'])[selection])
-        return dict(condition={k:gather(self.manifest['condition'][k]) for k in self.keys},
+        return dict(condition={k:gather(self.manifest['condition'][k]) for k in keys},
                     keypoints_gt=gather(self.manifest['target']))
 
     def __getitem__(self,index):

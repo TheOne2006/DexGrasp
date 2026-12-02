@@ -26,6 +26,28 @@ class PackedTests(unittest.TestCase):
         (self.root/'packed.json').write_text(json.dumps(self.manifest))
     def tearDown(self):self.temp.cleanup()
     def dataset(self):return PackedTrainingDataset(self.root,'train',.2,condition_keys=('object_points','grasp_direction_cmd'))
+    def test_cached_fps_joins_shared_observations_in_shuffled_split(self):
+        from types import SimpleNamespace
+        from DexGrasp.data.observation_geometry import GeometryTrainingDataset
+        from DexGrasp.models.shared.geometry_encoder import farthest_point_indices
+        points = np.random.default_rng(42).normal(size=(2, 1024, 3)).astype('f4')
+        np.save(self.root/'points.npy', points)
+        self.manifest['arrays']['points']['shape'] = list(points.shape)
+        (self.root/'packed.json').write_text(json.dumps(self.manifest))
+        data = self.dataset()
+        model = torch.nn.Linear(1, 1)
+        model.cfg = SimpleNamespace(condition_keys=data.keys, use_scene=False, tokens=4)
+        cached = GeometryTrainingDataset(data, model, dict(observation_geometry='fps', fps_backend='torch'))
+        rows = [0, 2, 1, 0]
+        actual = cached.__getitems__(rows)
+        expected = data.__getitems__(rows)
+        torch.testing.assert_close(actual['keypoints_gt'], expected['keypoints_gt'])
+        torch.testing.assert_close(actual['condition']['grasp_direction_cmd'], expected['condition']['grasp_direction_cmd'])
+        torch.testing.assert_close(actual['condition']['object_fps_indices'],
+                                   farthest_point_indices(expected['condition']['object_points'], 4))
+        self.assertEqual(len(cached.geometry.fps['object_fps_indices']), 2)
+        cached.close()
+
     def test_batch_gather_preserves_split_order_duplicates_and_join(self):
         d=self.dataset();b=d.__getitems__([2,0,2,1]);rows=np.array([1,2,1,0])
         np.testing.assert_array_equal(b['keypoints_gt'].numpy(),self.values['K'][rows])

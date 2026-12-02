@@ -39,6 +39,8 @@ class ModelConfig:
     repeat_middle_pair: bool = False
     loop_xsa: bool = False
     loop_deep_supervision: bool = False
+    shared_scene_backbone: bool = False
+    alternate_scene_attention: bool = False
 
     @property
     def block_order(self):
@@ -161,6 +163,13 @@ class ModelConfig:
             raise ValueError('loop options must be boolean')
         if (self.loop_xsa or self.loop_deep_supervision) and self.core_repeats == 1:
             raise ValueError('loop options require a repeated core')
+        if any(type(flag) is not bool for flag in (self.shared_scene_backbone, self.alternate_scene_attention)):
+            raise ValueError('shared_scene_backbone and alternate_scene_attention must be boolean')
+        if (self.shared_scene_backbone or self.alternate_scene_attention) and not self.use_scene:
+            raise ValueError('scene backbone and attention options require scene inputs')
+        if self.alternate_scene_attention and (
+                self.depth < 2 or any(step % 2 != layer % 2 for step, layer in enumerate(self.block_order))):
+            raise ValueError('alternating scene attention requires a consistent even/odd block order')
         if self.width % self.heads or self.keypoints != 21 or self.tokens > 1024:
             raise ValueError('invalid attention dimensions or Sharpa keypoint count')
         scales = ['voxel_size_m', 'coord_scale_m']

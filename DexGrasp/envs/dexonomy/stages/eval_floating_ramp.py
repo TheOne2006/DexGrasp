@@ -145,32 +145,34 @@ def evaluate_worlds(worlds, batcher):
     return results, count * (125 + launched)
 
 
+def evaluate_direction_batch(chunk, batcher):
+    completed = {}
+    pending = list(chunk)
+    work = 0
+    while pending:
+        try:
+            measured, steps = evaluate_worlds(pending, batcher)
+        except InvalidPreamble as error:
+            for i, flag in error.bad.items():
+                identity, _, _, axis = pending[i]
+                completed[identity, AXIS_ORDER[axis]] = DirectionResult(
+                    "UNKNOWN", 0, None, error=f"preamble_flags_{flag}")
+            work += error.steps
+            pending = [row for i,row in enumerate(pending) if i not in error.bad]
+        else:
+            completed.update(measured)
+            work += steps
+            break
+    return completed, work
+
+
 def evaluate_quality(inputs, batcher, world_limit):
     worlds = [(identity, path, controls, axis) for identity, path, controls in inputs
               for axis in range(len(AXIS_ORDER))]
     results = {}
     launched = 0
     from .world_batches import capacity_batches
-    def evaluate_batch(chunk):
-        completed = {}
-        pending = list(chunk)
-        work = 0
-        while pending:
-            try:
-                measured, steps = evaluate_worlds(pending, batcher)
-            except InvalidPreamble as error:
-                for i, flag in error.bad.items():
-                    identity, _, _, axis = pending[i]
-                    completed[identity, AXIS_ORDER[axis]] = DirectionResult(
-                        "UNKNOWN", 0, None, error=f"preamble_flags_{flag}")
-                work += error.steps
-                pending = [row for i,row in enumerate(pending) if i not in error.bad]
-            else:
-                completed.update(measured)
-                work += steps
-                break
-        return completed, work
-    for _, (batch, work) in capacity_batches(worlds, world_limit, evaluate_batch):
+    for _, (batch, work) in capacity_batches(worlds, world_limit, lambda chunk: evaluate_direction_batch(chunk, batcher)):
         results.update(batch)
         launched += work
     scores = {}

@@ -14,6 +14,8 @@ def runtime_files(root, *, worker=None):
     }
     for name in ("DexGrasp/data/generation", "DexGrasp/envs/dexonomy", "DexGrasp/envs/tabletop"):
         paths.update((root / name).rglob("*.py"))
+    if worker == "floating_worker.py":
+        paths.update((root / "DexGrasp").rglob("*.py"))
     config = root / "config/envs"
     for pattern in ("__init__.py", "*.json", "*.yaml", "hand/*.yaml", "op/*.yaml"):
         paths.update(config.glob(pattern))

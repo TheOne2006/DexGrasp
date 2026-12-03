@@ -1,0 +1,143 @@
+{
+  "schema": "grasp-pipeline/v1",
+  "task": {
+    "name": "floating-model-refine",
+    "run_id": "model-guided-c/v1",
+    "objects": {
+      "path": "inputs/object-scales.json",
+      "sha256": "235006008f55dbfc08621fc54cc7d2a9a1c5d556f981f57f39b187a32c9ef914"
+    }
+  },
+  "assets": {
+    "objects": {
+      "path": "inputs/asset-catalog.json",
+      "sha256": "671c900c89d22d2e42694a644e32a98b0cf6b2518fb80fdd1c81c1da8c86e84f"
+    },
+    "hand": {
+      "id": "sharpa_v2_right",
+      "spec": {
+        "path": "assets/hand/hand_spec.json",
+        "sha256": "cab8d1bef9ec03f1f8c58c236a202bcfeb8d9248c0ab671fcc76eaca75e8e03e"
+      },
+      "urdf_sha256": "fdaa39eada43ebcd44dbb9b8e0836f7112331668eaf110b0623d8e5fbeae33c2",
+      "native_asset_root": "assets/native",
+      "native_template_dir": "assets/native/hand/sharpa_v2/init_tmpl"
+    },
+    "native_recipe": {
+      "path": "assets/native-recipe.json",
+      "sha256": "9630ecb0d32696c1e091f74823d94e7291c5a8d64858a443160976a14cd5cc12"
+    },
+    "minkowski_source": null
+  },
+  "sampling": {
+    "directions": "uniform_sphere",
+    "directions_per_scene": 200,
+    "samples_per_direction": 1,
+    "surface_points": 1024,
+    "seed": 42,
+    "seed_scope": [
+      "run_seed",
+      "object_id",
+      "scale_code",
+      "purpose",
+      "direction_index",
+      "candidate_index"
+    ],
+    "sample_h": false,
+    "resample": false
+  },
+  "pipeline": {
+    "init": {
+      "method": "model_guided",
+      "checkpoint": {
+        "path": "assets/checkpoints/step_300000.pt",
+        "sha256": "5b5cb36091bdd8e2895b635335f08fe995b004faa63c4922cd5ee70b01302b5c"
+      },
+      "step": 300000,
+      "sampler_steps": 20,
+      "autocast": "bf16",
+      "model_family": "keypoint_flow",
+      "admission_policy": "pregrasp-grasp-3mm-squeeze-diagnostic/v1"
+    },
+    "refine": {
+      "method": "dexonomy_c",
+      "template_count": 35,
+      "contact_seed": "nearest by normalized joint distance",
+      "quality_filter_policy": "diagnostics; finite structural QP required",
+      "ccd_slots": 1024,
+      "opening_ramp_steps": 15
+    },
+    "control": {
+      "protocol": "model_eval_three_endpoints_v1",
+      "endpoints": [
+        "pregrasp",
+        "grasp",
+        "squeeze"
+      ],
+      "timing_source": "shared_model_eval_controller",
+      "pregrasp_to_grasp_s": 0.4,
+      "grasp_to_squeeze_s": 0.1,
+      "control_update_s": 0.02,
+      "squeeze_hold_before_eval_s": 0.0,
+      "reference_object_pose": "initial planner target"
+    },
+    "eval": {
+      "mode": "quality",
+      "protocol": "object-local-first-boundary/v1",
+      "force_axes": "fixed_object_xyz",
+      "axis_order": [
+        "+X",
+        "-X",
+        "+Y",
+        "-Y",
+        "+Z",
+        "-Z"
+      ],
+      "physics_dt_s": 0.004,
+      "sample_every_steps": 5,
+      "seconds_to_mg": 0.25,
+      "limit_mg": 16.0,
+      "translation_threshold_m": 0.02,
+      "rotation_threshold_deg": 10.0,
+      "rotation_metric": "shortest_rotation",
+      "gravity_m_s2": 9.8,
+      "score": "softmin_equal_t2_v1",
+      "requires_initial_object_world_axis_alignment": true
+    }
+  },
+  "execution": {
+    "backend": "mjwarp",
+    "devices": [
+      0
+    ],
+    "worker_count": 1,
+    "cpu_threads_per_worker": 8,
+    "ik_processes_per_worker": 8,
+    "refine_qp_executor": "ik_pool",
+    "gpu_lock_dir": "locks",
+    "work_distribution": "exclusive scene claims",
+    "scenes_per_group": 1,
+    "batch_size": {
+      "status": "explicit",
+      "init_candidates": 64,
+      "ik_microbatch_candidates": 1,
+      "refine_candidates_max": 640,
+      "eval_direction_worlds_max": 2560
+    },
+    "memory_profile": {
+      "reserve_mib": 4096,
+      "refine_mib_per_candidate": 40,
+      "eval_mib_per_world": 9
+    },
+    "host_memory_policy": "clean_inactive_file_v1"
+  },
+  "output": {
+    "directory": "runs/floating-model-guided",
+    "controls": [
+      "pregrasp",
+      "grasp",
+      "squeeze"
+    ],
+    "store_curves": false
+  }
+}

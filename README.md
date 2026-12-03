@@ -58,3 +58,24 @@ print(tuple(keypoints.shape))
 | 复核已公布的实验结果 | [训练与权重](docs/architecture/experiments.md) · [真实 checkpoint、吞吐与回放对照](docs/architecture/validation.md) |
 
 团队盘的 `../data/`、`../checkpoints/` 和工作区 `../outputs/` 均按实验启动的北京时间 `YYYY-MM-DD/<实验名>/` 组织，续训沿用原批次。仓库中的 `scripts/YYYY-MM-DD/` 保存批次入口，`scripts/tools/` 提供通用工具。独立上游源码在同级 `../reference/`，展示板在同级 `../site/`。定位历史命令与性能明细可查[重构前的完整说明](https://github.com/TheOne2006/DexGrasp/blob/8db17f8124e48468efbf8caa8d32032c1b401f2c/README.md)。
+
+### Floating F1 production
+
+Copy `config/data/generation/floating_f1.json` and bind the roster, asset catalog,
+native Sharpa recipe, hand, checkpoint, and shared GPU UUID lock directory to
+the installation. Supply SHA-256 digests for the bound files. One train
+object/scale owns 200 deterministic candidate IDs. Use the same output directory
+and source version to resume an interrupted job.
+
+```sh
+python -m DexGrasp.data.generation floating check config.json
+python -m DexGrasp.data.generation floating run config.json --output runs/f1
+python -m DexGrasp.data.generation floating resume config.json --output runs/f1
+python -m DexGrasp.data.generation floating eval config.json --source runs/f1 --output runs/replay
+```
+
+Each scene file stores the initialization outcome, native control endpoints,
+six direction results, and score. A missing direction yields an unknown score.
+`partial.json` indexes scene quarantines and pending CPU replay inputs.
+`device-failures/` records disabled workers. If the remaining workers cannot
+finish the roster, inspect `alarm.json` and its guard receipts before restarting.

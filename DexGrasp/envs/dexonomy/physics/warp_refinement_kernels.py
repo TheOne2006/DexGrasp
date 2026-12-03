@@ -286,16 +286,22 @@ def prepare_pregrasp_margin(
     target_margin: float,
     margins: wp.array(dtype=wp.float32),
     needs_query: wp.array(dtype=wp.int32),
+    ramp_steps: int = 0,
+    retire_finished: bool = False,
 ):
     """Launch ``B`` before control reset and pregrasp physics substeps."""
     world = wp.tid()
     needs_query[world] = 0
     if active[world] != 0:
         fraction = wp.min(float(iteration + 1) / float(max_iterations) * 2.0, 1.0)
+        if ramp_steps > 0:
+            fraction = wp.min(float(iteration + 1) / float(ramp_steps), 1.0)
         margin = target_margin * fraction
         margins[world] = margin
         if iteration % 2 == 0 and margin >= target_margin:
             needs_query[world] = 1
+    elif retire_finished:
+        margins[world] = 0.0
 
 
 @wp.kernel

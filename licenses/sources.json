@@ -392,6 +392,14 @@
       "upstream": "https://huggingface.co/datasets/JiayiChenPKU/Dexonomy",
       "revision": "aa432b9f9d7a7355e9ab4fa881154a5f1ac4f881",
       "use": "External retargeting dataset. Derived records retain their archive and source identifiers."
+    },
+    "floating_f1_adapter": {
+      "path": "DexGrasp/envs/dexonomy/stages/contact_projection.py",
+      "source": "DexGrasp floating F1 and performance port",
+      "commits": [
+        "a1a86a291e1c533295375d1a4a16f4705578f7ed",
+        "4c5877cf9d3c2921ae92bb0a3e70af8ee707c959"
+      ]
     }
   },
   "GraspADMM": {

@@ -34,7 +34,8 @@ class MixedRefinementCache:
     overwrite a host's qpos/xpos/xmat, so those writes cannot leak into a batch.
     """
 
-    def __init__(self, cfg, scene_paths):
+    def __init__(self, cfg, scene_paths, *, qp_executor=None):
+        self.qp_executor = qp_executor
         if getattr(cfg, "physics_profile", "native") != "native":
             raise ValueError("V1.3.1 requires physics_profile='native'")
         _validate_pregrasp_filter(cfg.op.pregrasp)
@@ -221,9 +222,8 @@ def _refine_grasp_batch_once(grasp_data_list, cfg, *, source_names=None, allocat
         raise ValueError(f"Unknown refinement policy: {policy}")
     adjustment_only = policy == "adjustment_only"
     if adjustment_only and (cfg.get("refine_algorithm", "traditional") != "traditional"
-                            or cfg.get("refine_qp_backend", "cpu") != "cpu"
-                            or int(cfg.get("refine_cpu_qp_workers", 0)) != 0):
-        raise ValueError("adjustment_only requires traditional refinement with serial CPU QP")
+                            or cfg.get("refine_qp_backend", "cpu") != "cpu"):
+        raise ValueError("adjustment_only requires traditional refinement with CPU QP")
     filter_type = AdjustmentOnlyFilter if adjustment_only else GraspFilter
     _validate_pregrasp_filter(cfg.op.pregrasp)
     from DexGrasp.envs.dexonomy.physics.mujoco_warp_resident_env import ResidentRefinementBatch
@@ -348,15 +348,18 @@ def _refine_grasp_batch_once(grasp_data_list, cfg, *, source_names=None, allocat
     if parallel_qp and qp_jobs:
         from DexGrasp.envs.dexonomy.solvers.traditional_pool import TraditionalQPPool, solve_job
         backend = str(cfg.get('refine_cpu_qp_executor', 'thread'))
-        pool = getattr(model_cache, 'traditional_qp_pool', None)
-        if pool is not None and (pool.workers != cpu_workers or pool.backend != backend):
-            model_cache.close_traditional_qp_pool()
-            pool = None
-        if pool is None:
-            pool = model_cache.traditional_qp_pool = TraditionalQPPool(cpu_workers, backend)
         jobs = [(*job, list(cfg.op.grasp.filter.qp.miu_coef)) for job in qp_jobs]
         begin = time.perf_counter()
-        solved = pool.solve(jobs)
+        if model_cache.qp_executor is not None:
+            solved = list(model_cache.qp_executor.map(solve_job, jobs))
+        else:
+            pool = getattr(model_cache, 'traditional_qp_pool', None)
+            if pool is not None and (pool.workers != cpu_workers or pool.backend != backend):
+                model_cache.close_traditional_qp_pool()
+                pool = None
+            if pool is None:
+                pool = model_cache.traditional_qp_pool = TraditionalQPPool(cpu_workers, backend)
+            solved = pool.solve(jobs)
         batch.timings['cpu_qp_s'] = time.perf_counter() - begin
         if cfg.get('refine_verify_cpu_qp', False):
             begin = time.perf_counter()
@@ -369,14 +372,21 @@ def _refine_grasp_batch_once(grasp_data_list, cfg, *, source_names=None, allocat
             batch.timings['cpu_qp_verify_s'] = time.perf_counter() - begin
             audit_event('traditional_qp_verified', count=len(jobs), workers=cpu_workers, backend=backend)
         begin = time.perf_counter()
-        for i, (wrench, error) in zip(qp_indices, solved):
-            passed = not (error > cfg.op.grasp.filter.qp.thre or wrench is None)
+        for i, (wrench, error) in zip(qp_indices, solved, strict=True):
+            ho = contact_sets[i]
+            if adjustment_only:
+                passed = AdjustmentOnlyFilter.apply_qp_result(
+                    ho, wrench, error, cfg.op.grasp.filter.qp.thre,
+                    results[i]['metrics']['adjustment_diagnostics'])
+            else:
+                passed = not (error > cfg.op.grasp.filter.qp.thre or wrench is None)
+                if passed:
+                    ho['wrench'] = 10 * wrench
             passing[i] = passed
             if not passed:
                 contact_sets[i] = None
                 continue
-            item, host, ho = data[i], world_hosts[i], contact_sets[i]
-            ho['wrench'] = 10 * wrench
+            item, host = data[i], world_hosts[i]
             # Restore this candidate before template transforms; host models are shared.
             host._data.qpos[:] = exported['qpos'][i]
             host._data.xpos[:] = exported['xpos'][i]

@@ -133,7 +133,7 @@
       "refine_mib_per_candidate": 40,
       "eval_mib_per_world": 9
     },
-    "host_memory_policy": "clean_inactive_file_v1"
+    "host_memory_policy": "clean_inactive_file_v2"
   },
   "output": {
     "directory": "outputs/tabletop-quality",

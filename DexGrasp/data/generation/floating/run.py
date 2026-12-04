@@ -208,7 +208,7 @@ def launch_workers(cfg, scenes, recipe, root, identity):
                     output_root=str(runtime), locks=list(map(str,[shared,*private_locks])),
                     generation_request=str(request), generation_request_sha256=request_sha, cpu_ids=available[rank*cores:(rank+1)*cores],
                     blas_threads=cores, worker='floating_worker.py', capture_qp=False,
-                    host_memory_policy=execution.get('host_memory_policy', 'conservative'),
+                    host_memory_policy=execution.get('host_memory_policy', 'clean_inactive_file_v2'),
                     cache_aware_memory=True, archive_runtime=False))
         commands.append([sys.executable, '-m', 'DexGrasp.data.generation.jobs.run', str(spec),'--name',invocation+'-'+gpu_uuid])
     def supervise(cmd):

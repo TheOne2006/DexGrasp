@@ -3,7 +3,8 @@ from pathlib import Path
 import time
 
 GIB=1024**3
-REVISION='clean-inactive-half-psi-events/v1'
+REVISION='clean-inactive-cache-psi/v2'
+POLICIES = ('conservative', 'clean_inactive_file_v1', 'clean_inactive_file_v2')
 
 
 def counters(text):
@@ -32,8 +33,8 @@ def sample(root=Path('/sys/fs/cgroup')):
 
 
 def evaluate(value,baseline_events,previous=None,pressure_streak=0,admission=False,
-             policy="conservative"):
-    if policy not in ("conservative", "clean_inactive_file_v1"):
+             policy="clean_inactive_file_v2"):
+    if policy not in POLICIES:
         raise ValueError(f"Unknown host memory policy: {policy}")
     limit=value['limit'];raw=None if limit is None else limit-value['current']
     stat=value.get('stat',{});credit=0;clean=0
@@ -52,20 +53,23 @@ def evaluate(value,baseline_events,previous=None,pressure_streak=0,admission=Fal
     streak=pressure_streak+1 if high else 0
     delta={k:max(0,events.get(k,0)-baseline_events.get(k,events.get(k,0))) for k in ('oom','oom_kill','max','high')}
     conservative_headroom = None if raw is None else raw + credit
-    # A bounded benchmark may count clean, cold file pages at full value.
-    # The half-credit policy still applies if reclaim stalls or telemetry is incomplete.
-    if (policy == "clean_inactive_file_v1" and value.get("telemetry_complete")
-            and not high and not delta['oom'] and not delta['oom_kill']):
+    # PSI measures stalled time, not the number of reclaimable bytes. A brief
+    # direct reclaim can raise PSI even when every page scanned was reclaimed.
+    if policy != 'conservative':
         credit = clean
+    previous_stat = previous.get('stat', {}) if previous else {}
+    reclaim = {k: max(0,stat[k]-previous_stat[k]) if k in stat and k in previous_stat else None
+               for k in ('pgscan','pgsteal','workingset_refault_file')}
     effective = None if raw is None else raw + credit
     reason=None
     if delta['oom'] or delta['oom_kill']:
         reason='cgroup_memory_pressure_oom_event'
     elif effective is not None and effective<16*GIB:
         reason='cgroup_memory_headroom_unreclaimable'
-    elif high and (admission or streak>=3) and raw is not None and raw<32*GIB:
+    elif (streak >= 3 or admission and (full >= 5 or some >= 20)) and raw is not None and raw<32*GIB:
         reason='cgroup_memory_pressure_sustained'
-    return dict(revision=REVISION if policy == 'conservative' else policy,
+    return dict(revision='clean-inactive-half-psi-events/v1' if policy=='conservative' else REVISION,
+        requested_policy=policy,estimated_clean_inactive_bytes=clean,reclaim_page_delta=reclaim,
         conservative_headroom_bytes=conservative_headroom,raw_headroom_bytes=raw,clean_cache_credit_bytes=credit,
         effective_headroom_bytes=effective,event_delta=delta,pressure_streak=streak,
         interval_full_pct=interval_full,interval_some_pct=interval_some,
@@ -74,7 +78,7 @@ def evaluate(value,baseline_events,previous=None,pressure_streak=0,admission=Fal
 
 
 class MemoryGuard:
-    def __init__(self, policy="conservative"):
+    def __init__(self, policy="clean_inactive_file_v2"):
         self.policy=policy
         first=sample();self.baseline=first['events'];self.previous=first;self.streak=0
 

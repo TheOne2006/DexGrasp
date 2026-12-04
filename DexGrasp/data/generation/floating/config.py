@@ -109,7 +109,8 @@ def load_config(path, objects=None):
     if not execution["devices"] or any(type(d) is not int or d < 0 for d in execution["devices"]):
         raise ValueError("Expected a list of physical GPU indices")
     positive(execution["cpu_threads_per_worker"], "cpu_threads_per_worker")
-    if execution.get("host_memory_policy", "conservative") not in ("conservative", "clean_inactive_file_v1"):
+    from ..jobs.resource_memory import POLICIES
+    if execution.get("host_memory_policy", "clean_inactive_file_v2") not in POLICIES:
         raise ValueError("Unknown host memory policy")
     qp_executor = execution.get("refine_qp_executor", "serial")
     if qp_executor not in ("serial", "ik_pool") or (qp_executor == "ik_pool" and init != "model_guided"):

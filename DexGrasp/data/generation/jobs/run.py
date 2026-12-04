@@ -83,9 +83,9 @@ def main(argv=None):
     try:
      with (out/'console.log').open('w') as log,(out/'resources.jsonl').open('w') as monitor:
       memory_guard = None
-      if c.get('cache_aware_memory'):
+      if Path('/sys/fs/cgroup/memory.max').is_file():
           from .resource_memory import MemoryGuard
-          memory_guard = MemoryGuard(policy=c.get('host_memory_policy', 'conservative'))
+          memory_guard = MemoryGuard(policy=c.get('host_memory_policy', 'clean_inactive_file_v2'))
           admission = memory_guard.check(admission=True)
           (out/'memory-admission.json').write_text(json.dumps(admission))
           if admission['reason']:

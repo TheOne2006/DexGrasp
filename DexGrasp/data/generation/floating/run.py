@@ -110,7 +110,11 @@ def committed(root, scene, identity):
 
 def generate(path, output=None, objects=None, evaluation_source=None):
     cfg, scenes, recipe = load_config(path, objects)
-    root = Path(output or cfg['output']['directory']).resolve()
+    return generate_resolved(cfg, scenes, recipe, output or cfg['output']['directory'], evaluation_source)
+
+
+def generate_resolved(cfg, scenes, recipe, output, evaluation_source=None):
+    root = Path(output).resolve()
     root.mkdir(parents=True, exist_ok=True)
     (root/'claims').mkdir(exist_ok=True)
     source_index = None
@@ -171,6 +175,8 @@ def launch_workers(cfg, scenes, recipe, root, identity):
         amount, period = quota.read_text().split()
         if amount != 'max':
             available = available[:max(1,int(amount)//int(period))]
+    if 'worker_cpus' in execution:
+        available = [cpu for cpu in execution['worker_cpus'] if cpu in available]
     if len(available) < len(devices):
         raise RuntimeError("Fewer allocated CPU cores than GPU workers")
     cores = min(execution['cpu_threads_per_worker'], len(available)//len(devices))

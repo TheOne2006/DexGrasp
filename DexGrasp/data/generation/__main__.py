@@ -82,11 +82,15 @@ def attempt_checkpoint(attempt, config):
 
 def main(argv=None):
     args = sys.argv[1:] if argv is None else argv
+    if args[:1] == ["pool"]:
+        from .pool.cli import main as pool_main
+        return pool_main(args[1:])
     if args[:1] == ["floating"]:
         from .floating.cli import main as floating_main
         return floating_main(args[1:])
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
+    commands.add_parser("pool", help="activate and run rotating production pools")
     commands.add_parser("floating", help="model-guided floating production and evaluation")
     for action in ("check", "run", "resume", "read"):
         command = commands.add_parser(action)

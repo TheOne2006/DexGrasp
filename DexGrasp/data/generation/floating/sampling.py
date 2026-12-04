@@ -12,6 +12,8 @@ def seed_for(seed, *parts):
 
 def samples(scene, sampling):
     scene_id = f"{scene['dataset']}/{scene['object_id']}/scale{scene['scale_code']}"
+    if 'pool_round' in sampling:
+        scene_id = f"{sampling['pool_mode']}/round{sampling['pool_round']}/{scene_id}"
     root = sampling['seed']
     for d in range(sampling['directions_per_scene']):
         vector = np.random.default_rng(seed_for(root, scene_id, 'direction', d)).normal(size=3)

@@ -45,25 +45,35 @@ def refine_scene(config, scene, recipe, initializer, journal, limit):
                     refine_cpu_qp_workers=config['execution'].get('ik_processes_per_worker', 1) if pool else 0))
     if pool:
         cfg.refine_cpu_qp_executor = 'process'
-    cache = make_bank(lambda: MixedRefinementCache(cfg, [scene['scene']], qp_executor=pool))
+    from ..tabletop.scenes import pose_scenes
+    poses = pose_scenes(scene)
+    cache = make_bank(lambda: MixedRefinementCache(cfg, [p['scene'] for p in poses], qp_executor=pool))
     state = journal.state
     try:
         if not state['rows']:
             attempts = list(samples(scene, config['sampling']))
-            projector = make_bank(lambda: ContactProjector(cache.hosts[0], recipe['families'], cfg,
-                                     initializer.hand.spec['joint_order'], scene))
-            ids = [item['id'] for item in attempts]
-            seeds, details = initializer(scene, ids, [item['direction'] for item in attempts],
-                [item['noise_seed'] for item in attempts], seed_for(config['sampling']['seed'],
-                scene['dataset'], scene['object_id'], scene['scale_code'], 'points'), projector)
+            seeds, details = {}, {}
+            for i, pose in enumerate(poses):
+                group = [a for a in attempts if a.get('official_pose_index') == pose.get('official_pose_index')]
+                if not group:
+                    continue
+                projector = make_bank(lambda: ContactProjector(cache.hosts[i], recipe['families'], cfg,
+                                          initializer.hand.spec['joint_order'], pose))
+                point_key = [scene['dataset'], scene['object_id'], scene['scale_code'], 'points']
+                if 'official_pose_index' in pose:
+                    point_key.extend([pose['official_pose_index'], config['sampling'].get('pool_round', 1)])
+                inputs, outcomes = initializer(pose, [a['id'] for a in group], [a['direction'] for a in group],
+                    [a['noise_seed'] for a in group], seed_for(config['sampling']['seed'], *point_key), projector)
+                seeds.update(inputs)
+                details.update(outcomes)
             state['seeds'] = pack(seeds)
             state['rows'] = {item['id']: dict(**item, init=details[item['id']], controls=None,
                 refine=None, eval=None) for item in attempts}
             journal.save()
-            print(f"Initialized {len(ids)} candidates, {len(seeds)} admitted", flush=True)
+            print(f"Initialized {len(attempts)} candidates, {len(seeds)} admitted", flush=True)
         seeds = unpack(state['seeds'])
         rows = state['rows']
-        ids = [key for key in seeds if rows[key]['refine'] is None]
+        ids = [key for key in rows if key in seeds and rows[key]['refine'] is None]
 
         def execute(chunk):
             return refine_grasp_batch_mixed([seeds[key] for key in chunk], cfg, source_names=chunk,
@@ -139,7 +149,9 @@ def evaluate_scene(scene, recipe, journal, limit):
 def produce(config, scene, recipe, initializer, root, identity, owner, source=None):
     import torch
     from .records import atomic_json, scene_key, scene_path, read_scene
-    check_assets(scene)
+    from ..tabletop.scenes import pose_scenes
+    for pose in pose_scenes(scene):
+        check_assets(pose)
     journal = Progress(root, scene, identity)
     state = journal.state
     limits = stage_limits(config['execution'], torch.cuda.mem_get_info()[0])

@@ -20,5 +20,10 @@ def samples(scene, sampling):
         vector /= np.linalg.norm(vector)
         for c in range(sampling['samples_per_direction']):
             identity = f"{scene_id}/d{d:06d}/c{c:04d}"
-            yield dict(id=identity, direction=vector.tolist() if sampling["directions"]=="uniform_sphere" else None,
+            item = dict(id=identity, direction=vector.tolist() if sampling["directions"]=="uniform_sphere" else None,
                        noise_seed=seed_for(root, identity, 'noise'))
+            if 'poses' in scene:
+                index = d * sampling['samples_per_direction'] + c
+                pose = (index + sampling.get('pool_round', 1) - 1) % len(scene['poses'])
+                item['official_pose_index'] = scene['poses'][pose]['official_pose_index']
+            yield item

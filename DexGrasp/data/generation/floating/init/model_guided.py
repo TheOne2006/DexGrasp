@@ -27,7 +27,15 @@ def load_init_model(init, device):
             raise ValueError('Three-pose keypoint flow requires absolute FM targets at a 0.2 m scale')
     elif cfg.family != 'frozen_grasp_residual':
         raise ValueError(f'Unsupported model-guided init family: {cfg.family}')
-    if cfg.state_shape != (3, 21, 3) or set(cfg.condition_keys) != {'object_points', 'grasp_direction_cmd'}:
+    expected = {'object_points','grasp_direction_cmd'}
+    if init.get('input_environment', 'floating') == 'tabletop':
+        expected.update(('scene_points','scene_mask'))
+        if 'h32' in cfg.condition_keys:
+            depth = init.get('h32_m')
+            if not isinstance(depth,(int,float)) or not np.isfinite(depth):
+                raise ValueError('depth-conditioned Tabletop checkpoint requires an explicit metric h32_m')
+            expected.add('h32')
+    if cfg.state_shape != (3, 21, 3) or set(cfg.condition_keys) != expected:
         raise ValueError('Expected three 21-keypoint poses conditioned on the object and direction')
     configure_execution(model, dict(state['config'], compile_transformer=False))
     return model.eval()
@@ -62,10 +70,19 @@ class ModelGuidedInit:
         if not np.allclose(scale, scene['scale'], rtol=0, atol=1e-7) or not np.allclose(scale, scale.flat[0]):
             raise ValueError('The floating model template protocol requires the declared uniform scale')
         mesh = trimesh.load(scene['mesh'], force='mesh')
-        points = sample_surface(np.asarray(mesh.vertices) * scale, mesh.faces, 1024, np.random.default_rng(point_seed))
+        target = (np.asarray(mesh.vertices) * scale, mesh.faces)
+        rng = np.random.default_rng(point_seed)
         pose = np.asarray(obj['pose'])
         W = Rotation.from_quat(pose[3:], scalar_first=True).as_matrix()
         origin = pose[:3]
+        init = self.config['pipeline']['init']
+        if init.get('input_environment', 'floating') == 'tabletop':
+            from ...tabletop.scenes import observation
+            cloud = observation(target, raw, origin, W, init['table_patch_half_width_m'], rng)
+            if 'h32' in self.model.cfg.condition_keys:
+                cloud['h32'] = np.array([init['h32_m']], dtype=np.float32)
+        else:
+            cloud = dict(object_points=sample_surface(*target, 1024, rng))
         result, metadata = {}, {}
         batch_limit = int(self.config['execution']['batch_size']['init_candidates'])
         if batch_limit < 1:
@@ -74,8 +91,8 @@ class ModelGuidedInit:
             batch = slice(start, start + batch_limit)
             ids = candidate_ids[batch]
             batch_directions = directions[batch]
-            cond = dict(object_points=np.repeat(points[None], len(ids), axis=0),
-                        grasp_direction_cmd=batch_directions)
+            cond = {key:np.repeat(value[None], len(ids), axis=0) for key,value in cloud.items()}
+            cond['grasp_direction_cmd'] = batch_directions
             noise = torch.stack([torch.randn((3,21,3), generator=torch.Generator().manual_seed(int(s)))
                                  for s in seeds[batch]])
             with torch.autocast('cuda', dtype=torch.bfloat16):
@@ -88,6 +105,9 @@ class ModelGuidedInit:
                                    admission_policy=self.config['pipeline']['init'].get('admission_policy'))
             for index, (cid, row, grasp_pose) in enumerate(decoded):
                 metadata[cid] = row
+                if 'official_pose_index' in scene:
+                    row['command_wrist_z_world'] = (W @ batch_directions[index]).tolist()
+                    row['actual_wrist_z_world'] = None if grasp_pose is None else np.asarray(grasp_pose['R'])[:,2].tolist()
                 if grasp_pose is None:
                     if row['status'] == 'UNKNOWN':
                         from ..recovery import pack

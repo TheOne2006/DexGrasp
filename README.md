@@ -79,3 +79,43 @@ six direction results, and score. A missing direction yields an unknown score.
 `partial.json` indexes scene quarantines and pending CPU replay inputs.
 `device-failures/` records disabled workers. If the remaining workers cannot
 finish the roster, inspect `alarm.json` and its guard receipts before restarting.
+
+### Rotating production pools
+
+Use a shared pool directory on a filesystem that supports POSIX file locks and
+SQLite rollback-journal transactions across the worker hosts. Floating and
+Tabletop each have their own roster, shuffle seed, round and active checkpoint.
+
+```sh
+python -m DexGrasp.data.generation pool activate runs/pools floating.json --mode floating
+python -m DexGrasp.data.generation pool run runs/pools floating.json --mode floating --tasks 1
+python -m DexGrasp.data.generation pool status runs/pools --mode floating
+python -m DexGrasp.data.generation pool activate runs/pools tabletop.json --mode tabletop
+python -m DexGrasp.data.generation pool run runs/pools tabletop.json --mode tabletop
+```
+
+Bind production GPU indices in each run config's `execution.devices`. Omit
+`--tasks` for continuous production. Activate the next config against the same
+pool, roster and shuffle seed. New claims use its checkpoint immediately.
+Interrupted claims keep their original candidate IDs, model and progress.
+Keep those checkpoints available and resume outstanding runs from the same
+source version. Inspect each task under `<pool>/<mode>/runs/<round>/<scene-key>`.
+The guard records host OOM events, sustained memory pressure and an estimate
+of clean inactive file cache in its resource samples.
+
+Start Tabletop from `config/data/generation/tabletop_quality.json`. Each catalog
+row binds one train object, scale and mesh as in Floating. Add a `poses` array
+with one entry per official stable pose. Each entry needs `official_pose_index`,
+`scene` (the official vertical Slide scene file) and `scene_sha256`. The 200
+candidate IDs are distributed across those poses, with the remainder rotating
+each round. Set `pipeline.init.input_environment` to `floating` for the
+object-only checkpoint or `tabletop` for the scene-conditioned checkpoint.
+For a Tabletop checkpoint set `table_patch_half_width_m` to the desired metric
+half-width around the object's projection on the table. Set `h32_m` explicitly
+when the checkpoint expects a depth command. Both use the same physical score.
+
+Each Tabletop candidate records the official pose index and one outcome.
+`INVALID` has no score. `PHYSICAL_FAILURE` has score zero and a lift reason.
+`MEASURED` includes six world-axis loads and the aggregate score. `UNKNOWN`
+retains available results and pending recovery inputs. Candidate records
+remain available for subsequent selection or replenishment.

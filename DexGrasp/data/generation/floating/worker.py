@@ -161,7 +161,11 @@ def produce(config, scene, recipe, initializer, root, identity, owner, source=No
         original = read_scene(source, scene)
         state['rows'] = {row['id']: dict(row, eval=None) for row in original['candidates']}
         journal.save()
-    evaluate_scene(scene, recipe, journal, limits['eval_direction_worlds_max'])
+    if 'poses' in scene:
+        from ..tabletop.evaluate import evaluate
+        evaluate(scene, recipe, journal, limits['eval_direction_worlds_max'], config['pipeline']['eval'])
+    else:
+        evaluate_scene(scene, recipe, journal, limits['eval_direction_worlds_max'])
     rows = list(state['rows'].values())
     if [row['id'] for row in rows] != [i['id'] for i in samples(scene, config['sampling'])]:
         raise ValueError('Candidate inventory differs on publication')
@@ -174,14 +178,29 @@ def produce(config, scene, recipe, initializer, root, identity, owner, source=No
         if (row['refine'] or {}).get('status') == 'CPU_PENDING' and source is None:
             pending.append(dict(id=key, stage='refine', input=state['seeds'][key], reason=row['refine']['reason']))
         if row['eval']:
+            if row['eval'].get('lift',{}).get('status') == 'UNKNOWN':
+                pending.append(dict(id=key,stage='lift',controls=row['controls'],reason=row['eval']['lift']['reason']))
             for axis, value in row['eval']['directions'].items():
                 if value['status'] == 'UNKNOWN':
                     pending.append(dict(id=key, stage='eval', axis=axis, controls=row['controls'],
                         reason=state.get('eval_faults', {}).get(key, {}).get(axis, value['error'])))
+    if 'poses' in scene:
+        for job in pending:
+            job['official_pose_index'] = state['rows'][job['id']]['official_pose_index']
+        for row in rows:
+            row['score'] = (row['eval'] or {}).get('score')
+            lift = (row['eval'] or {}).get('lift',{})
+            if row['score'] is not None:
+                row['outcome'] = 'PHYSICAL_FAILURE' if lift.get('status') == 'FAILED' else 'MEASURED'
+            elif (row['init']['status'] == 'UNKNOWN' or (row['refine'] or {}).get('status') == 'CPU_PENDING'
+                  or lift.get('status') in ('UNKNOWN','LIFTED')):
+                row['outcome'] = 'UNKNOWN'
+            else:
+                row['outcome'] = 'INVALID'
     if pending:
         atomic_json(root/'cpu-pending'/(scene_key(scene)+'.json.gz'), dict(run_identity=identity,
                     scene=scene, pending=pending))
-    atomic_json(scene_path(root, scene), dict(schema='floating-controls/v1', run_identity=identity,
+    atomic_json(scene_path(root, scene), dict(schema='tabletop-controls/v1' if 'poses' in scene else 'floating-controls/v1', run_identity=identity,
                 scene_id=scene_key(scene), worker=owner, dataset=scene['dataset'], object_id=scene['object_id'],
                 scale_code=scene['scale_code'], split=scene['split'], protocol=config['pipeline']['eval']['protocol'],
                 backend=dict(refine='mujoco_warp', eval='mujoco_warp', ik='cpu', qp='cpu'),

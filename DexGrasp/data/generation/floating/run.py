@@ -139,7 +139,8 @@ def generate_resolved(cfg, scenes, recipe, output, evaluation_source=None):
     semantic = {k:v for k,v in cfg.items() if k not in ('execution','output','status')}
     checkout = Path(__file__).resolve().parents[4]
     git_sha = subprocess.check_output(['git','-C',str(checkout),'rev-parse','HEAD'],text=True).strip()
-    manifest = dict(git_sha=git_sha, schema='floating-generation/v2', config=semantic, scenes=scenes,
+    schema = 'tabletop-generation/v1' if cfg['task'].get('environment')=='tabletop' else 'floating-generation/v2'
+    manifest = dict(git_sha=git_sha, schema=schema, config=semantic, scenes=scenes,
                     source_publication=source_index, implementation=package_identity())
     identity = hashlib.sha256(encode(manifest)).hexdigest()
     manifest['identity'] = identity

@@ -65,6 +65,9 @@ def native_controls(record, scene):
     import numpy as np
     if not record['controls']:
         raise ValueError("Candidate has no executable controls")
+    if 'poses' in scene:
+        from ..tabletop.scenes import pose_scenes
+        scene, = [p for p in pose_scenes(scene) if p['official_pose_index']==record['official_pose_index']]
     result = dict(scene_path=scene['scene'], source_name=record['id'],
                   pipeline_stage='stability_candidate')
     for name in ('pregrasp', 'grasp', 'squeeze'):

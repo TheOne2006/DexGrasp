@@ -75,12 +75,27 @@ def load_config(path, objects=None):
                 "control_update_s": .02, "squeeze_hold_before_eval_s": 0.}
     if any(timing.get(k) != v for k, v in expected.items()):
         raise ValueError("Controller timings disagree with its protocol version")
+    environment = config['task'].get('environment', 'floating')
+    if environment not in ('tabletop','floating'):
+        raise ValueError('Expected floating or tabletop environment')
+    tabletop = environment == 'tabletop'
+    model_environment = stages['init'].get('input_environment', 'floating')
+    if model_environment not in (('floating','tabletop') if tabletop else ('floating',)):
+        raise ValueError('Unsupported init input environment')
+    if tabletop and 'input_environment' not in stages['init']:
+        raise ValueError('Choose the Tabletop init input environment explicitly')
+    if model_environment == 'tabletop':
+        import math
+        half_width = stages['init'].get('table_patch_half_width_m', 0.)
+        if not math.isfinite(half_width) or half_width <= 0:
+            raise ValueError('Choose a positive metric half-width for sampling the support plane')
+    quality_protocol = 'tabletop-squeeze-relative/v1' if tabletop else 'object-local-first-boundary/v1'
     mode = stages["eval"]["protocol"]
     if (mode, stages["eval"]["mode"]) not in (
-            ("object-local-first-boundary/v1", "quality"), ("six_direction_stability/v1", "stability")):
+            (quality_protocol, "quality"), ("six_direction_stability/v1", "stability")):
         raise ValueError("Evaluation mode and protocol differ")
     score = stages["eval"].get("score")
-    if (mode, score) not in (("object-local-first-boundary/v1", "softmin_equal_t2_v1"),
+    if (mode, score) not in ((quality_protocol, "softmin_equal_t2_v1"),
                              ("six_direction_stability/v1", None)):
         raise ValueError(f"Unsupported evaluation and score: {mode}, {score}")
     execution = config["execution"]
@@ -126,7 +141,12 @@ def load_config(path, objects=None):
         scene.setdefault("split", catalog.get("split"))
         if not scene["dataset"] or "/" in scene["dataset"] or scene["dataset"] in (".", ".."):
             raise ValueError("Scene asset and roster require a dataset identity")
-        for field in ("scene", "mesh"):
+        if tabletop:
+            from ..tabletop.scenes import bind_poses
+            bind_poses(scene, catalog_path.parent)
+        elif 'poses' in scene:
+            raise ValueError('Stable poses require a Tabletop configuration')
+        for field in (('mesh',) if tabletop else ('scene','mesh')):
             scene[field] = str((catalog_path.parent / scene[field]).absolute())
         scenes.append(scene)
     recipe_path = referenced_file(base, assets["native_recipe"])
@@ -143,11 +163,17 @@ def load_config(path, objects=None):
         for ref in (assets["hand"]["spec"], stages["init"]["checkpoint"]):
             ref["path"] = str((base / ref["path"]).resolve(strict=True))
     config["output"]["directory"] = str((base / config["output"]["directory"]).resolve())
-    if mode == "object-local-first-boundary/v1":
+    if mode == quality_protocol:
         expected = dict(physics_dt_s=.004, sample_every_steps=5, seconds_to_mg=.25,
                         limit_mg=16., translation_threshold_m=.02, rotation_threshold_deg=10.,
                         rotation_metric="shortest_rotation", force_axes="fixed_object_xyz",
                         gravity_m_s2=9.8, axis_order=["+X","-X","+Y","-Y","+Z","-Z"])
+        if tabletop:
+            expected.update(translation_threshold_m=.05,rotation_threshold_deg=15.,force_axes='world_xyz',
+                            reference='squeeze_hand_relative',lift_m=.1)
+            threshold = stages['eval']['pregrasp_penetration_m']
+            if not isinstance(threshold,(float,int)) or not 0 <= threshold < 1:
+                raise ValueError('Invalid metric pregrasp penetration threshold')
         if any(stages["eval"].get(k) != value for k, value in expected.items()):
             raise ValueError("Ramp configuration disagrees with its protocol version")
     if len(set(execution["devices"])) != len(execution["devices"]):
@@ -164,7 +190,7 @@ def load_config(path, objects=None):
             raise FileNotFoundError(f'Missing shared hand template: {family}')
     if int(stages["refine"]["template_count"]) != len(recipe["families"]):
         raise ValueError("Unexpected native template inventory")
-    if init != 'model_guided' or mode != 'object-local-first-boundary/v1':
+    if init != 'model_guided' or mode != quality_protocol:
         raise ValueError("Floating F1 requires model-guided init and six-axis quality evaluation")
     if execution['scenes_per_group'] != 1:
         raise ValueError("Floating F1 schedules one object and scale per task")

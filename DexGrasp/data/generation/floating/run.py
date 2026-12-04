@@ -144,7 +144,7 @@ def generate_resolved(cfg, scenes, recipe, output, evaluation_source=None):
                     source_publication=source_index, implementation=package_identity())
     identity = hashlib.sha256(encode(manifest)).hexdigest()
     manifest['identity'] = identity
-    with lock(root/'run.lock', True):
+    with lock(root/'run.lock', True) as run_lock:
         path = root/'manifest.json'
         if path.exists() and json.loads(path.read_text()) != manifest:
             raise ValueError('Run identity differs from existing manifest')
@@ -154,7 +154,7 @@ def generate_resolved(cfg, scenes, recipe, output, evaluation_source=None):
             raise RuntimeError(f'Production stopped; inspect {root}/alarm.json')
         sealed = next((root/name for name in ('complete.json','partial.json') if (root/name).exists()), None)
         if sealed is None and not all(accounted_for(root, s) for s in scenes):
-            launch_workers(cfg, scenes, recipe, root, identity)
+            launch_workers(cfg, scenes, recipe, root, identity, run_lock.fileno())
         entries = [committed(root, scene, identity) for scene in scenes]
         index = dict(identity=identity, artifacts=entries)
         if sealed and json.loads(sealed.read_text()) != index:
@@ -166,7 +166,7 @@ def generate_resolved(cfg, scenes, recipe, output, evaluation_source=None):
                     cpu_pending=sum(e.get('pending', 0) for e in entries), output=str(root), resumed=bool(sealed))
 
 
-def launch_workers(cfg, scenes, recipe, root, identity):
+def launch_workers(cfg, scenes, recipe, root, identity, run_fd):
     source = Path(__file__).resolve().parents[4]
     execution = cfg['execution']
     devices = execution['devices']
@@ -218,7 +218,8 @@ def launch_workers(cfg, scenes, recipe, root, identity):
             if (root/'alarm.json').exists():
                 return
             name = cmd[-1] + '-' + str(attempt)
-            result = subprocess.run([*cmd[:-1], name])
+            result = subprocess.run([*cmd[:-1], name], pass_fds=(run_fd,),
+                                    env=dict(os.environ, DEXGRASP_RUN_LOCK_FD=str(run_fd)))
             if result.returncode == 0:
                 return
             attempt_dir = runtime/'runs'/name

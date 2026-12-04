@@ -73,7 +73,19 @@ class Pool:
         try:
             with self.transaction() as db:
                 settings = db.execute('SELECT * FROM settings').fetchone()
+                alarmed = set()
                 for row in db.execute("SELECT * FROM tasks WHERE state='running' ORDER BY round,rank"):
+                    output = self.root/'runs'/str(row['round'])/row['scene']
+                    if (output/'alarm.json').is_file():
+                        alarmed.add(row['scene'])
+                        continue
+                    # A former coordinator may have exited while its GPU guard
+                    # still owns the run. Let that worker finish publication.
+                    if (output/'run.lock').exists():
+                        try:
+                            lock(output/'run.lock', True).close()
+                        except BlockingIOError:
+                            continue
                     try:
                         held = lock(self.locks / row['scene'], True)
                     except BlockingIOError:
@@ -87,10 +99,12 @@ class Pool:
                         (SELECT 1 FROM tasks r WHERE r.scene=t.scene AND r.state='running')
                         ORDER BY round,rank LIMIT 1""").fetchone()
                     if row:
-                        held = lock(self.locks / row['scene'], True)
+                        held = lock(self.locks / row['scene'])
                         task = dict(row, generation=settings['active'])
                         db.execute("UPDATE tasks SET state='running',generation=? WHERE round=? AND scene=?",
                                    (task['generation'],task['round'],task['scene']))
+                if task is None and alarmed and len(alarmed)==db.execute('SELECT count(*) FROM scenes').fetchone()[0]:
+                    raise RuntimeError('All pool scenes have run alarms; inspect the guard receipts')
                 if task:
                     config, recipe = db.execute('SELECT config,recipe FROM generations WHERE id=?',
                                                 (task['generation'],)).fetchone()

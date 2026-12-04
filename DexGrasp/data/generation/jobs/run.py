@@ -91,7 +91,10 @@ def main(argv=None):
           if admission['reason']:
               (out/'result.json').write_text(json.dumps(dict(status='FAIL', stop_reason=admission['reason'], gpu_worker_started=False)))
               raise RuntimeError('Resource admission: ' + admission['reason'])
-      child=subprocess.Popen(cmd,cwd=ROOT,env=env,stdout=log,stderr=subprocess.STDOUT,start_new_session=True,pass_fds=tuple(f.fileno() for f in locks))
+      inherited = tuple(f.fileno() for f in locks)
+      if worker_name == 'floating_worker.py' and 'DEXGRASP_RUN_LOCK_FD' in env:
+       inherited += (int(env.pop('DEXGRASP_RUN_LOCK_FD')),)
+      child=subprocess.Popen(cmd,cwd=ROOT,env=env,stdout=log,stderr=subprocess.STDOUT,start_new_session=True,pass_fds=inherited)
       (out/'process.json').write_text(json.dumps({'pid':child.pid,'pgid':child.pid,'start_ticks':Path(f'/proc/{child.pid}/stat').read_text().split(')')[-1].split()[19]})+'\n')
       identity_deadline=time.monotonic()+40
       while not (out/'pid-identity.json').exists() and child.poll() is None and time.monotonic()<identity_deadline:time.sleep(.1)

@@ -31,3 +31,34 @@ class RotationTest(unittest.TestCase):
                 pool.finish(recovered, {})
             with self.assertRaises(ValueError):
                 pool.activate(dict(model=2,sampling=sampling), scenes[:1], {}, 8)
+
+    def test_coordinator_exit_leaves_old_generation_recoverable(self):
+        import multiprocessing
+        import os
+        from pathlib import Path
+        from DexGrasp.data.generation.floating.run import lock
+        with tempfile.TemporaryDirectory() as directory:
+            pool = Pool(directory,'floating')
+            scenes = [dict(dataset='train',object_id='x',scale_code='005')]
+            first = pool.activate(dict(model='A',sampling={}),scenes,{},4)
+            def interrupt():
+                with pool.claim() as task:
+                    output = pool.root/'runs'/'1'/task['scene']
+                    output.mkdir(parents=True)
+                    (output/'progress').write_text('candidate-17')
+                    os._exit(13)
+            proc = multiprocessing.get_context('fork').Process(target=interrupt)
+            proc.start()
+            proc.join(5)
+            self.assertEqual(proc.exitcode,13)
+            pool.activate(dict(model='B',sampling={}),scenes,{},4)
+            output, = (pool.root/'runs'/'1').iterdir()
+            with lock(output/'run.lock'):
+                with pool.claim() as busy:
+                    self.assertIsNone(busy)
+            with pool.claim() as resumed:
+                self.assertEqual(resumed['generation'],first)
+                self.assertEqual((output/'progress').read_text(),'candidate-17')
+                pool.finish(resumed,{})
+            with pool.claim() as new:
+                self.assertEqual((new['config']['model'],new['round']),('B',2))

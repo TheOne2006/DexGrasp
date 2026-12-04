@@ -35,7 +35,7 @@ def _decode(job):
     grasp = None
     try:
         for name, generated in zip(('pregrasp', 'grasp', 'squeeze'), keypoints, strict=True):
-            pose = decode_keypoints(generated, _hand, direction)
+            pose = decode_keypoints(generated, _hand, direction, enforce_joint_limits=True)
             error = float(pose['reconstruction_error_m'])
             stage = dict(ik_success=bool(pose['ik_success']),
                          joint_limits_valid=bool(pose['joint_limits_valid']),
@@ -77,7 +77,7 @@ def _decode_admitted(job):
     for index, (name, generated) in enumerate(zip(('pregrasp', 'grasp', 'squeeze'), keypoints, strict=True)):
         stage = row['stages'][name] = {}
         try:
-            pose = decode_keypoints(generated, _hand, direction)
+            pose = decode_keypoints(generated, _hand, direction, enforce_joint_limits=True)
             stage.update({k: bool(pose[k]) for k in ('ik_success', 'optimizer_success', 'joint_limits_valid')})
             for field in ('reconstruction_error_m', 'palm_registration_error_m'):
                 value = float(pose[field])

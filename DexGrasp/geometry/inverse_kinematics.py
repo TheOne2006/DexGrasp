@@ -1,4 +1,4 @@
-"""Proper rigid registration followed by unconstrained finger IK; no physical-success claim."""
+"""Proper rigid registration followed by finger IK with optional joint bounds; no physical-success claim."""
 import numpy as np
 from DexGrasp.geometry.direction import hand_direction
 
@@ -20,7 +20,7 @@ def rigid_registration(template, observed):
     return rotation, translation, float(error)
 
 
-def decode_keypoints(keypoints_m, hand, direction, *, q_initial=None, tolerance_m=0.003, max_nfev=100):
+def decode_keypoints(keypoints_m, hand, direction, *, q_initial=None, tolerance_m=0.003, max_nfev=100, enforce_joint_limits=False):
     from scipy.optimize import least_squares
     k = np.asarray(keypoints_m, float)
     if k.shape != (21, 3) or not np.isfinite(k).all():
@@ -34,9 +34,12 @@ def decode_keypoints(keypoints_m, hand, direction, *, q_initial=None, tolerance_
     initial = (hand.lower+hand.upper)/2 if q_initial is None else np.asarray(q_initial, float)
     if initial.shape != (22,) or not np.isfinite(initial).all():
         raise ValueError('22 finite initial joint angles required')
+    if enforce_joint_limits and ((initial < hand.lower).any() or (initial > hand.upper).any()):
+        raise ValueError('IK initial joint angles outside limits')
+    bounds = (hand.lower, hand.upper) if enforce_joint_limits else (-np.inf, np.inf)
     result = least_squares(lambda q: (hand.fk(q)[fingers]-target_local[fingers]).ravel(), initial,
                            jac=lambda q: hand.fk(q, jacobian=True)[1][fingers].reshape(-1, 22),
-                           max_nfev=max_nfev,
+                           bounds=bounds, max_nfev=max_nfev,
                            ftol=1e-9, xtol=1e-9, gtol=1e-9)
     rebuilt = hand.world_keypoints(rotation, translation, result.x)
     error = float(np.sqrt(np.mean(np.sum((rebuilt-k)**2, -1))))

@@ -93,6 +93,22 @@ class GeometryTests(unittest.TestCase):
         np.testing.assert_allclose(result['reconstructed_keypoints'], points, atol=1e-9)
         self.assertFalse(result['joint_limits_valid'])
 
+    def test_floating_init_fits_outside_squeeze_targets_within_joint_limits(self):
+        from unittest.mock import patch
+        from DexGrasp.data.generation.floating.init import candidate_ik
+
+        self.hand.spec['official_from_grasp_rotation'] = np.eye(3)
+        q = (self.hand.lower + self.hand.upper) / 2
+        grasp = self.hand.fk(q)
+        q[0] = self.hand.upper[0] + .2
+        squeeze = self.hand.fk(q)
+        job = ('candidate', [grasp, grasp, squeeze], [0, 0, 1], np.eye(3), np.zeros(3))
+        with patch.object(candidate_ik, '_hand', self.hand, create=True):
+            _, row, pose = candidate_ik._decode_admitted(job)
+        self.assertTrue(row['stages']['squeeze']['joint_limits_valid'])
+        self.assertEqual(row['admission_reasons'], [])
+        self.assertIsNotNone(pose)
+
     def test_float32_joint_limit_roundoff_is_not_false_violation(self):
         self.hand.upper[:] = .3
         self.assertTrue(self.hand.in_limits(np.full(22, .3, np.float32)))

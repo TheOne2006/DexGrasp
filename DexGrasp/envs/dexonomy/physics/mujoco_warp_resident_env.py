@@ -292,8 +292,11 @@ class ResidentRefinementBatch:
         self.d.mocap_quat.assign(qpos[:, None, 3:7])
         self.d.qvel.zero_()
         self.d.ctrl.assign(qpos[:, 7:self.hand_nq] @ self.host._hand_qpos2ctrl_mat[:, 6:].T)
-        self._margin(float(self.cfg.op.pregrasp.cdist))
-        self._forward()
+        if self.cfg.get("init_kinematics_only", False):
+            mjw.fwd_kinematics(self.m, self.d)
+        else:
+            self._margin(float(self.cfg.op.pregrasp.cdist))
+            self._forward()
         self._memory_audit('after_initial_forward')
         self._errors()
         self._check()
@@ -446,9 +449,13 @@ class ResidentRefinementBatch:
             k.copy_world_array(self.newly_done, self.hh, self.saved_hh),
             k.copy_world_array(self.newly_done, self.ho, self.saved_ho)))
         started = time.perf_counter()
+        ramp = int(self.cfg.get("opening_ramp_steps", 0))
+        trim = bool(self.cfg.get("retire_finished_pregrasps", False))
+        if not 0 <= ramp <= cfg.step:
+            raise ValueError("opening_ramp_steps exceeds pregrasp iteration budget")
         for iteration in range(int(cfg.step)):
             self._enqueue("pregrasp_margin", lambda: wp.launch(k.prepare_pregrasp_margin,
-                self.nworld, inputs=[self.active, iteration, int(cfg.step), float(cfg.cdist), self.margins, self.query]))
+                self.nworld, inputs=[self.active, iteration, int(cfg.step), float(cfg.cdist), self.margins, self.query, ramp, trim]))
             self._set_margin_array()
             self._summary()
             self._launch("pregrasp_control")
@@ -460,6 +467,8 @@ class ResidentRefinementBatch:
                 self.ho, float(cfg.filter.collision.hh_thre), float(cfg.filter.collision.ho_thre),
                 iteration, int(cfg.step), self.newly_done, self.iterations]))
             self._launch("pregrasp_snapshot")
+            if trim and iteration % 2 == 0 and iteration + 1 >= ramp and not self.active.numpy().any():
+                break
         self._check()
         self.timings["pregrasp_loop_wall_s"] = time.perf_counter() - started
         self._copy(self.saved, to_saved=False)

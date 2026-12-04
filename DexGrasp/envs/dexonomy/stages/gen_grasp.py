@@ -105,17 +105,21 @@ class AdjustmentOnlyFilter(GraspFilter):
         wrench, error = ContactQP(miu_coef=cfg.miu_coef).solve(
             ho["pos"], ho["normal"], ext_wrench, ext_center
         )
+        return self.apply_qp_result(ho, wrench, error, cfg.thre, self.diagnostics)
+
+    @staticmethod
+    def apply_qp_result(ho, wrench, error, threshold, diagnostics):
         finite_error = bool(np.isfinite(error))
-        self.diagnostics["qp_error"] = float(error) if finite_error else None
-        self.diagnostics["old_qp_quality_pass"] = bool(wrench is not None and finite_error and error <= cfg.thre)
+        diagnostics["qp_error"] = float(error) if finite_error else None
+        diagnostics["old_qp_quality_pass"] = bool(wrench is not None and finite_error and error <= threshold)
         if wrench is None:
-            self.diagnostics["structural_status"] = "QP_INFEASIBLE_CANNOT_GENERATE_SQUEEZE"
+            diagnostics["structural_status"] = "QP_INFEASIBLE_CANNOT_GENERATE_SQUEEZE"
             return False
         if not finite_error or not np.isfinite(wrench).all():
-            self.diagnostics["structural_status"] = "QP_NONFINITE_CANNOT_GENERATE_SQUEEZE"
+            diagnostics["structural_status"] = "QP_NONFINITE_CANNOT_GENERATE_SQUEEZE"
             return False
         ho["wrench"] = 10 * wrench
-        self.diagnostics["structural_status"] = "FINITE_QP_SQUEEZE_EXECUTABLE"
+        diagnostics["structural_status"] = "FINITE_QP_SQUEEZE_EXECUTABLE"
         return True
 
 

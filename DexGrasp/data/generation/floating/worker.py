@@ -4,6 +4,7 @@ from dataclasses import asdict
 import numpy as np
 from omegaconf import OmegaConf
 
+from .timing import stage
 from .capacity import stage_limits
 from .config import verify
 from .recovery import Progress, SceneInputError, isolate_batches, pack, simulation_fault, unpack
@@ -35,6 +36,7 @@ def make_bank(factory):
         raise SceneInputError(str(error)) from error
 
 
+@stage("refine")
 def refine_scene(config, scene, recipe, initializer, journal, limit):
     from DexGrasp.envs.dexonomy.stages.contact_projection import ContactProjector
     from DexGrasp.envs.dexonomy.stages.gen_grasp_warp_resident import MixedRefinementCache, refine_grasp_batch_mixed
@@ -103,6 +105,7 @@ def refine_scene(config, scene, recipe, initializer, journal, limit):
         cache.close_traditional_qp_pool()
 
 
+@stage("eval")
 def evaluate_scene(scene, recipe, journal, limit):
     from DexGrasp.envs.dexonomy.stages.eval_floating_ramp import evaluate_direction_batch
     from DexGrasp.envs.dexonomy.stages.floating_force_ramp import AXIS_ORDER, DirectionResult, softmin_score
@@ -146,6 +149,7 @@ def evaluate_scene(scene, recipe, journal, limit):
     journal.save()
 
 
+@stage("prepare_and_publish")
 def produce(config, scene, recipe, initializer, root, identity, owner, source=None):
     import torch
     from .records import atomic_json, scene_key, scene_path, read_scene

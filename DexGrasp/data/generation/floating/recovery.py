@@ -5,6 +5,7 @@ import json
 
 import numpy as np
 
+from .timing import stage
 from .records import atomic_json, scene_key
 
 
@@ -52,6 +53,7 @@ class Progress:
             if (self.state['run_identity'], self.state['scene_id']) != (identity, scene_key(scene)):
                 raise ValueError('Foreign progress checkpoint')
 
+    @stage("progress_write")
     def save(self):
         atomic_json(self.path, self.state)
 

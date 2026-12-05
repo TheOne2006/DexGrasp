@@ -99,6 +99,12 @@ def load_config(path, objects=None):
                              ("six_direction_stability/v1", None)):
         raise ValueError(f"Unsupported evaluation and score: {mode}, {score}")
     execution = config["execution"]
+    if type(execution.get("stage_timings", False)) is not bool:
+        raise ValueError("stage_timings must be boolean")
+    if type(execution.get("resident_worker", False)) is not bool:
+        raise ValueError("resident_worker must be boolean")
+    if execution.get("resident_worker") and tabletop:
+        raise ValueError("resident_worker currently supports Floating only")
     if type(execution.get("quarantine_refine_capacity", False)) is not bool:
         raise ValueError("quarantine_refine_capacity must be boolean")
     execution["gpu_lock_dir"] = str((base / execution["gpu_lock_dir"]).resolve())

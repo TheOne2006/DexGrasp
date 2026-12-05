@@ -10,6 +10,7 @@ import subprocess
 import sys
 import uuid
 
+from .timing import record
 from .config import load_config, sha256
 from .records import atomic_json, encode, scene_key, scene_path
 from .recovery import SceneInputError
@@ -38,7 +39,7 @@ def package_identity():
     return hashlib.sha256(encode(runtime_hashes(Path(__file__).resolve().parents[4], worker='floating_worker.py'))).hexdigest()
 
 
-def process_scenes(config, scenes, recipe, root, identity, owner):
+def process_scenes(config, scenes, recipe, root, identity, owner, initializer_factory=None):
     from .init.model_guided import ModelGuidedInit
     from .worker import produce
     source = config.get('evaluation_source')
@@ -54,12 +55,15 @@ def process_scenes(config, scenes, recipe, root, identity, owner):
                 claim = lock(root/'claims'/key, True)
             except BlockingIOError:
                 continue
-            with claim:
+            with claim, record(root, config.get('execution', {}).get('stage_timings', False)):
                 if accounted_for(root, scene):
                     continue
                 if not source and initializer is None:
-                    initializer = ModelGuidedInit(config)
-                    lifetime.callback(initializer.close)
+                    if initializer_factory is None:
+                        initializer = ModelGuidedInit(config)
+                        lifetime.callback(initializer.close)
+                    else:
+                        initializer = initializer_factory(config)
                 current = root/'active'/(owner['gpu_uuid']+'.json')
                 atomic_json(current, dict(scene=scene, run_identity=identity, owner=owner))
                 try:
@@ -113,7 +117,7 @@ def generate(path, output=None, objects=None, evaluation_source=None):
     return generate_resolved(cfg, scenes, recipe, output or cfg['output']['directory'], evaluation_source)
 
 
-def generate_resolved(cfg, scenes, recipe, output, evaluation_source=None):
+def generate_resolved(cfg, scenes, recipe, output, evaluation_source=None, *, scene_launcher=None):
     root = Path(output).resolve()
     root.mkdir(parents=True, exist_ok=True)
     (root/'claims').mkdir(exist_ok=True)
@@ -154,7 +158,8 @@ def generate_resolved(cfg, scenes, recipe, output, evaluation_source=None):
             raise RuntimeError(f'Production stopped; inspect {root}/alarm.json')
         sealed = next((root/name for name in ('complete.json','partial.json') if (root/name).exists()), None)
         if sealed is None and not all(accounted_for(root, s) for s in scenes):
-            launch_workers(cfg, scenes, recipe, root, identity, run_lock.fileno())
+            launch = scene_launcher or launch_workers
+            launch(cfg, scenes, recipe, root, identity, run_lock.fileno())
         entries = [committed(root, scene, identity) for scene in scenes]
         index = dict(identity=identity, artifacts=entries)
         if sealed and json.loads(sealed.read_text()) != index:
@@ -166,7 +171,7 @@ def generate_resolved(cfg, scenes, recipe, output, evaluation_source=None):
                     cpu_pending=sum(e.get('pending', 0) for e in entries), output=str(root), resumed=bool(sealed))
 
 
-def launch_workers(cfg, scenes, recipe, root, identity, run_fd):
+def guard_commands(cfg, root, request_data):
     source = Path(__file__).resolve().parents[4]
     execution = cfg['execution']
     devices = execution['devices']
@@ -189,7 +194,7 @@ def launch_workers(cfg, scenes, recipe, root, identity, run_fd):
     invocation = uuid.uuid4().hex
     # All guard processes read one immutable request. Keep it separate from final artifacts.
     request = runtime/(invocation+'.json')
-    atomic_json(request, dict(config=cfg, scenes=scenes, recipe=recipe, root=str(root), identity=identity))
+    atomic_json(request, request_data)
     request_sha = sha256(request)
     commands = []
     for rank, gpu in enumerate(devices):
@@ -211,6 +216,13 @@ def launch_workers(cfg, scenes, recipe, root, identity, run_fd):
                     host_memory_policy=execution.get('host_memory_policy', 'clean_inactive_file_v2'),
                     cache_aware_memory=True, archive_runtime=False))
         commands.append([sys.executable, '-m', 'DexGrasp.data.generation.jobs.run', str(spec),'--name',invocation+'-'+gpu_uuid])
+    return runtime, commands
+
+
+def launch_workers(cfg, scenes, recipe, root, identity, run_fd):
+    request = dict(config=cfg, scenes=scenes, recipe=recipe, root=str(root), identity=identity)
+    runtime, commands = guard_commands(cfg, root, request)
+
     def supervise(cmd):
         spec = json.loads(Path(cmd[3]).read_text())
         gpu = spec['gpu_uuid']

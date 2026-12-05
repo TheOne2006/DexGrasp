@@ -94,6 +94,8 @@ def main(argv=None):
       inherited = tuple(f.fileno() for f in locks)
       if worker_name == 'floating_worker.py' and 'DEXGRASP_RUN_LOCK_FD' in env:
        inherited += (int(env.pop('DEXGRASP_RUN_LOCK_FD')),)
+      if worker_name == 'floating_worker.py' and 'DEXGRASP_RESIDENT_FD' in env:
+       inherited += (int(env['DEXGRASP_RESIDENT_FD']),)
       child=subprocess.Popen(cmd,cwd=ROOT,env=env,stdout=log,stderr=subprocess.STDOUT,start_new_session=True,pass_fds=inherited)
       (out/'process.json').write_text(json.dumps({'pid':child.pid,'pgid':child.pid,'start_ticks':Path(f'/proc/{child.pid}/stat').read_text().split(')')[-1].split()[19]})+'\n')
       identity_deadline=time.monotonic()+40

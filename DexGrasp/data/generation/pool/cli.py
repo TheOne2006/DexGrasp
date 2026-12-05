@@ -1,5 +1,6 @@
 """Activate an immutable producer generation or lease work across successive rounds."""
 import argparse
+from contextlib import ExitStack
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from itertools import count
 import json
@@ -28,18 +29,28 @@ def run(pool, execution, limit=None):
     tickets = count()
     def worker(rank, gpu):
         finished = 0
-        while limit is None or next(tickets) < limit:
-            while True:
-                with pool.claim() as task:
-                    if task is not None:
-                        cfg = task['config']
-                        cfg['execution'] = dict(execution, devices=[gpu], worker_cpus=cpus[rank*width:(rank+1)*width])
-                        output = pool.root/'runs'/str(task['round'])/task['scene']
-                        publication = generate_resolved(cfg, [task['binding']], task['recipe'], output)
-                        pool.finish(task, publication)
-                        finished += 1
-                        break
-                time.sleep(1)
+        with ExitStack() as stack:
+            resident = None
+            if execution.get('resident_worker'):
+                from .resident import Resident
+                resident = Resident()
+                stack.callback(resident.close)
+            while limit is None or next(tickets) < limit:
+                while True:
+                    with pool.claim() as task:
+                        if task is not None:
+                            cfg = task['config']
+                            cfg['execution'] = dict(execution, devices=[gpu], worker_cpus=cpus[rank*width:(rank+1)*width])
+                            output = pool.root/'runs'/str(task['round'])/task['scene']
+                            launcher = resident.for_generation(task['generation']) if resident else None
+                            publication = generate_resolved(cfg, [task['binding']], task['recipe'], output,
+                                                            scene_launcher=launcher)
+                            pool.finish(task, publication)
+                            finished += 1
+                            break
+                    if resident:
+                        resident.close()
+                    time.sleep(1)
         return finished
     with ThreadPoolExecutor(max_workers=len(devices)) as executor:
         jobs = [executor.submit(worker, rank, gpu) for rank,gpu in enumerate(devices)]

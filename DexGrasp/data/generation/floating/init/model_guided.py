@@ -10,6 +10,7 @@ from DexGrasp.geometry.mesh import sample_surface
 from DexGrasp.models.checkpoint import load_model
 from DexGrasp.inference.predict import predict
 from DexGrasp.models.registry import configure_execution
+from ..timing import stage
 from ..config import verify
 from .candidate_ik import create_pool, decode_batch
 
@@ -42,6 +43,7 @@ def load_init_model(init, device):
 
 
 class ModelGuidedInit:
+    @stage("model_and_pool_setup")
     def __init__(self, config):
         self.config = config
         init = config['pipeline']['init']
@@ -56,6 +58,7 @@ class ModelGuidedInit:
     def close(self):
         self.pool.shutdown(wait=True, cancel_futures=True)
 
+    @stage("init_ik_project")
     def __call__(self, scene, candidate_ids, directions, seeds, point_seed, projector):
         directions = np.asarray(directions, dtype=np.float32)
         if (len(set(candidate_ids)) != len(candidate_ids) or len(seeds) != len(candidate_ids)

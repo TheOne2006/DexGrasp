@@ -37,11 +37,15 @@ def main():
     if config['assets'].get('minkowski_source'):
         sys.path.append(config['assets']['minkowski_source'])
     from DexGrasp.data.generation.floating.run import process_scenes, package_identity
+    owner = {name:receipt[name] for name in ('gpu_uuid','local_pid','host_pid','start_ticks')}
+    owner['guard_receipt'] = os.environ['DEXONOMY_PID_RECEIPT']
+    if request.get('resident'):
+        from DexGrasp.data.generation.pool.resident import serve
+        serve(request, owner)
+        return
     manifest = json.loads((Path(request['root'])/'manifest.json').read_text())
     if manifest['identity'] != request['identity'] or manifest['implementation'] != package_identity():
         raise RuntimeError("Worker source or request differs from the run manifest")
-    owner = {name:receipt[name] for name in ('gpu_uuid','local_pid','host_pid','start_ticks')}
-    owner['guard_receipt'] = os.environ['DEXONOMY_PID_RECEIPT']
     process_scenes(config,request['scenes'],request['recipe'],Path(request['root']),request['identity'],owner)
 
 

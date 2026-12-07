@@ -232,7 +232,8 @@ def _replay_rows(request, indexed, backend, batch_size, cache_dir, cache_scope, 
     return [i for i, _ in indexed], rows, hits
 
 
-def evaluate(request, *, backend='cpu', batch_size=6, cpu_workers=None, result_cache=None):
+def evaluate(request, *, backend='cpu', batch_size=None, cpu_workers=None, result_cache=None,
+             scene_batch_size=8, candidate_chunk_size=1024, checkpoint_dir=None, capacities=None, progress=None):
     import importlib.metadata
     import math
     import multiprocessing
@@ -240,10 +241,19 @@ def evaluate(request, *, backend='cpu', batch_size=6, cpu_workers=None, result_c
     from DexGrasp.data.generation.provenance import runtime_hashes
     from DexGrasp.envs.dexonomy.util.cpu_slots import detect_available_cpu_slots
     from DexGrasp.envs.runtime import check_cpu_runtime, require_mixed_warp
+    if batch_size is None:
+        batch_size = 64 if backend == 'warp' and request['protocol'] == 'tabletop' else 6
     if backend not in ('cpu', 'warp') or batch_size < 1 or (cpu_workers is not None and cpu_workers < 1):
         raise ValueError('invalid backend, batch size or CPU worker count')
     if backend == 'warp' and (cpu_workers is not None or result_cache is not None):
         raise ValueError('CPU workers and result cache require the CPU backend')
+    if backend == 'warp' and request['protocol'] == 'tabletop':
+        from .prediction_tabletop import evaluate as evaluate_tabletop
+        return evaluate_tabletop(request, backend=backend, batch_size=batch_size,
+            scene_batch_size=scene_batch_size, candidate_chunk_size=candidate_chunk_size,
+            checkpoint_dir=checkpoint_dir, capacities=capacities, progress=progress)
+    if checkpoint_dir is not None:
+        raise ValueError('chunk checkpoints require the Tabletop Warp backend')
     check_cpu_runtime()
     if backend == 'warp':
         require_mixed_warp()
@@ -290,7 +300,7 @@ def evaluate(request, *, backend='cpu', batch_size=6, cpu_workers=None, result_c
             collect(pool.map(_evaluate_group, jobs))
     measured = sum(r['physical_success'] is not None for r in rows)
     return dict(schema='dexgrasp-physics-result/v1', decoded_sha256=request['decoded_sha256'],
-                protocol=('tabletop-noslip0/v2' if request['protocol']=='tabletop' else 'floating-noslip0/v1'), backend=backend,
+                protocol=('tabletop-noslip0/v3' if request['protocol']=='tabletop' else 'floating-noslip0/v1'), backend=backend,
                 **({'selection_sha256': request['selection_sha256']} if 'selection_sha256' in request else {}),
                 control_source=request['control_source'], results=rows,
                 counts={s: sum(r['status'] == s for r in rows) for s in ('success','failure','invalid_input','simulation_error')},
@@ -307,7 +317,10 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('request'); p.add_argument('--output', required=True)
     p.add_argument('--backend', choices=('cpu','warp'), default='cpu')
-    p.add_argument('--batch-size', type=int, default=6)
+    p.add_argument('--batch-size', type=int, help='World limit: default 64 for GPU Tabletop, 6 otherwise')
+    p.add_argument('--scene-batch-size', type=int, default=8)
+    p.add_argument('--candidate-chunk-size', type=int, default=1024)
+    p.add_argument('--checkpoint-dir', help='Verified completed Tabletop GPU chunks; errors are retried')
     p.add_argument('--cpu-workers', type=int, help='CPU replay processes (default: auto, bounded by CPU quota)')
     p.add_argument('--result-cache', help='Directory for verified completed CPU candidate replays')
     p.add_argument('--three-pose-config', help='Use the same versioned floating controller and evaluator as generation')
@@ -321,16 +334,18 @@ def main():
         if not a.trusted_scenes:
             p.error('existing Dexonomy scenes use pickle; pass --trusted-scenes only for trusted local assets')
         if a.three_pose_config:
-            if a.backend != 'warp' or a.cpu_workers is not None or a.result_cache is not None:
+            if a.backend != 'warp' or a.cpu_workers is not None or a.result_cache is not None or a.checkpoint_dir is not None:
                 p.error('Three-pose production replay requires --backend warp')
             from omegaconf import OmegaConf
             from DexGrasp.evaluation.replay_recipe import load_config
             config, _, recipe = load_config(a.three_pose_config)
             result = evaluate_three_pose_predictions(request, OmegaConf.create(recipe['eval_config']),
-                config['pipeline']['eval']['protocol'], a.batch_size)
+                config['pipeline']['eval']['protocol'], a.batch_size or 6)
         else:
             result = evaluate(request, backend=a.backend, batch_size=a.batch_size,
-                              cpu_workers=a.cpu_workers, result_cache=a.result_cache)
+                              cpu_workers=a.cpu_workers, result_cache=a.result_cache,
+                              scene_batch_size=a.scene_batch_size, candidate_chunk_size=a.candidate_chunk_size,
+                              checkpoint_dir=a.checkpoint_dir, progress=lambda row: print(json.dumps(row), flush=True))
     result['request_sha256'] = hashlib.sha256(Path(a.request).read_bytes()).hexdigest()
     import numpy as np
     def serial(value):

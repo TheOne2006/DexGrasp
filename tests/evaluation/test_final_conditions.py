@@ -68,7 +68,7 @@ class FinalConditions(unittest.TestCase):
                     ok = j == 99
                     rows.append(dict(sample_index=i, candidate_index=int(j), physical_success=bool(ok),
                                      status="success" if ok else "failure"))
-            report = dict(schema="dexgrasp-physics-result/v1", protocol="tabletop-noslip0/v2",
+            report = dict(schema="dexgrasp-physics-result/v1", protocol="tabletop-noslip0/v3",
                           selection_sha256=sha256(selected), results=rows)
             path = root / "physics.json"
             path.write_text(json.dumps(report))
@@ -83,3 +83,8 @@ class FinalConditions(unittest.TestCase):
             metrics = summarize_candidates(selected, [path])
             self.assertIsNone(metrics["top1_gsr"]["rate"])
             self.assertEqual(metrics["top10_osr_at_10"]["missing"], 1)
+
+            report["protocol"] = "tabletop-noslip0/v2"
+            path.write_text(json.dumps(report))
+            with self.assertRaisesRegex(ValueError, "current Final physics protocol"):
+                summarize_candidates(selected, [path])

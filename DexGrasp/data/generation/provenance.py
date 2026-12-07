@@ -25,7 +25,7 @@ def runtime_files(root, *, worker=None):
         ))
         paths.update((root / "DexGrasp/geometry").glob("*.py"))
     if worker == "prediction_worker.py":
-        paths.update(root / "DexGrasp/evaluation" / name for name in ("prediction_eval.py", "replay_recipe.py", "replay_cache.py"))
+        paths.update(root / "DexGrasp/evaluation" / name for name in ("prediction_eval.py", "prediction_tabletop.py", "prediction_multigpu.py", "replay_recipe.py", "replay_cache.py"))
     if worker == "diversity_worker.py":
         diversity = root / "DexGrasp/evaluation/diversity"
         paths.update(diversity.glob("*.py"))

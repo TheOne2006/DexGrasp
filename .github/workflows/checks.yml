@@ -67,3 +67,31 @@ jobs:
           python -m pip install numpy==2.2.6 scipy==1.15.3 mujoco==3.17.0 trimesh==4.5.3 rtree==1.4.1
       - name: Check global diversity and native input contract
         run: python -m unittest discover -s tests/evaluation/diversity -p 'test_diversity*.py' -v
+
+  tabletop-replay-checks:
+    runs-on: ubuntu-latest
+    env:
+      CUDA_VISIBLE_DEVICES: ""
+      PYTHONDONTWRITEBYTECODE: "1"
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU Tabletop regression dependencies
+        run: >-
+          python -m pip install numpy==2.2.6 scipy==1.15.3 mujoco==3.17.0
+          trimesh==4.5.3 imageio==2.37.0 transforms3d==0.4.2
+          hydra-core==1.3.2 ruamel.yaml==0.18.10 warp-lang==1.16.0
+      - name: Check contact history, generation, batching, resume and four-rank merge
+        run: >-
+          python -m unittest -v
+          tests.envs.test_tabletop_contacts tests.envs.test_tabletop_replay
+          tests.envs.test_tabletop_generation tests.envs.test_tabletop_kernels
+          tests.envs.test_prediction_workspace tests.evaluation.test_prediction
+          tests.evaluation.test_prediction_batching tests.evaluation.test_prediction_multigpu
+          tests.evaluation.test_cpu_replay_cache tests.evaluation.test_final_conditions

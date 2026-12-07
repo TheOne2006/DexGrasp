@@ -34,7 +34,7 @@ class TabletopSlideFCBatcher:
         if self.closed:raise ValueError('batcher already closed')
         batch=self.pending
         root=Path(self.cfg.get('tabletop_output','output/tabletop-slide-fc/results'))
-        checkpoint=root/'slide-checkpoints-v2'/(digest([x['id'] for x in batch])+'.npy')
+        checkpoint=root/'slide-checkpoints-v3'/(digest([x['id'] for x in batch])+'.npy')
         if batch and self.factory is None:
             from DexGrasp.envs.tabletop.warp import WarpFactory
             self.factory=WarpFactory(self.hosts,capacities={k:int(self.cfg.get('eval_'+k,0)) for k in ('njmax','nconmax','nccdmax')})
@@ -59,13 +59,16 @@ class TabletopSlideFCBatcher:
         by_id={r['candidate_id']:r for r in report['combined']}
         slides={r['candidate_id']:r for r in report['slide']}
         errors={r['source_name']:r for r in report.get('simulation_errors',[])}
+        directions={}
+        for row in report['directions']:
+            directions.setdefault(row['candidate_id'], []).append(row)
         results=[]
         for entry in batch:
             name=entry['id']
             if name in errors:results.append(errors[name]);continue
             ok=by_id[name]['passes']
-            metrics={'slide':slides[name],'directions':[r for r in report['directions'] if r['candidate_id']==name],
-                     'protocol':'tabletop-slide-fc/v2','artifact':str(path),'joint_success':ok}
+            metrics={'slide':slides[name],'directions':directions.get(name, []),
+                     'protocol':'tabletop-slide-fc/v3','artifact':str(path),'joint_success':ok}
             terminal=report['snapshots'].get(name)
             results.append({'source_name':name,'success':ok,'metrics':metrics,
                             'output_data':dict(entry['data'],tabletop_metrics=metrics,tabletop_initial_scene=self.hosts[entry['host_index']].tabletop_identity,

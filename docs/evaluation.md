@@ -12,7 +12,7 @@ Floating 与 Tabletop 分别评测官方 Test 的全部 2,139 个物体（DGN 1,
 
 每个固定条件用 100 个独立噪声生成同一候选池。无放回随机选 10 个和按 CNF 对数似然取前 10 个，分别报告逐候选 GSR 和逐条件 OSR@10；另报似然第一名的 GSR。每个条件的 OSR@10 只看该策略选中的十个候选是否至少成功一次。
 
-Tabletop 从初始 pregrasp 开始，在第一步动力学积分前检查手和桌面。初始手碰桌的候选立即记物理失败。其余候选依次执行 pregrasp → grasp → squeeze → 带重力向上抬升 10 cm，再从同一抬升终态独立执行 ±X、±Y、±Z。手在任何阶段碰桌均失败；允许物体在抓起前由桌面支撑，抬升中离桌后再接触、抬升结束仍接触、六向保持期间再接触均失败。默认以手或物体的碰撞几何到桌面距离 ≤0 m 判接触。候选保留原编号，占用一次尝试。新版预测报告标为 `tabletop-noslip0/v2`。[Tabletop 判定](../DexGrasp/envs/tabletop/protocol.py)
+Tabletop 从初始 pregrasp 开始，在第一步动力学积分前检查手和桌面。初始手碰桌的候选立即记物理失败。其余候选依次执行 pregrasp → grasp → squeeze → 带重力向上抬升 10 cm，再从同一抬升终态独立执行 ±X、±Y、±Z。手在任何阶段碰桌均失败；允许物体在抓起前由桌面支撑，任意阶段离桌后再接触、抬升结束仍接触、六向保持期间再接触均失败。默认以手或物体的碰撞几何到桌面距离 ≤0 m 判接触。候选保留原编号，占用一次尝试。新版预测报告标为 `tabletop-noslip0/v3`。[Tabletop 判定](../DexGrasp/envs/tabletop/protocol.py)
 
 生成条件计划时，`--config` 可覆盖三组毫米端点。NPZ 按官方来源、物体 ID 和物体内条件顺序排列，保存方向 `dirs`、米制深度 `h32`、噪声起始种子 `pool_seed` 和随机十个的池内编号 `random_id`。池内第 j 个候选使用起始种子加 j。两种测试共享条件计划，分别提供各自模型的 CNF 分数与回放结果。[默认配置](../config/test/final_conditions.json)
 
@@ -57,6 +57,8 @@ bash scripts/2026-11-24/evaluate_generated_grasps.sh "$bundle" "$out" 16
 直接采样对 1,039 个物体各取 10 条不同条件，OSR@10 的单位是物体。另一个实验对每条条件取 100 个独立噪声，用 5 步 Euler 和 CNF 对数密度排序后保留十个，其中 G7 的得分是 grasp 与两个条件残差的对数密度之和。先保存完整排名，再对入选项解码和回放。该实验的 OSR@10 单位是条件，直接采样则使用 20 步。比较时同时标明步数、排序预算与统计单位。[生成排行](../scripts/2026-11-24/rank_heldout_candidates.py) · [入选项解码](../scripts/2026-11-24/decode_ranked_heldout.py) · [回放](../scripts/2026-11-24/replay_ranked_heldout.py) · [归档结果与分子分母](../../outputs/2026-11-24/final_unbounded_bench_20261124/评测总表.md)
 
 ## 对新预测执行 Floating 或 Tabletop 回放
+
+GPU Tabletop 已接入原生高速批处理、完整接触历史与四卡调度；配置、v3 变更和旧结果迁移见 [Tabletop 回放说明](tabletop-replay.md)。
 
 `export_request` 将逐候选解码 JSONL、手 XML、22 个关节名、场景路径和显式坐标变换写入 `dexgrasp-physics/v1`。每个场景提供 `world_from_input_R`、`world_from_input_t`、`official_from_decoded_R`。单帧预测另需同一候选的世界坐标 pregrasp 和 squeeze 轨迹及求解来源。三帧预测自带全部阶段。请求绑定 `decoded_sha256`，声明米、弧度和官方手根。米制位置只应用场景旋转与平移，物体尺度在加载场景时施加。[请求接口](../DexGrasp/evaluation/physics_input.py) · [坐标变换](../DexGrasp/geometry/frames.py)
 

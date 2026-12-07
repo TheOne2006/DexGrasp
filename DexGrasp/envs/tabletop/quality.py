@@ -74,7 +74,7 @@ def lift(keys, rows, indices, hosts, factory, threshold):
     for targets in zip(*(p[0] for p in plans),strict=True):
         batch.control(targets)
         batch.step(5,contact=True)
-    closing = batch.flags.numpy()[:,1]
+    closing = batch.contact_counts()[:,1]
     baseline = relative_pose(batch.qpos())
     peak_d = np.zeros(len(pending))
     peak_a = np.zeros(len(pending))
@@ -115,7 +115,7 @@ def ramps(worlds, rows, saved, indices, hosts, factory):
     for step in range(5,LAST_STEP+1,5):
         advance()
         distance, angle = error(baseline,relative_pose(batch.qpos()))
-        touched = batch.flags.numpy()[:,0]
+        touched = batch.contact_counts()[:,0]
         for i,(key, axis) in enumerate(worlds):
             pair = (key, AXIS_ORDER[axis])
             if pair in measured:

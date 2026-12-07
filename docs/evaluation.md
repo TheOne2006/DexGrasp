@@ -87,3 +87,21 @@ scripts/tools/python.sh scripts/2026-11-19/summarize_solved_force.py \
 ```
 
 切换到 `official` 或 `random` 可分别汇总公开测试和随机方向。结果与论文比较时注明手型、执行器、筛选及候选预算。[条件指标](../../outputs/2026-11-18/gsr_osr_200k/conditional/) · [历史验收记录](../../outputs/2026-11-18/gsr_osr_200k/验收报告.md)
+
+### Tabletop Tiny GPU 模型评测
+
+使用与 Floating Tiny 相同的 `conditions.npz`、`observations.npz` 和 200 个测试物体。每个物体绑定资产目录中自己的 `scale011_pose000` 场景，36 个物体系腕轴方向、每条件 100 个噪声和随机十抓编号均来自冻结计划。各模型自行按 CNF 选前十。桌面条件模型在物体系加入真实桌面的采样点和掩码，默认桌面方形区域半宽 0.20 m。模型需要 H32 时读取计划中的条件值。推理、IK 和两项物理测试都使用模型的三帧输出。
+
+```bash
+python -m DexGrasp.evaluation.tiny_gpu --environment tabletop \
+  --checkpoint "$checkpoint" --plan "$plan" --assets "$tiny_assets" \
+  --hand "$hand_spec" --recipe "$native_recipe" --output "$results"
+
+python -m DexGrasp.evaluation.tiny_summary "$results" --plan "$plan"
+```
+
+每个模型和环境使用独立输出目录。`--shards N --shard I` 按物体分片，每个进程使用自己的可见 GPU。验证子集时，两个命令传入相同的 `--objects` 列表。汇总默认要求整份计划都有结果。
+
+Tabletop 沿用生产的 2 mm 初始穿桌检查、带重力提起 10 cm 和六向渐增加力。成功提起的终态派生两套互相独立的测试。固定力按世界 ±X、±Y、±Z 各施加一倍物重，持续 2 秒，每 0.2 秒检查相对 squeeze 终态的手物偏移，达到 50 mm 或 15° 即该向失败。六向全过才计成功。S 使用生产的六向载荷及 softmin。已知提起失败和初始无效均计入尝试，S 只汇总六向载荷完整的抓取。GPU 容量错误先缩批，缺测方向从已保存的提起终态按同一协议转 CPU 补测。
+
+随机十抓和 CNF 前十各报告 GSR（分母为全部入选抓取）、OSR@10（每条件至少一抓成功，分母为全部条件）、未知候选与条件数、S 中位数和可评分比例。完整 Tiny 两组各有 72,000 抓、7,200 个条件。

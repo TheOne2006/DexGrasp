@@ -119,6 +119,7 @@ class WarpBatch:
     def record_contacts(self,tolerance,data=None):
         d=self.data if data is None else data
         wp.launch(k.table_contacts,d.naconmax,inputs=[d.nacon,d.contact.worldid,d.contact.geom,d.contact.dist,self.categories,float(tolerance),self.flags,self.near,self.minimum,self.invalid])
+    def contact_counts(self):return self.flags.numpy()
     def lift_recontacts(self):
         return self.object_recontact.numpy()
     def step(self,n,contact=False,tolerance=0.,lifting=False):

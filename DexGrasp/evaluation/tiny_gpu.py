@@ -1,4 +1,4 @@
-"""Run one GPU shard of the frozen Floating Tiny test for one checkpoint."""
+"""Run one GPU shard of the frozen Tiny test for one checkpoint."""
 import argparse
 from concurrent.futures import ProcessPoolExecutor
 import fcntl
@@ -12,13 +12,18 @@ import numpy as np
 from DexGrasp.artifacts import sha256
 
 
-def generate(model, points, plan, index):
+def generate(model, points, plan, index, scene_observation=None):
     import torch
     from DexGrasp.inference.sampling import repeat_context
     from DexGrasp.inference.likelihood import integrate
 
     center = points.mean(axis=0, dtype=np.float64).astype(np.float32)
     cloud = torch.as_tensor((points - center) / model.cfg.coord_scale_m, device='cuda')[None]
+    geometry = dict(object_points=cloud)
+    if scene_observation is not None:
+        scene_points, mask = scene_observation
+        geometry['scene_points'] = torch.as_tensor((scene_points-center) / model.cfg.coord_scale_m, device='cuda')[None]
+        geometry['scene_mask'] = torch.as_tensor(mask, dtype=torch.bool, device='cuda')[None]
     selected, keypoints, ranks, scores = [], [], [], []
     random = plan['random_id'][index]
     for condition, pool_seed in enumerate(plan['pool_seed'][index]):
@@ -28,9 +33,11 @@ def generate(model, points, plan, index):
             initial = torch.randn((3, 21, 3), generator=rng)
             noise.append(initial)
             probes.append((torch.randint(0, 2, initial.shape, generator=rng) * 2 - 1).float())
-        inputs = dict(object_points=cloud,
-                      grasp_direction_cmd=torch.as_tensor(plan['dirs'][index, condition], device='cuda')[None],
-                      h32=torch.as_tensor(plan['h32'][index, condition], device='cuda').reshape(1, 1))
+        inputs = dict(geometry, grasp_direction_cmd=torch.as_tensor(plan['dirs'][index, condition], device='cuda')[None])
+        if 'h32' in model.cfg.condition_keys:
+            inputs['h32'] = torch.as_tensor(plan['h32'][index, condition], device='cuda').reshape(1, 1)
+        if set(inputs) != set(model.cfg.condition_keys):
+            raise ValueError(f'Unsupported Tiny input contract: {model.cfg.condition_keys}')
         with torch.autocast('cuda', dtype=torch.bfloat16):
             with torch.no_grad():
                 context = repeat_context(model.encode(inputs, cache_kv=True), 100)
@@ -84,7 +91,7 @@ def run_object(args, model, plan, points, cfg, index, pool, signature):
 
     directory = args.output / f'{index:03d}'
     directory.mkdir(parents=True, exist_ok=True)
-    scene = str((args.assets / f'{index:03d}' / 'floating.npy').resolve(strict=True))
+    scene = str((args.assets / f'{index:03d}' / f'{args.environment}.npy').resolve(strict=True))
     identity = dict(signature, index=index, object_id=str(plan['object_id'][index]), scene_sha256=sha256(scene))
     receipt = directory / 'results.json'
     with (directory / 'worker.lock').open('a') as lock:
@@ -95,8 +102,16 @@ def run_object(args, model, plan, points, cfg, index, pool, signature):
                 raise ValueError(f'Existing output has different inputs: {directory}')
             return
         start = time.monotonic()
-        generated = generate(model, points[index], plan, index)
-        host, *_ = _replay_host('floating', scene, cfg.hand.xml_path)
+        if args.environment == 'tabletop':
+            from DexGrasp.evaluation.tiny_tabletop import prepare_scene, evaluate_tabletop
+            host, geometry = prepare_scene(scene, cfg.hand.xml_path, identity['object_id'],
+                                           plan['tabletop_pose'][index], int(plan['pool_seed'][index, 0]),
+                                           'scene_points' in model.cfg.condition_keys, args.table_half_width)
+            generated = generate(model, points[index], plan, index, geometry)
+            evaluate_object = evaluate_tabletop
+        else:
+            generated = generate(model, points[index], plan, index)
+            host, *_ = _replay_host('floating', scene, cfg.hand.xml_path)
         native_model = host._model
         names = json.loads(args.hand.read_text())['joint_order']
         order = [names.index(native_model.joint(j).name.removeprefix(host._cfg.hand_prefix))
@@ -132,17 +147,23 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('checkpoint', 'plan', 'assets', 'hand', 'recipe', 'output'):
         parser.add_argument('--' + name, type=Path, required=True)
+    parser.add_argument('--environment', choices=('floating', 'tabletop'), default='floating')
+    parser.add_argument('--table-half-width', type=float, default=.20, help='Scene-conditioned table patch half-width (m)')
     parser.add_argument('--shards', type=int, default=1)
     parser.add_argument('--shard', type=int, default=0)
     parser.add_argument('--objects', type=int, nargs='+', help='Optional subset of object indices')
     parser.add_argument('--ik-workers', type=int, default=8)
     parser.add_argument('--worlds', type=int, default=2560)
     args = parser.parse_args()
-    if not 0 <= args.shard < args.shards or args.ik_workers < 1 or args.worlds < 1:
+    if not 0 <= args.shard < args.shards or args.ik_workers < 1 or args.worlds < 1 or not 0 < args.table_half_width < float('inf'):
         parser.error('Invalid shard or worker capacity')
     require_mixed_warp()
     signature = {key: sha256(getattr(args, key)) for key in ('checkpoint', 'plan', 'hand', 'recipe')}
     signature.update(schema='tiny-floating-gpu/v1', observations=sha256(args.assets/'observations.npz'))
+    if args.environment == 'tabletop':
+        signature.update(schema='tiny-tabletop-gpu/v1', table_half_width_m=args.table_half_width,
+                         scene_binding='scale011_pose000', lift_protocol='tabletop-squeeze-relative/v1',
+                         fixed_protocol='world-1mg-squeeze-relative/v1')
     cfg = OmegaConf.create(json.loads(args.recipe.read_text())['eval_config'])
     cfg.eval_nccdmax = 128
     model, state = load_model(args.checkpoint, 'cuda')
@@ -155,6 +176,10 @@ def main():
         raise ValueError('Expected 36 conditions and ten random IDs per object')
     with np.load(args.assets/'observations.npz') as observations:
         points = observations['points']
+        if args.environment == 'tabletop':
+            plan['tabletop_pose'] = observations['tabletop_pose']
+            if plan['tabletop_pose'].shape != (len(plan['object_id']), 7) or len(points) != len(plan['object_id']):
+                raise ValueError('Tiny tabletop assets and plan must cover the same objects')
     objects = range(len(points)) if args.objects is None else args.objects
     with ProcessPoolExecutor(args.ik_workers, mp_context=multiprocessing.get_context('spawn'),
                              initializer=initialize_ik, initargs=(args.hand,)) as pool:

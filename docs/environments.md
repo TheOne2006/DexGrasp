@@ -40,3 +40,5 @@ scripts/tools/python.sh -m DexGrasp.data.generation verify "$ATTEMPT_DIR"
 已安装项目也可使用 `dexgrasp-generate`。先用 `check` 核对配置、依赖、索引与调度约束。执行 `run` 后，资源守卫取得兼容锁，核对 GPU 归属和资源余量，worker 记录实际硬件并依次执行初始化、精化和物理评估。`read` 读取 checkpoint 的汇总，`stats` 和 `verify` 接收具体的 attempt 目录，分别写 `progress-stats.json` 与 `verification.json`。以逐任务 Eval、反馈与产物核验结果判断生成质量。[分组配置器](../DexGrasp/data/generation/jobs/configure.py) · [资源守卫](../DexGrasp/data/generation/jobs/run.py)
 
 中断后在相同的输入、源码和配置上运行 `scripts/tools/python.sh -m DexGrasp.data.generation resume "$RUN_CONFIG" --name attempt-02`。更换来源或实验协议时新建批次。对已生成的抓姿可计算原生多样性，模型输出的三端点则走版本化物理请求。[多样性](diversity.md) · [模型预测回放](evaluation.md)
+
+网络 Tabletop 抓姿通过原 `prediction_worker → prediction_eval → tabletop.protocol.evaluate` 回放。最小启动脚本、配置与 v3 接触修正见 [Tabletop 原管线回放](tabletop-replay.md)。

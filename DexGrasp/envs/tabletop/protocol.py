@@ -1,4 +1,4 @@
-"""Table-preserving Slide -> six independent FC branches (custom protocol v2).
+"""Table-preserving Slide -> six independent FC branches (custom protocol v3).
 
 Imports are CPU-only. The Warp backend is loaded only by an explicitly selected
 runtime. Physical tests and safety checks are never gated by engineering audit.
@@ -50,10 +50,13 @@ class Protocol:
     holds: int = 10
     steps_per_hold: int = 50
     noslip_iterations: int = 0
+    contact_rule: str = "all-stages-liftoff-recontact/v3"
 
     def __post_init__(self):
         if (self.trans_threshold,self.rot_threshold_deg,self.holds,self.steps_per_hold,self.noslip_iterations)!=(.05,15.,10,50,0):
-            raise ValueError('v2 preserves fixed official evaluation parameters; Eval noslip0')
+            raise ValueError('v3 preserves fixed official evaluation parameters; Eval noslip0')
+        if self.contact_rule != 'all-stages-liftoff-recontact/v3':
+            raise ValueError('unsupported table contact rule')
         if not np.isfinite(self.table_contact_tolerance_m) or self.table_contact_tolerance_m<0:
             raise ValueError('nonnegative geometric contact tolerance required')
 
@@ -66,7 +69,7 @@ def make_host(scene_path, hand_xml):
     planes=[x for x in scene['scene'].values() if x['type']=='plane']
     objects=[x for x in scene['scene'].values() if x['type']=='rigid_object']
     if len(planes)!=1 or len(objects)!=1 or len(scene['scene'])!=2:
-        raise ValueError('v2 supports one rigid target and one world plane')
+        raise ValueError('v3 supports one rigid target and one world plane')
     obj=scene['scene'][task['obj_name']]
     if obj.get('fix_root',False):raise ValueError('Slide target must be movable')
     info=json.loads(Path(obj['info_path']).read_text())
@@ -77,11 +80,11 @@ def make_host(scene_path, hand_xml):
                       arena_memory_bytes=physics_stage_arena_memory_bytes()),False,False)
     host._model.opt.tolerance=1e-8;host._model.opt.noslip_tolerance=1e-6
     if host._model.nplugin or host._model.nuserdata:
-        raise ValueError('v2 excludes plugin/controller userdata state')
+        raise ValueError('v3 excludes plugin/controller userdata state')
     host.tabletop_scene=scene
     host.tabletop_identity={'scene_path':str(Path(scene_path).resolve()),'scene_sha256':hashlib.sha256(Path(scene_path).read_bytes()).hexdigest(),
         'scene_id':scene.get('scene_id',str(scene_path)),'scale':np.asarray(obj['scale']).tolist(),'pose':np.asarray(obj['pose']).tolist(),
-        'mujoco':mujoco.__version__,'protocol':'tabletop-slide-fc/v2','model_identity_schema':'public-model-arrays-options/v2'}
+        'mujoco':mujoco.__version__,'protocol':'tabletop-slide-fc/v3','model_identity_schema':'public-model-arrays-options/v2'}
     host.tabletop_identity['model_sha256']=model_identity(host._model)
     host.tabletop_categories=geom_categories(host)
     return host
@@ -178,16 +181,15 @@ class CpuBatch:
             env._data.qfrc_applied[:]=0;env._data.xfrc_applied[:]=0
             self.envs.append(env)
         self.flags=np.zeros((len(indices),2),np.int64);self.near=self.flags.copy();self.minimum=np.full((len(indices),2),np.inf)
-        self.object_lifted = np.zeros(len(indices), dtype=bool)
-        self.object_recontact = np.zeros(len(indices), dtype=bool)
-    def lift_recontacts(self):
-        return self.object_recontact.copy()
-
+        self.left_table=np.zeros(len(indices),bool);self.recontact=np.zeros(len(indices),bool)
+        self._endpoint_cache=None
     def control(self,targets):
         for e,q in zip(self.envs,targets):e.set_ctrl(q)
     def force(self,directions):
         for e,f in zip(self.envs,directions):e.set_active_obj_ext_fdir(np.asarray(f))
     def step(self,n,contact=False,tolerance=0.,lifting=False):
+        # Compatibility argument only: table history spans every grasp stage.
+        self._endpoint_cache=None
         for _ in range(n):
             for i,e in enumerate(self.envs):
                 mujoco.mj_step(e._model,e._data)
@@ -195,15 +197,24 @@ class CpuBatch:
                 if e._data.warning.number.any():raise RuntimeError('MuJoCo warning: '+str(e._data.warning.number))
                 if contact:
                     d=e._data;f,near,m=contact_summary(e.tabletop_categories,d.contact.geom[:d.ncon],d.contact.dist[:d.ncon],tolerance)
-                    self.flags[i]+=f;self.near[i]+=near;self.minimum[i]=np.minimum(self.minimum[i],m)
-                    if lifting:
-                        supported = f[0] > 0
-                        self.object_recontact[i] |= self.object_lifted[i] and supported
-                        self.object_lifted[i] |= not supported
+                    self._record(i,f,near,m)
+    def _record(self,i,flags,near,minimum):
+        self.recontact[i] |= bool(self.left_table[i] and flags[0])
+        self.left_table[i] |= not bool(flags[0])
+        self.flags[i]+=flags;self.near[i]+=near;self.minimum[i]=np.minimum(self.minimum[i],minimum)
+    def initial_contacts(self,tolerance):
+        for i,e in enumerate(self.envs):
+            d=e._data
+            self._record(i,*contact_summary(e.tabletop_categories,d.contact.geom[:d.ncon],d.contact.dist[:d.ncon],tolerance))
+        return self.flags.copy()
+    def table_recontacts(self):return self.recontact.copy()
+    def lift_recontacts(self):return self.table_recontacts()
     def poses(self):return np.stack([e.get_active_obj_pose() for e in self.envs])
     def qpos(self):return np.stack([e._data.qpos.copy() for e in self.envs])
     def states(self):return [{k:np.array(getattr(e._data,k),copy=True) for k in STATE} for e in self.envs]
     def query_contacts(self,tolerance):
+        if self._endpoint_cache is not None and self._endpoint_cache[0]==tolerance:
+            return self._endpoint_cache[1]
         rows=[]
         for e in self.envs:
             # Contact at the integrated endpoint, without mutating continuation.
@@ -213,11 +224,12 @@ class CpuBatch:
             mujoco.mj_getState(e._model,e._data,state,spec);mujoco.mj_setState(e._model,query,state,spec)
             mujoco.mj_forward(e._model,query)
             rows.append(contact_summary(e.tabletop_categories,query.contact.geom[:query.ncon],query.contact.dist[:query.ncon],tolerance))
+        self._endpoint_cache=(tolerance,rows)
         return rows
     def end_contacts(self,tolerance):return np.stack([r[0] for r in self.query_contacts(tolerance)])
     def contacts(self,tolerance=0.):
         for i,(flags,near,minimum) in enumerate(self.query_contacts(tolerance)):
-            self.flags[i]+=flags;self.near[i]+=near;self.minimum[i]=np.minimum(self.minimum[i],minimum)
+            self._record(i,flags,near,minimum)
         return self.flags.copy(),self.near.copy(),self.minimum.copy()
 
 
@@ -226,7 +238,7 @@ def slide_plan(host,data):
     planner=SlidePlanner(SlideCfg(**task))
     controls,types,forces,target=planner.plan_trajectory(host.get_active_obj_pose().copy(),np.asarray(data['pregrasp_qpos']),
         np.asarray(data['grasp_qpos']),np.asarray(data['squeeze_qpos']),data.get('robot_pose'))
-    if any(t!='ee_pose' for t in types):raise ValueError('v2 supports free-hand ee_pose controls only')
+    if any(t!='ee_pose' for t in types):raise ValueError('v3 supports free-hand ee_pose controls only')
     segments=[_interpolate_segment(a,b,types[i],5) for i,(a,b) in enumerate(zip(controls[:-1],controls[1:]))]
     if len(forces)<len(segments) or any(x is None for x in forces[:len(segments)]):raise ValueError('Slide force plan incomplete')
     # The planner appends its move_step lift targets after the three grasp stages.
@@ -245,7 +257,7 @@ def _evaluate(entries,hosts,host_indices,*,batch_size=8,backend='cpu',policy=Pro
     if len(set(ids))!=len(ids):raise ValueError('duplicate candidate ID')
     if any(i<0 or i>=len(hosts) for i in host_indices):raise ValueError('host index out of range')
     if not entries:
-        return {'schema':'dexonomy-tabletop-slide-fc/v2','backend':backend,'slide':[],'directions':[],'combined':[],'snapshots':{},'traces':{},'counts':{'input':0,'slide_pass':0,'direction_tasks':0,'joint_pass':0},'protocol':vars(policy)}
+        return {'schema':'dexonomy-tabletop-slide-fc/v3','backend':backend,'slide':[],'directions':[],'combined':[],'snapshots':{},'traces':{},'counts':{'input':0,'slide_pass':0,'direction_tasks':0,'joint_pass':0},'protocol':vars(policy)}
     if backend not in ('cpu','warp'):raise ValueError('unknown backend')
     if factory is not None and backend!='warp':raise ValueError('external factory requires warp backend')
     if backend=='cpu':factory=CpuBatch
@@ -263,7 +275,7 @@ def _evaluate(entries,hosts,host_indices,*,batch_size=8,backend='cpu',policy=Pro
     if checkpoint_path is not None:
         from DexGrasp.data.generation.provenance import runtime_hashes
         source_identity = runtime_hashes(Path(__file__).resolve().parents[3])
-        checkpoint_identity={'schema':'tabletop-slide-checkpoint/v2','ids':ids,'backend':backend,'policy':vars(policy),
+        checkpoint_identity={'schema':'tabletop-slide-checkpoint/v3','ids':ids,'backend':backend,'policy':vars(policy),
                              'models':[hosts[i].tabletop_identity for i in host_indices],'source':source_identity,
                              'input_sha256':digest(entries),'trace':trace,'trace_candidates':sorted(selected)}
     phase_started=time.perf_counter()
@@ -283,7 +295,7 @@ def _evaluate(entries,hosts,host_indices,*,batch_size=8,backend='cpu',policy=Pro
             if on_worlds:on_worlds([(entries[i]['id'],-1) for i in indexes])
             batch=factory(hosts,[host_indices[i] for i in indexes],starts=[p['start'] for p in pp])
             tolerance = policy.table_contact_tolerance_m
-            initial = batch.end_contacts(tolerance)
+            initial = batch.initial_contacts(tolerance)
             if np.any(initial[:, 1]):
                 healthy = []
                 for j, i in enumerate(indexes):
@@ -292,7 +304,7 @@ def _evaluate(entries,hosts,host_indices,*,batch_size=8,backend='cpu',policy=Pro
                         continue
                     name = ids[i]
                     slides[name] = dict(candidate_id=name, passes=False, reason='pregrasp_hand_table_contact',
-                                        initial_table_contacts=initial[j].copy(), target=pp[j]['target'])
+                                        initial_table_contacts=initial[j].copy(), target=pp[j]['target'], simulation_steps=0)
                     if name in selected:
                         traces[name] = {'slide_qpos': batch.qpos()[j:j+1].copy()}
                 if not healthy:
@@ -301,19 +313,19 @@ def _evaluate(entries,hosts,host_indices,*,batch_size=8,backend='cpu',policy=Pro
                 pp = [plans[i] for i in indexes]
                 if on_worlds:on_worlds([(ids[i],-1) for i in indexes])
                 batch = factory(hosts,[host_indices[i] for i in indexes],starts=[p['start'] for p in pp])
+                batch.initial_contacts(tolerance)
             capture_trace=any(ids[i] in selected for i in indexes)
             frames=[batch.qpos()] if capture_trace else []
             for seg in range(len(pp[0]['segments'])):
                 batch.force([p['forces'][seg] for p in pp])
-                lifting = seg >= pp[0]['lift_start']
                 for sub in range(5):
                     batch.control([p['segments'][seg][sub] for p in pp])
-                    batch.step(5,contact=True,tolerance=tolerance,lifting=lifting)
+                    batch.step(5,contact=True,tolerance=tolerance)
                     if capture_trace:frames.append(batch.qpos())
-            batch.step(50,contact=True,tolerance=tolerance,lifting=True);poses=batch.poses();states=batch.states()
+            batch.step(50,contact=True,tolerance=tolerance);poses=batch.poses();states=batch.states()
             slide_flags,slide_near,slide_min=batch.contacts(policy.table_contact_tolerance_m)
             contacts=batch.end_contacts(policy.table_contact_tolerance_m)
-            recontacts = batch.lift_recontacts()
+            recontacts = batch.table_recontacts()
             if capture_trace:frames.append(batch.qpos())
             for j,i in enumerate(indexes):
                 name=ids[i];m=metrics(pp[j]['target'],poses[j],policy)
@@ -321,13 +333,13 @@ def _evaluate(entries,hosts,host_indices,*,batch_size=8,backend='cpu',policy=Pro
                 if slide_flags[j, 1] or contacts[j, 1]:
                     reason = 'slide_hand_table_contact'
                 elif recontacts[j]:
-                    reason = 'lift_object_table_recontact'
+                    reason = 'object_table_recontact'
                 elif contacts[j, 0]:
                     reason = 'lift_object_on_table'
                 m['passes'] = reason is None
                 slides[name]={'candidate_id':name,**m,'target':pp[j]['target'],'final_pose':poses[j],
                               'trajectory_table_contact_counts':slide_flags[j],'trajectory_table_margin_counts':slide_near[j],
-                              'terminal_table_contacts':contacts[j],'reason':reason}
+                              'terminal_table_contacts':contacts[j],'object_table_recontact':bool(recontacts[j]),'reason':reason}
                 if name in selected:traces[name]={'slide_qpos':np.stack([f[j] for f in frames])}
                 if m['passes']:
                     saved=snapshot(hosts[host_indices[i]].tabletop_identity,name,batch.backend,states[j],pp[j]['hold_target'],contacts[j])
@@ -375,7 +387,7 @@ def _evaluate(entries,hosts,host_indices,*,batch_size=8,backend='cpu',policy=Pro
             if name in selected:traces[name][f'fc_{d}_qpos']=np.stack([f[j] for f in frames])
         del batch
     combined=aggregate(ids,slides,directions)
-    return {'schema':'dexonomy-tabletop-slide-fc/v2','backend':backend,'slide_checkpoint_reused':resumed,'timing':{'slide_s':slide_wall_s,'fc_s':time.perf_counter()-phase_started},'slide':[slides[name] for name in ids],'directions':directions,
+    return {'schema':'dexonomy-tabletop-slide-fc/v3','backend':backend,'slide_checkpoint_reused':resumed,'timing':{'slide_s':slide_wall_s,'fc_s':time.perf_counter()-phase_started},'slide':[slides[name] for name in ids],'directions':directions,
             'combined':combined,'snapshots':snapshots,'traces':traces,'counts':{'input':len(ids),'slide_pass':len(snapshots),
             'direction_tasks':len(directions),'joint_pass':sum(x['passes'] for x in combined)},'protocol':vars(policy)}
 

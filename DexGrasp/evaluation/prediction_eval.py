@@ -290,7 +290,7 @@ def evaluate(request, *, backend='cpu', batch_size=6, cpu_workers=None, result_c
             collect(pool.map(_evaluate_group, jobs))
     measured = sum(r['physical_success'] is not None for r in rows)
     return dict(schema='dexgrasp-physics-result/v1', decoded_sha256=request['decoded_sha256'],
-                protocol=('tabletop-noslip0/v2' if request['protocol']=='tabletop' else 'floating-noslip0/v1'), backend=backend,
+                protocol=('tabletop-noslip0/v3' if request['protocol']=='tabletop' else 'floating-noslip0/v1'), backend=backend,
                 **({'selection_sha256': request['selection_sha256']} if 'selection_sha256' in request else {}),
                 control_source=request['control_source'], results=rows,
                 counts={s: sum(r['status'] == s for r in rows) for s in ('success','failure','invalid_input','simulation_error')},

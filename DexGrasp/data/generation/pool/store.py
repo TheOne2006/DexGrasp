@@ -79,17 +79,19 @@ class Pool:
                     if (output/'alarm.json').is_file():
                         alarmed.add(row['scene'])
                         continue
-                    # A former coordinator may have exited while its GPU guard
-                    # still owns the run. Let that worker finish publication.
-                    if (output/'run.lock').exists():
-                        try:
-                            lock(output/'run.lock', True).close()
-                        except BlockingIOError:
-                            continue
+                    # A live lease owner may still be about to acquire its run lock.
                     try:
                         held = lock(self.locks / row['scene'], True)
                     except BlockingIOError:
                         continue
+                    # An orphaned worker can keep writing after its scene lease is free.
+                    if (output/'run.lock').exists():
+                        try:
+                            lock(output/'run.lock', True).close()
+                        except BlockingIOError:
+                            held.close()
+                            held = None
+                            continue
                     task = dict(row)
                     break
                 if task is None:

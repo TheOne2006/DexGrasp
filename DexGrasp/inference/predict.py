@@ -17,7 +17,7 @@ def predict(model, raw_condition, *, candidates=1, steps=None, noise=None):
     """
     device = next(model.parameters()).device
     condition = {k: torch.as_tensor(raw_condition[k], device=device, dtype=torch.float32)
-                 for k in model.cfg.condition_keys}
+                 for k in model.cfg.condition_keys if k in raw_condition or not getattr(model.cfg, 'optional_grasp_conditions', False)}
     # Validate before normalizing; encoding later validates mask counts and direction norm.
     points = condition['object_points']
     if points.ndim != 3 or points.shape[1:] != (1024, 3):

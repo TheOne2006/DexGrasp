@@ -73,7 +73,7 @@ def public_scene(sid, ids):
                     body = env._obj_active_bodyid
                     points = defaultdict(list)
                     for contact in env._data.contact:
-                        pair = [env._model.geom_bodyid[k] for k in (contact.geom1,contact.geom2)]
+                        pair = [env._model.geom_bodyid[k] for k in contact.geom]
                         if body in pair and contact.dist <= .002:
                             link = env._model.body(pair[1-pair.index(body)]).name
                             if link.startswith(env._cfg.hand_prefix):

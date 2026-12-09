@@ -1,4 +1,5 @@
 import unittest
+import sys
 from unittest.mock import Mock, patch
 from types import SimpleNamespace
 
@@ -7,6 +8,7 @@ import numpy as np
 from scipy.spatial.transform import Rotation
 
 from DexGrasp.evaluation.single_pose import contact_metrics, pose_error, pca_diversity, PoseEvaluator
+from DexGrasp.envs.dexgraspbench import shared_prefix_backend
 
 
 class PhysicsMetricsTests(unittest.TestCase):
@@ -42,8 +44,8 @@ class PhysicsMetricsTests(unittest.TestCase):
         </worldbody></mujoco>''')
         data = mujoco.MjData(model)
         mujoco.mj_forward(model,data)
-        r = contact_metrics([(model.body(model.geom_bodyid[c.geom1]).name,
-                              model.body(model.geom_bodyid[c.geom2]).name,c.dist) for c in data.contact])
+        r = contact_metrics([(model.body(model.geom_bodyid[c.geom[0]]).name,
+                              model.body(model.geom_bodyid[c.geom[1]]).name,c.dist) for c in data.contact])
         self.assertAlmostEqual(r['hand_object_penetration_mm'],3)
         self.assertEqual(r['self_penetration_mm'],0)
 
@@ -53,6 +55,41 @@ class PhysicsMetricsTests(unittest.TestCase):
         self.assertAlmostEqual(p,.05)
         self.assertAlmostEqual(a,15)
         self.assertEqual(pose_error([0,0,0],-q,[0,0,0],q),(0,0))
+
+    def test_batched_holds_restore_ordered_terminal_state_on_reuse(self):
+        model = mujoco.MjModel.from_xml_string('''<mujoco><option gravity="0 0 0"/>
+            <worldbody><body><freejoint/><geom size=".1" mass="1"/></body></worldbody></mujoco>''')
+        data = mujoco.MjData(model)
+        reference_pose = model.qpos0.copy()
+        limits = SimpleNamespace(trans_thre=10, angle_thre=15)
+        sim = SimpleNamespace(model=model, data=data, get_obj_pose=lambda: data.qpos,
+                              control_hand_with_interp=lambda *_: None,
+                              set_ext_force_on_obj=lambda force: np.copyto(data.xfrc_applied[-1], force))
+
+        def reset(*_):
+            mujoco.mj_resetData(model, data)
+            # Positive X reaches the limit before negative X in wall-clock simulation time.
+            data.qvel[0] = .1
+            data.warning.number[0] = int(limits.trans_thre < 1)
+
+        sim.reset_pose_qpos = reset
+        rotation_util = SimpleNamespace(np_get_delta_qpos=lambda a, b: pose_error(b[:3], b[3:], a[:3], a[3:]))
+        with patch.dict(sys.modules, {'util.rot_util': rotation_util}):
+            serial, parallel = [shared_prefix_backend((object, None), n)[0]() for n in (1, 2)]
+        for evaluator in (serial, parallel):
+            evaluator.mj_ho = sim
+            evaluator.configs = SimpleNamespace(task=SimpleNamespace(obj_mass=.1, simulation_metrics=limits))
+            evaluator.grasp_data = dict.fromkeys(('pregrasp_qpos', 'grasp_qpos', 'squeeze_qpos', 'obj_pose'),
+                                                 reference_pose)
+        for threshold in (.04, 10):
+            limits.trans_thre = threshold
+            serial._simulate_under_extforce_details(reference_pose)
+            expected = mujoco.MjData(model)
+            mujoco.mj_copyData(expected, model, data)
+            parallel._simulate_under_extforce_details(reference_pose)
+            for field in ('qpos', 'qvel', 'time', 'xfrc_applied', 'xpos', 'qacc_warmstart'):
+                np.testing.assert_array_equal(getattr(data, field), getattr(expected, field), err_msg=field)
+            np.testing.assert_array_equal(data.warning.number, expected.warning.number)
 
     def test_pca_collapse_and_rotational_invariance(self):
         self.assertIsNone(pca_diversity([]))

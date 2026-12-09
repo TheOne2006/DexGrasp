@@ -54,6 +54,10 @@ out="../outputs/$(TZ=Asia/Shanghai date +%F)/full300-six-direction"
 bash scripts/2026-11-24/evaluate_generated_grasps.sh "$bundle" "$out" 16
 ```
 
+CPU 预算可分给场景和施力方向两层。脚本的第三个参数是场景进程数，第四个是每进程的施力线程数（1–6，默认 1）。例如 `4 6` 使用 4 个场景进程，每进程最多用 6 个 CPU 线程。直接或排序回放的 Python 入口使用 `--force-threads 6`。每个并行场景为六个方向各保留一份 MuJoCo 状态，按原顺序取首个失败方向及其首个失败检查点。恢复同一批次时沿用已记录的线程配置。[MuJoCo Batch 接口](https://mujoco.readthedocs.io/en/4.1.0/python.html#batch)
+
+在 4.1.0 上用同一场景进程、相同的六核亲和性测试，预热后对四个场景的 36 个候选计时，含场景编译。1 线程为 1.07 候选/秒，6 线程为 2.86 候选/秒（2.68 倍）。两种设置都通过 35/36，逐候选判定、警告、异常、缺失和控制越界标记一致。这组数据衡量单个场景进程的延迟。[计时与对照记录](../../outputs/2026-12-09/mujoco_410_force_threads/)
+
 直接采样对 1,039 个物体各取 10 条不同条件，OSR@10 的单位是物体。另一个实验对每条条件取 100 个独立噪声，用 5 步 Euler 和 CNF 对数密度排序后保留十个，其中 G7 的得分是 grasp 与两个条件残差的对数密度之和。先保存完整排名，再对入选项解码和回放。该实验的 OSR@10 单位是条件，直接采样则使用 20 步。比较时同时标明步数、排序预算与统计单位。[生成排行](../scripts/2026-11-24/rank_heldout_candidates.py) · [入选项解码](../scripts/2026-11-24/decode_ranked_heldout.py) · [回放](../scripts/2026-11-24/replay_ranked_heldout.py) · [归档结果与分子分母](../../outputs/2026-11-24/final_unbounded_bench_20261124/评测总表.md)
 
 ## 对新预测执行 Floating 或 Tabletop 回放

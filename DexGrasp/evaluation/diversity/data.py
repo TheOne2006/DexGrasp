@@ -13,6 +13,8 @@ from typing import Iterable
 
 import numpy as np
 
+from DexGrasp.artifacts import recorded_path
+
 
 @dataclass(frozen=True)
 class GraspRecord:
@@ -166,6 +168,9 @@ def _resolve_cached(candidate: Path, asset_root: Path) -> Path:
     """Cache referenced files for this evaluation, independent of grasp parents."""
     if candidate.is_file():
         return candidate.resolve()
+    archived = recorded_path(candidate)
+    if archived != candidate and archived.is_file():
+        return archived.resolve()
     suffix = _asset_suffix(candidate)
     if suffix is not None:
         remapped = asset_root / suffix

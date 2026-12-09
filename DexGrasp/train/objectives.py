@@ -16,6 +16,11 @@ def fm_pair(clean, *, noise=None, time=None):
     return (1-weight)*noise + weight*clean, time, clean-noise
 
 
+def draw_grasp_modes(reference):
+    # Three equally likely draws for object only, one for each other mode.
+    return (torch.randint(6, (len(reference),), device=reference.device) - 2).clamp_min_(0)
+
+
 def fm_loss(model, batch):
     if model.method != 'fm':
         raise ValueError('fm_loss requires an FM model')
@@ -25,7 +30,10 @@ def fm_loss(model, batch):
     if hasattr(model.cfg, 'training_state'):
         clean = model.cfg.training_state(clean)
     state, time, target = fm_pair(clean)
-    context = model.encode(batch['condition'])
+    condition = batch['condition']
+    if model.training and getattr(model.cfg, 'optional_grasp_conditions', False) and 'grasp_condition_mode' not in condition:
+        condition = {**condition, 'grasp_condition_mode': draw_grasp_modes(clean)}
+    context = model.encode(condition)
     if getattr(model.cfg, 'loop_deep_supervision', False):
         predictions = model(state, time, context, all_loops=True)
         errors = [(p.float() - target.float()).square().mean() for p in predictions]

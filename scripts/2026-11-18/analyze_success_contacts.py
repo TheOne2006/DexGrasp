@@ -44,7 +44,7 @@ def record_object(job):
             obj_origin = env._data.xpos[body]
             obj_rotation = env._data.xmat[body].reshape(3, 3)
             for contact in env._data.contact:
-                pair = [int(bodies[k]) for k in (contact.geom1, contact.geom2)]
+                pair = bodies[contact.geom]
                 if body in pair and contact.dist <= 0.002:
                     for k in pair:
                         if names[k].startswith(hp):

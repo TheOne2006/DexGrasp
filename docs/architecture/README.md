@@ -49,3 +49,7 @@
 ## 2026-12-02
 
 - [Final Tabletop · 共享点云基座与交替场景注意力](2026-12-02/final-tabletop.md)
+
+## 2026-12-09
+
+- [Floating 全量 200k 接续 · 可选腕轴与参考深度](2026-12-09/floating-masked.md)

@@ -41,6 +41,7 @@ class ModelConfig:
     loop_deep_supervision: bool = False
     shared_scene_backbone: bool = False
     alternate_scene_attention: bool = False
+    optional_grasp_conditions: bool = False
 
     @property
     def block_order(self):
@@ -142,6 +143,8 @@ class ModelConfig:
             raise ValueError('stages must be 1 or 3')
         if self.target not in ('grasp', 'absolute', 'residual'):
             raise ValueError('unknown training target')
+        if self.optional_grasp_conditions and not (self.use_gap and self.geometry_bias and not self.direction_adaln):
+            raise ValueError('optional grasp conditions require depth and geometric direction conditioning')
         if self.target == 'grasp' and (self.stages != 1 or self.use_scene or self.use_gap):
             raise ValueError('DataV2 grasp-only baseline requires one stage, object only and no depth')
         if self.target == 'residual' and (self.stages != 3 or self.geometry_source != 'grasp'):

@@ -21,7 +21,7 @@ GROUPS=('A1','A2','B1','B2','D1','D2','G7')
 BLOCK=16
 
 
-def run_one(i, expanded, *, wait_for_lock=True):
+def run_one(i, expanded, *, wait_for_lock=True, force_threads=1):
     dst=direct.chunks/f'{i:05d}.npz'
     with (lockdir/f'{i:05d}.lock').open('a') as lock:
         try:fcntl.flock(lock,fcntl.LOCK_EX if wait_for_lock else fcntl.LOCK_EX|fcntl.LOCK_NB)
@@ -43,7 +43,7 @@ def run_one(i, expanded, *, wait_for_lock=True):
                 q=z['qpos'][i-start]
                 assert q.shape==(10,3,29)
                 direct.poses[g]=dict(zip(ii,q,strict=True))
-        direct.replay_scene((i,int(obs[i]),ii),expanded,hashes)
+        direct.replay_scene((i,int(obs[i]),ii),expanded,hashes,force_threads=force_threads)
 
 
 def main():
@@ -52,6 +52,7 @@ def main():
     p.add_argument('bundle',type=Path);p.add_argument('output',type=Path)
     p.add_argument('--lane',type=int,required=True);p.add_argument('--workers',type=int,required=True)
     p.add_argument('--weights',required=True,help='Relative CPU allocation per lane')
+    p.add_argument('--force-threads',type=int,choices=range(1,7),default=1)
     args=p.parse_args();bundle=args.bundle.resolve();root=args.output.resolve()
     workspace=Path(__file__).resolve().parents[3]
     weights=list(map(int,args.weights.split(',')))
@@ -82,7 +83,7 @@ def main():
     assert subprocess.check_output(['git','-C',str(bench),'rev-parse','HEAD'],text=True).strip()==protocol['bench_commit']
     receipt=dict(baseline=verified['protocol'],plan_sha256=plan_hash,groups=list(GROUPS),
                  rows=10*len(rows),jobs=len(rows),mujoco=mujoco.__version__,numpy=np.__version__,
-                 seconds_per_segment=.4,weights=weights,core=digest(Path(direct.__file__)),
+                 seconds_per_segment=.4,force_threads=args.force_threads,weights=weights,core=digest(Path(direct.__file__)),
                  driver=digest(Path(__file__)),adapter=digest(Path(inspect.getfile(direct.build_replay))),replay_input='ik-blocks sha256 per group per condition')
     direct.chunks=root/'scenes';direct.chunks.mkdir(parents=True,exist_ok=True)
     lockdir=root/'locks';lockdir.mkdir(exist_ok=True)
@@ -111,7 +112,7 @@ def main():
                 i,expanded=queue.popleft()
                 pid=os.fork()
                 if pid==0:
-                    try:run_one(i,expanded)
+                    try:run_one(i,expanded,force_threads=args.force_threads)
                     except BaseException:
                         traceback.print_exc();os._exit(1)
                     os._exit(0)

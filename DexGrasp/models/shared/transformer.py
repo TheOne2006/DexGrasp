@@ -39,7 +39,7 @@ class ConditionalBlock(nn.Module):
         return tuple(attn.project_kv(norm(g)) for attn, norm, g in
                      zip(self.cross, self.context_norms, tokens))
 
-    def forward(self, x, condition, tokens, geometry, kv=None, gap_embedding=None, direction_embedding=None):
+    def forward(self, x, condition, tokens, geometry, kv=None, gap_embedding=None, direction_embedding=None, direction_visible=None):
         if self.conditions.depth and gap_embedding is not None:
             condition = gap_embedding + condition
         if self.conditions.direction_adaln and direction_embedding is not None:
@@ -58,6 +58,8 @@ class ConditionalBlock(nn.Module):
                          else self.biases[i](geometry[i]))
                 if self.bias_scale != 1.0:
                     value = value * self.bias_scale
+                if direction_visible is not None:
+                    value = value * direction_visible[:, None, None, None]
                 bias = value.permute(0, 3, 1, 2)
                 if self.bias_repeats > 1:
                     bias = bias.repeat(1, 1, self.bias_repeats, 1)
@@ -67,11 +69,11 @@ class ConditionalBlock(nn.Module):
         return x + gate * self.ffn(u)
 
 
-def recompute_block(block, x, time, tokens, geometry, gap, direction):
+def recompute_block(block, x, time, tokens, geometry, gap, direction, direction_visible=None):
     # Reentrant checkpointing records gradients for top-level tensor arguments.
     # Keep both encoder memories and any differentiable geometry in that list.
     branches = len(tokens)
     def forward(x, time, gap, direction, *memory):
-        return block(x, time, memory[:branches], memory[branches:], None, gap, direction)
+        return block(x, time, memory[:branches], memory[branches:], None, gap, direction, direction_visible)
     return checkpoint(forward, x, time, gap, direction, *tokens, *geometry,
                       use_reentrant=True, preserve_rng_state=False)

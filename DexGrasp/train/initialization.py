@@ -1,4 +1,6 @@
 """Initialize trainable branches, frozen teachers and warm starts."""
+from dataclasses import replace
+
 import torch
 from DexGrasp.artifacts import sha256
 from DexGrasp.models.checkpoint import load_model
@@ -35,8 +37,11 @@ def initialize_checkpoint(model, path, identity, hand_hash, *, pretrained=False)
             raise ValueError('frozen grasp checkpoint architecture, hand calibration or training step mismatch')
         model.grasp.load_state_dict(state['model'])
         return sha256(path)
+    parent_config = config_from_settings(state['model_config'])
+    if pretrained and getattr(model.cfg, 'optional_grasp_conditions', False) and type(parent_config) is type(model.cfg):
+        parent_config = replace(parent_config, optional_grasp_conditions=True)
     if (state.get('schema') != model.cfg.checkpoint_schema or state.get('method') != model.method
-            or state.get('step', 0) < 1 or config_from_settings(state['model_config']) != model.cfg):
+            or state.get('step', 0) < 1 or parent_config != model.cfg):
         raise ValueError('initial checkpoint method/variant/dimensions mismatch or no training steps')
     if pretrained:
         if (state['hand_spec_sha256'] != hand_hash or not identity.get('hand_urdf_sha256')

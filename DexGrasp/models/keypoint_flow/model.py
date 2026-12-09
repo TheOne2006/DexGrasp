@@ -46,6 +46,8 @@ class KeypointModel(nn.Module):
                 raise ValueError('joint cached voxels require a shared scene backbone')
             required -= {'object_points', 'scene_points', 'scene_mask'}
             required.update(('voxel_coordinates', 'voxel_features', 'token_centers', 'token_voxel_rows'))
+        if self.cfg.optional_grasp_conditions:
+            required -= {'grasp_direction_cmd', self.cfg.depth_key}
         missing = required - condition.keys()
         if missing:
             raise ValueError(f'missing model conditions: {sorted(missing)}')
@@ -59,6 +61,27 @@ class KeypointModel(nn.Module):
         if not all(torch.isfinite(condition[k]).all() for k in self.cfg.condition_keys
                    if k in condition and k not in ('scene_points', 'scene_mask')):
             raise ValueError('conditions must be finite')
+        direction_visible = depth_visible = None
+        if self.cfg.optional_grasp_conditions:
+            reference = condition['token_centers' if cached_voxels else 'object_points']
+            # Bits 0 and 1 indicate direction and depth respectively.
+            mode = condition.get('grasp_condition_mode')
+            if mode is None:
+                present = int('grasp_direction_cmd' in condition) + 2 * int(self.cfg.depth_key in condition)
+                mode = torch.full((b,), present, dtype=torch.long, device=reference.device)
+            if mode.shape != (b,) or mode.dtype != torch.long or ((mode < 0) | (mode > 3)).any():
+                raise ValueError('invalid grasp condition mode')
+            direction_visible = (mode & 1).bool()
+            depth_visible = (mode & 2).bool()
+            condition = dict(condition)
+            if 'grasp_direction_cmd' not in condition:
+                if direction_visible.any():
+                    raise ValueError('missing visible grasp direction')
+                condition['grasp_direction_cmd'] = reference.new_tensor((0., 0., 1.)).expand(b, 3)
+            if self.cfg.depth_key not in condition:
+                if depth_visible.any():
+                    raise ValueError('missing visible grasp depth')
+                condition[self.cfg.depth_key] = reference.new_zeros(b, 1)
         if self.cfg.use_gap:
             gap = condition[self.cfg.depth_key]
             if gap.shape != (b, 1) or (gap < 0).any():
@@ -94,7 +117,9 @@ class KeypointModel(nn.Module):
         kv = tuple(block.prepare_kv(tokens) for block in self.blocks) if cache_kv else None
         gap_embedding = self.gap(gap / self.cfg.hand_reference_length_m) if self.cfg.use_gap else None
         direction_embedding = self.direction_embedding(direction) if self.cfg.direction_adaln else None
-        return EncodedCondition(tokens, centers, gap_embedding, direction, kv, direction_embedding)
+        if depth_visible is not None:
+            gap_embedding = gap_embedding * depth_visible[:, None]
+        return EncodedCondition(tokens, centers, gap_embedding, direction, kv, direction_embedding, direction_visible)
 
     def features(self, state, time_start, condition, time_end=None, *, all_loops=False):
         if state.shape != (len(state), *self.cfg.state_shape) or time_start.shape != (len(state),):
@@ -123,10 +148,10 @@ class KeypointModel(nn.Module):
             if (depth < self.checkpoint_transformer_blocks and self.training and torch.is_grad_enabled()
                     and condition.kv is None):
                 return recompute_block(block, hidden, global_condition, condition.tokens, geometry,
-                                       condition.gap_embedding, condition.direction_embedding)
+                                       condition.gap_embedding, condition.direction_embedding, condition.direction_visible)
             return block(hidden, global_condition, condition.tokens, geometry,
                          None if condition.kv is None else condition.kv[i],
-                         condition.gap_embedding, condition.direction_embedding)
+                         condition.gap_embedding, condition.direction_embedding, condition.direction_visible)
 
         order = self.cfg.block_order
         intermediate = []

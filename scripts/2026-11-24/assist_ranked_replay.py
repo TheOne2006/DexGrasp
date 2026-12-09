@@ -47,7 +47,7 @@ def main():
             if (direct.chunks/f'{i:05d}.npz').exists():continue
             pid=os.fork()
             if pid==0:
-                try:ranked.run_one(i,expanded,wait_for_lock=False)
+                try:ranked.run_one(i,expanded,wait_for_lock=False,force_threads=protocol['force_threads'])
                 except BaseException:
                     traceback.print_exc();os._exit(1)
                 os._exit(0)

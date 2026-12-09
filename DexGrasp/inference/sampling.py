@@ -26,7 +26,7 @@ def repeat_context(context, candidates):
                                                 for branch in block) for block in context.kv)
     return EncodedCondition(tuple(map(repeat, context.tokens)), tuple(map(repeat, context.centers)),
                             repeat(context.gap_embedding), repeat(context.direction), kv,
-                            repeat(context.direction_embedding))
+                            repeat(context.direction_embedding), repeat(context.direction_visible))
 
 
 @torch.no_grad()

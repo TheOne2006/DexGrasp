@@ -37,6 +37,7 @@ class EncodedCondition:
     direction: torch.Tensor | None
     kv: tuple | None = None
     direction_embedding: torch.Tensor | None = None
+    direction_visible: torch.Tensor | None = None
 
 
 def time_embedding(t, width=128):

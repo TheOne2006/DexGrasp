@@ -21,7 +21,7 @@ from DexGrasp.artifacts import sha256
 from DexGrasp.data.audit_receipt import verified_identity
 from DexGrasp.geometry.hand import URDFHand
 from DexGrasp.models.registry import build_model, configure_execution
-from DexGrasp.train.objectives import fm_loss
+from DexGrasp.train.objectives import draw_grasp_modes, fm_loss
 from DexGrasp.train.optimizers import make_optimizer
 from DexGrasp.train.schedule import apply_learning_rate
 from DexGrasp.data.device import device_batches
@@ -216,6 +216,7 @@ def run(cfg, *, resume=None, stop_after=None, fork_from=None, resize_from=None):
         start_clock = time.monotonic(); segment_clock = start_clock; log_every = 10
         losses = torch.zeros((), device=device); segment_count = 0
         window_norm_max = torch.zeros((), device=device)
+        mode_counts = torch.zeros(4, dtype=torch.long, device=device) if getattr(mc, 'optional_grasp_conditions', False) else None
         log = (run_dir/'metrics.jsonl').open('a') if rank == 0 else None
         try:
             for step in range(start+1, cfg['max_steps']+1):
@@ -226,6 +227,10 @@ def run(cfg, *, resume=None, stop_after=None, fork_from=None, resize_from=None):
                     cursor = (step-start-1)*cfg['accumulation']+micro
                     batch = (cached_batch(cache, sampler.indices(cursor)) if cache is not None
                              else next(batches))
+                    if mode_counts is not None:
+                        modes = draw_grasp_modes(batch['keypoints_gt'])
+                        batch['condition']['grasp_condition_mode'] = modes
+                        mode_counts += (modes[:, None] == torch.arange(4, device=device)).sum(0)
                     sync = nullcontext() if micro == cfg['accumulation']-1 else ddp.no_sync()
                     with sync:
                         with autocast(cfg, device):
@@ -251,6 +256,8 @@ def run(cfg, *, resume=None, stop_after=None, fork_from=None, resize_from=None):
                     mean_loss = float(losses)/(world*segment_count)
                     if not np.isfinite(mean_loss):
                         raise FloatingPointError('nonfinite distributed training loss')
+                    if mode_counts is not None:
+                        dist.all_reduce(mode_counts)
                     if log is not None:
                         record = dict(step=step, loss=mean_loss, loss_window_steps=segment_count, lr=learning_rates['adamw'], learning_rates=learning_rates,
                                       grad_norm=float(norm), grad_norm_window_max=float(window_norm_max), seconds=now-start_clock,
@@ -258,7 +265,11 @@ def run(cfg, *, resume=None, stop_after=None, fork_from=None, resize_from=None):
                                       global_batch_size=global_batch, world_size=world,
                                       samples_consumed=start_sample+(step-start)*global_batch,
                                       samples_per_second=global_batch*segment_count/(now-segment_clock))
+                        if mode_counts is not None:
+                            record['grasp_mode_counts'] = mode_counts.tolist()
                         log.write(json.dumps(record, allow_nan=False)+'\n'); log.flush()
+                    if mode_counts is not None:
+                        mode_counts.zero_()
                     losses.zero_(); segment_count = 0; segment_clock = time.monotonic()
                     window_norm_max.zero_()
                 if checkpoint_due:

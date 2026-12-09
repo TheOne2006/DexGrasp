@@ -25,7 +25,7 @@ def read(path):
     return json.loads(path.read_bytes())
 
 
-def replay_scene(job, larger_workspace=False, input_hashes=()):
+def replay_scene(job, larger_workspace=False, input_hashes=(), *, force_threads=1):
     scene_id, obs_id, indices = job
     dst = chunks / f'{scene_id:05d}.npz'
     if dst.is_file():
@@ -43,7 +43,7 @@ def replay_scene(job, larger_workspace=False, input_hashes=()):
     assert np.allclose(obj['scale'], scale)
     density = cfg.task.obj_mass / (info['mass'] / (info['density'] * info['scale']**3) * scale**3)
     factory = extra_workspace_backend(backend) if larger_workspace else backend
-    replay = build_replay(shared_prefix_backend(factory), mesh.parents[1], scale, density, hand_xml, cfg, obj['pose'])
+    replay = build_replay(shared_prefix_backend(factory, force_threads), mesh.parents[1], scale, density, hand_xml, cfg, obj['pose'])
     sim = replay.mj_ho
     model = sim.model
     joint_names = [model.joint(i).name.removeprefix(sim.hand_prefix)
@@ -97,6 +97,8 @@ def main():
     p.add_argument('bundle', type=Path)
     p.add_argument('output', type=Path)
     p.add_argument('--workers', type=int, required=True)
+    p.add_argument('--force-threads', type=int, choices=range(1, 7), default=1,
+                   help='CPU threads per scene worker for six independent force directions')
     p.add_argument('--lane', type=int, default=0)
     p.add_argument('--lanes', type=int, default=1)
     p.add_argument('--weights', type=str, help='Comma-separated relative CPU capacity per lane')
@@ -144,7 +146,7 @@ def main():
                              ['git','-C',str(bench),'rev-parse','HEAD'],text=True).strip(),
                          source={f:digest(bench/f) for f in paths}, driver=digest(Path(__file__)),
                          adapter=digest(Path(inspect.getfile(build_replay))),
-                         seconds_per_segment=0.4, lanes=args.lanes, weights=weights)
+                         seconds_per_segment=0.4, force_threads=args.force_threads, lanes=args.lanes, weights=weights)
     chunks = out/'scenes'
     chunks.mkdir(parents=True, exist_ok=True)
     receipt = out/'replay_protocol.json'
@@ -175,7 +177,7 @@ def main():
                 pid = os.fork()
                 if pid == 0:
                     try:
-                        replay_scene(job, larger_workspace)
+                        replay_scene(job, larger_workspace, force_threads=args.force_threads)
                     except BaseException:
                         traceback.print_exc()
                         os._exit(1)

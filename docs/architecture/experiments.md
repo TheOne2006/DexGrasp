@@ -94,3 +94,7 @@ Floating 和 Tabletop 的标准 Final 训练统一每卡 750、四卡、累积 1
 ## 2026-12-02 · Official-v1-Floating 数据量 scaling
 
 全量 5,250,616、3M、1M、0.5M 四档使用相同的 8,537 个训练物体、A1 Middle Pair 和 200k 更新预算。三个子集按物体无放回均匀抽取并严格嵌套。每 5k 步在独立评估机上对同一候选池做 Floating 与 Tabletop 两场景 Tiny Test，按相同步数对照五项物理指标。[实验目录与调度](../../../outputs/2026-12-02/floating_data_scaling/README.md) · [划分核验](../../../outputs/2026-12-02/floating_data_scaling/split_verification.json) · [逐 checkpoint 对照表](../../../outputs/2026-12-02/floating_data_scaling/tiny_test_scaling.csv)
+
+## 2026-12-09 · Floating 随机条件掩码
+
+从 Floating 数据量对照 full 的第 200,000 步权重初始化，按原划分训练 33,333 步。8 卡、每卡 750、全局 batch 6,000。进度以实际优化器步和 checkpoint 为准。[模型及掩码概率](2026-12-09/floating-masked.md) · [配置](../../../outputs/2026-12-09/floating_full200k_masked_8gpu/config.json) · [训练指标](../../../outputs/2026-12-09/floating_full200k_masked_8gpu/train/metrics.jsonl) · [权重](../../../checkpoints/2026-12-09/floating_full200k_masked_8gpu/)

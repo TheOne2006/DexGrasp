@@ -41,4 +41,4 @@ scripts/tools/python.sh -m DexGrasp.data.generation verify "$ATTEMPT_DIR"
 
 中断后在相同的输入、源码和配置上运行 `scripts/tools/python.sh -m DexGrasp.data.generation resume "$RUN_CONFIG" --name attempt-02`。更换来源或实验协议时新建批次。对已生成的抓姿可计算原生多样性，模型输出的三端点则走版本化物理请求。[多样性](diversity.md) · [模型预测回放](evaluation.md)
 
-网络 Tabletop 抓姿通过原 `prediction_worker → prediction_eval → tabletop.protocol.evaluate` 回放。最小启动脚本、配置与 v3 接触修正见 [Tabletop 原管线回放](tabletop-replay.md)。
+网络 Tabletop 抓姿使用原 v2 预测入口；最小资源守卫启动脚本与配置见 [Tabletop 原管线回放](tabletop-replay.md)。

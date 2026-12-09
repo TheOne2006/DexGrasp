@@ -92,7 +92,7 @@ def summarize_candidates(selection, reports):
             raise ValueError("Expected a prediction physics result")
         if report.get("selection_sha256") != selection_digest:
             raise ValueError("Replay report does not match this Final selection")
-        if report["protocol"] not in ("tabletop-noslip0/v3", "floating-noslip0/v1"):
+        if report["protocol"] not in ("tabletop-noslip0/v2", "floating-noslip0/v1"):
             raise ValueError("Expected a current Final physics protocol")
         if protocol is not None and report["protocol"] != protocol:
             raise ValueError("Summarize one physics protocol at a time")

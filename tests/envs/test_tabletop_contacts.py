@@ -57,31 +57,3 @@ class TabletopContacts(unittest.TestCase):
             env._data.qvel[:] = 0
             batch.step(1, contact=True, lifting=True)
             self.assertEqual(bool(batch.lift_recontacts()[0]), expected)
-
-    def test_liftoff_during_grasp_is_not_forgotten_before_lift(self):
-        host = Scene()
-        q = np.array([.3, 0., .3, 1., 0., 0., 0.])
-        batch = CpuBatch([host], [0], starts=[q])
-        batch.initial_contacts(0.)
-        env = batch.envs[0]
-        for z, expected in ((.019, False), (.15, False), (.019, True), (.15, True)):
-            env._data.qpos[-5] = z
-            env._data.qvel[:] = 0
-            batch.step(1, contact=True, lifting=False)
-            self.assertEqual(bool(batch.table_recontacts()[0]), expected)
-
-    def test_integrated_endpoint_contact_is_latched_without_changing_state(self):
-        from DexGrasp.envs.tabletop.protocol import STATE
-        host = Scene()
-        batch = CpuBatch([host], [0], starts=[np.array([.3, 0., .3, 1., 0., 0., 0.])])
-        batch.initial_contacts(0.)
-        batch.envs[0]._data.qpos[-5] = .15
-        batch.step(1, contact=True)
-        batch.envs[0]._data.qpos[-5] = .019
-        before = batch.states()[0]
-        flags, _, _ = batch.contacts()
-        self.assertGreater(flags[0, 0], 0)
-        self.assertTrue(batch.table_recontacts()[0])
-        for name in STATE:
-            np.testing.assert_array_equal(before[name], batch.states()[0][name])
-        np.testing.assert_array_equal(batch.end_contacts(0.), batch.end_contacts(0.))

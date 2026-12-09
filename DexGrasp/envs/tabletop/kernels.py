@@ -11,7 +11,7 @@ def apply_force(body:wp.array[int], forces:wp.array[wp.vec3], com:wp.array2d[wp.
 @wp.kernel
 def table_contacts(nacon:wp.array[int], worldid:wp.array[int], geom:wp.array[wp.vec2i],
                    dist:wp.array[float], categories:wp.array2d[int], tolerance:float,
-                   current:wp.array2d[int], counts:wp.array2d[int], near:wp.array2d[int], minimum:wp.array2d[float], invalid:wp.array[int]):
+                   counts:wp.array2d[int], near:wp.array2d[int], minimum:wp.array2d[float], invalid:wp.array[int]):
     i=wp.tid()
     if i<nacon[0]:
         w=worldid[i];a=geom[i][0];b=geom[i][1]
@@ -26,15 +26,15 @@ def table_contacts(nacon:wp.array[int], worldid:wp.array[int], geom:wp.array[wp.
                 if not wp.isfinite(value):wp.atomic_add(invalid,0,1)
                 else:
                     wp.atomic_min(minimum,w,j,value)
-                    if value<=tolerance:
-                        wp.atomic_add(counts,w,j,1)
-                        wp.atomic_add(current,w,j,1)
+                    if value<=tolerance:wp.atomic_add(counts,w,j,1)
                     else:wp.atomic_add(near,w,j,1)
 
 
 @wp.kernel
-def table_lifecycle(current:wp.array2d[int], left:wp.array[int], recontact:wp.array[int]):
-    w=wp.tid()
-    if current[w,0]>0:
-        if left[w]!=0:recontact[w]=1
-    else:left[w]=1
+def track_lift_contact(previous: wp.array2d[int], current: wp.array2d[int],
+                       lifted: wp.array[int], recontact: wp.array[int]):
+    world = wp.tid()
+    if current[world, 0] == previous[world, 0]:
+        lifted[world] = 1
+    elif lifted[world] != 0:
+        recontact[world] = 1

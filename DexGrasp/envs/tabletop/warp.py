@@ -20,7 +20,7 @@ class WarpFactory:
         require_mixed_warp()
         self.capacities=capacities or {}
         self.bank=MixedModelBank(hosts,device='cuda:0')
-        self.workspace=EvalWorkspace('tabletop-slide-fc/v3')
+        self.workspace=EvalWorkspace('tabletop-slide-fc/v2')
         self.counters={'graph_hits':0,'graph_builds':0}
     def release_execution(self):self.workspace.release()
     @property
@@ -55,18 +55,18 @@ class WarpBatch:
         for w,i in enumerate(indices):cats[w,self.packed.geom_maps[i]]=hosts[i].tabletop_categories
         self.categories=wp.array(cats,dtype=int)
         self.flags=wp.zeros((self.n,2),dtype=int);self.near=wp.zeros_like(self.flags)
-        self.current=wp.zeros_like(self.flags)
-        self.left_table=wp.zeros(self.n,dtype=int);self.recontact=wp.zeros(self.n,dtype=int)
         self.minimum=wp.array(np.full((self.n,2),np.inf,np.float32),dtype=float)
         self.invalid=wp.zeros(1,dtype=int);self.error=wp.zeros(self.n,dtype=int);self.active=wp.ones(self.n,dtype=int)
+        self.previous_flags = wp.zeros_like(self.flags)
+        self.object_lifted = wp.zeros(self.n, dtype=int)
+        self.object_recontact = wp.zeros(self.n, dtype=int)
         self.graphs={}
         self.counters=counters if counters is not None else {'graph_hits':0,'graph_builds':0}
     def initialize(self,starts=None,snapshots=None,candidate_ids=None):
         self.packed.initialize_data(self.data)
         self.flags.zero_();self.near.zero_();self.invalid.zero_();self.error.zero_()
-        self.left_table.zero_();self.recontact.zero_();self.current.zero_()
+        self.object_lifted.zero_();self.object_recontact.zero_()
         self.minimum.fill_(float('inf'))
-        self._endpoint_cache=None
         if snapshots is None:
             self.data.qpos.assign(np.stack([np.concatenate([q,h._obj_init_qpos]) for q,h in zip(starts,self.hosts)]).astype(np.float32))
             self.control(starts)
@@ -91,28 +91,26 @@ class WarpBatch:
         mjw.xfrc_accumulate(self.model,self.data,self.data.qfrc_applied);self.data.xfrc_applied.zero_()
     def record_contacts(self,tolerance,data=None):
         d=self.data if data is None else data
-        self.current.zero_()
-        wp.launch(k.table_contacts,d.naconmax,inputs=[d.nacon,d.contact.worldid,d.contact.geom,d.contact.dist,self.categories,float(tolerance),self.current,self.flags,self.near,self.minimum,self.invalid])
-        wp.launch(k.table_lifecycle,self.n,inputs=[self.current,self.left_table,self.recontact])
-    def initial_contacts(self,tolerance):
-        self.record_contacts(tolerance)
-        result=self.current.numpy()
-        if np.any(self.invalid.numpy()):raise ValueError('invalid initial GPU contact')
-        return result
-    def table_recontacts(self):return self.recontact.numpy().astype(bool)
-    def lift_recontacts(self):return self.table_recontacts()
+        wp.launch(k.table_contacts,d.naconmax,inputs=[d.nacon,d.contact.worldid,d.contact.geom,d.contact.dist,self.categories,float(tolerance),self.flags,self.near,self.minimum,self.invalid])
+    def lift_recontacts(self):
+        return self.object_recontact.numpy()
     def step(self,n,contact=False,tolerance=0.,lifting=False):
-        # Compatibility argument only: table history spans every grasp stage.
-        self._endpoint_cache=None
         d=self.data
-        key=(int(n),bool(contact),float(tolerance))
+        key=(int(n),bool(contact),float(tolerance),lifting)
         graph=self.graphs.get(key)
         if graph is None:
             # Only the protocol's 5/50-step calls are retained. Bound to this
             # Data, model and contact buffers; discarded with the workspace.
+            def after_step():
+                if lifting:
+                    wp.copy(self.previous_flags, self.flags)
+                self.record_contacts(tolerance)
+                if lifting:
+                    wp.launch(k.track_lift_contact, self.n, inputs=[self.previous_flags, self.flags,
+                              self.object_lifted, self.object_recontact])
             graph=capture_graph(lambda: checked_steps(self.model,d,n,self.active,self.error,
-                (lambda: self.record_contacts(tolerance)) if contact else None))
-            if len(self.graphs)>=2:self.graphs.clear()
+                after_step if contact else None))
+            if len(self.graphs)>=3:self.graphs.clear()
             self.graphs[key]=graph;self.counters['graph_builds']+=1
         else:self.counters['graph_hits']+=1
         launch_graph(graph)
@@ -127,8 +125,6 @@ class WarpBatch:
         values={name:getattr(self.data,name).numpy() for name in STATE}
         return [{name:np.array(value[w],copy=True) for name,value in values.items()} for w in range(self.n)]
     def endpoint_contacts(self,tolerance):
-        if self._endpoint_cache is not None and self._endpoint_cache[0]==tolerance:
-            return self._endpoint_cache[1]
         query=mjw.make_data(self.native,nworld=self.n,**self.capacities)
         self.packed.initialize_data(query)
         for name in STATE:wp.copy(getattr(query,name),getattr(self.data,name))
@@ -137,11 +133,11 @@ class WarpBatch:
         self.record_contacts(tolerance,query)
         wp.synchronize_device('cuda:0')
         if np.any(self.invalid.numpy()):raise ValueError('invalid terminal GPU contact')
-        result=self.current.numpy()
-        self._endpoint_cache=(tolerance,result)
-        return result
     def end_contacts(self,tolerance):
-        return self.endpoint_contacts(tolerance).copy()
+        self.flags.zero_();self.near.zero_();self.endpoint_contacts(tolerance)
+        flags = self.flags.numpy().copy()
+        self.flags.zero_(); self.near.zero_(); self.minimum.fill_(float('inf'))
+        return flags
     def contacts(self,tolerance=0.):
         self.endpoint_contacts(tolerance)
         return self.flags.numpy(),self.near.numpy(),self.minimum.numpy()

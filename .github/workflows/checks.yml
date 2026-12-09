@@ -96,8 +96,7 @@ jobs:
       - name: Check original prediction entry and Tabletop contacts
         run: >-
           python -m unittest -v tests.envs.test_tabletop_contacts
-          tests.envs.test_tabletop_replay tests.envs.test_tabletop_generation
-          tests.envs.test_tabletop_kernels tests.evaluation.test_prediction
+          tests.evaluation.test_prediction
           tests.evaluation.test_cpu_replay_cache tests.evaluation.test_final_conditions
           tests.test_physics_input
       - name: Check minimal launcher

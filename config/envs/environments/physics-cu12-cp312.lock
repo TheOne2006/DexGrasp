@@ -1,0 +1,7 @@
+# Official Linux x86-64 wheels for CPython 3.12, R570 and CUDA 12.
+mujoco @ https://files.pythonhosted.org/packages/73/11/176cb8b2763a78a32bb0f65e7217da384fc1bde31c97711b96de42af6ff8/mujoco-4.1.0-py3-none-any.whl --hash=sha256:eda027b90442bbd786862f7a2d6125162712ea2a5066228413678c3ed02b359b
+mujoco-core @ https://files.pythonhosted.org/packages/b8/e1/b90937bb2347e1badf51b57b586db6d1b73000146f37d9f7d4747b9958f8/mujoco_core-4.1.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl --hash=sha256:9c35d8549a606c173328d1a50b0c2fa470e27f6ed0e57dadc2e1f1db1ff674dc
+mujoco-studio @ https://files.pythonhosted.org/packages/35/be/5735adffd849ed715510a942cdf96a2444f2edf1aa3157ed6cc13473a9f0/mujoco_studio-4.1.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl --hash=sha256:3054e306efd58823027d85ea34afe9e8f0e5f8939291056d09d70e73a02ee55c
+mujoco-studio-wasm @ https://files.pythonhosted.org/packages/f3/f0/e784efd985867c745395410d89985d705de93ca4dac85fb41cb7ab8bf65c/mujoco_studio_wasm-4.1.0-py3-none-any.whl --hash=sha256:588562726c1ace9d78e3778a17f944b23b904376fa5ea26fa52840c5267e8f7f
+mujoco-warp @ https://files.pythonhosted.org/packages/4c/ca/5d72995aa1edd75804ff7c5d6c7fcc20b80cc1da2333c067c31ea798bff6/mujoco_warp-4.1.0-py3-none-any.whl --hash=sha256:246c9268f3fb35a2ab470ea7c7ed42a38260bb92a00ac23abdd07b3db5bec2b4
+warp-lang @ https://github.com/NVIDIA/warp/releases/download/v1.20.0/warp_lang-1.20.0%2Bcu12-py3-none-manylinux_2_28_x86_64.whl --hash=sha256:85bca209cfc45db06ecbcc0cdb84cd5bf15da3db4a837de5fb78fdbc5be464fa

@@ -1,4 +1,4 @@
-"""Bounded MJWarp 3.17 batched Slide/FC; bounded protocol-owned Data and Graph reuse.
+"""Bounded MJWarp 4.1 batched Slide/FC; bounded protocol-owned Data and Graph reuse.
 
 This module is lazy imported. CPU contract checks do not import or initialize Warp.
 """
@@ -49,7 +49,6 @@ class WarpBatch:
         native=self.packed.carrier_model;self.native=native
         self.capacities=eval_allocation(native,capacities)
         self.data=mjw.make_data(native,nworld=self.n,**self.capacities)
-        self.packed.initialize_data(self.data)
         self.bodies=wp.array([h._obj_active_bodyid for h in self.hosts],dtype=int)
         cats=np.zeros((self.n,native.ngeom),np.int32)
         for w,i in enumerate(indices):cats[w,self.packed.geom_maps[i]]=hosts[i].tabletop_categories

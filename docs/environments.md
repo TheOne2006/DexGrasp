@@ -2,7 +2,7 @@
 
 ## 选择解释器
 
-从内层仓库运行命令。训练镜像的包装脚本默认调用 `/opt/isaacsim/bin/python`。单次命令可覆盖 `DEXGRASP_PYTHON`。镜像内的物理协议固定 MuJoCo 与 MuJoCo Warp 3.12.0、Warp 1.19.0+cu12，Floating 和 Tabletop 的混合网格回放均使用 `noslip_iterations=0`。[镜像约束](../config/envs/environments/isaacsim-6.2.txt) · [启动包装](../scripts/tools/python.sh)
+项目默认解释器为 `/opt/dexgrasp/bin/python`，可用 `DEXGRASP_PYTHON` 覆盖。正式物理回放使用 MuJoCo/MJWarp 4.1.0、NVIDIA Warp 1.20.0+cu12；Floating 和 Tabletop 仍显式使用 `noslip_iterations=0`。RTX 5090 的 R570 驱动使用 CUDA 12 wheel。解释器独立于 Isaac Sim。[环境约束](../config/envs/environments/dexgrasp-cu12.txt) · [精确 wheel 与 SHA-256](../config/envs/environments/physics-cu12-cp312.lock)
 
 ```bash
 # 已有镜像上的依赖检查，仅查询包元数据
@@ -16,10 +16,20 @@ scripts/tools/setup_image_environment.sh
 
 | 运行目标 | 解释器或配置 |
 | --- | --- |
-| 三帧留出集默认六向回放 | 镜像的 MuJoCo 3.12.0 和 DexGraspBench `fc_mocap`。[评测说明](evaluation.md) |
+| 三帧留出集默认六向回放 | MuJoCo 4.1.0 和 DexGraspBench `fc_mocap`。[评测说明](evaluation.md) |
 | 复算公开 Dexonomy / DexGraspBench 的 CPU 测试 | `scripts/tools/setup_dexonomy_benchmark.sh dexonomy-benchmark` 创建项目内的 `.venv-dexonomy-benchmark`（MuJoCo 3.3.3）。[依赖约束](../config/envs/environments/dexonomy-benchmark.txt) |
 | 复算历史 Sharpa 生产求解 | 同一脚本选择 `sharpa-production-replay`，使用 `.venv-weilun-source` 中的 MuJoCo/MJWarp 3.17.0 和 Warp 1.16.0。[生产回放配置](../config/envs/environments/sharpa-production-replay.txt) · [当时的硬件与有界验证记录](https://github.com/TheOne2006/DexGrasp/blob/8db17f8124e48468efbf8caa8d32032c1b401f2c/DexGrasp/simulation/docs/generation-evaluation-validation.md) |
-| 训练握紧控制器 | `scripts/tools/setup_grip_rl.sh` 创建隔离的 MuJoCo/MJWarp 4.0.1 环境。[RL 运行说明](rl.md) |
+| 训练握紧控制器 | `scripts/tools/setup_grip_rl.sh` 使用项目默认物理环境。[RL 运行说明](rl.md) |
+
+## 4.1.0 迁移验收
+
+2026-12-09 在 RTX 5090（驱动 570.195.03）上核对了以下回放。DexGraspBench 的输入取自 11 月 24 日的冻结归档，先预热场景 912，再对四个场景各取九组首个候选。4.1.0 六向通过 35/36，3.12.0 归档为 34/36。场景 1828 的 D1 由失败变为通过，其余 35 条一致；两次的缺失、警告和控制范围标记逐项一致。该小样本用于迁移回归。
+
+- Floating GT/101989 与 Tabletop GT/319129 分别在 CPU、MJWarp 上通过六向，Tabletop GT/309927 在两端均因抬升时物体重新接触桌面而失败。
+- GPU 双场景接触回归按 world 对照 CPU，并重新绑定两个单场景。主动缩小缓冲区能捕获 NEFC 和 BROADPHASE。RL 样本 2716197 的六个施力副本完成一次策略环境回放。
+- 对同一条 Tabletop 请求、同一缓存依次运行 3.12、4.1、4.1，命中数依次为 0、0、1。引擎、适配器或输入变化时使用新的回放输出目录。[本机回放记录](../../outputs/2026-12-09/mujoco_410_migration/)
+
+预置镜像已具备依赖时，可执行 `PIP_NO_INDEX=1 scripts/tools/setup_image_environment.sh` 离线注册当前代码。重新构建物理环境时，安装脚本按锁文件核验六个 wheel；点云训练还需要与 Torch 2.11.0+cu128 匹配的 SM120 MinkowskiEngine 构建。
 
 ## 输入资产
 

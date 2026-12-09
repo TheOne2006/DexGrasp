@@ -172,8 +172,8 @@ class PoseEvaluator:
         # Distance queries need collision detection, not a constraint solve.
         # Severe overlapping poses are screened before dynamic simulation.
         mujoco.mj_collision(self.model, self.data)
-        contacts = [(self.names[self.model.geom_bodyid[c.geom1]],
-                     self.names[self.model.geom_bodyid[c.geom2]], float(c.dist)) for c in self.data.contact]
+        contacts = [(self.names[self.model.geom_bodyid[c.geom[0]]],
+                     self.names[self.model.geom_bodyid[c.geom[1]]], float(c.dist)) for c in self.data.contact]
         result = contact_metrics(contacts)
         self.model.geom_margin[self.object_geoms] = 0
         return result

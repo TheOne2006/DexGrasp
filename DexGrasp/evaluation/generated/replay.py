@@ -110,8 +110,8 @@ def main():
     ready = read(out/'ik/ready.json')
     protocol = read(bundle/'protocol.json')
     assert ready['plan_sha256'] == digest(bundle/'paired.npz') == protocol['suites']['paired']['sha256']
-    if mujoco.__version__ != '3.12.0':
-        raise RuntimeError(f'This evaluation requires MuJoCo 3.12.0; got {mujoco.__version__}')
+    from DexGrasp.envs.runtime import check_cpu_runtime
+    check_cpu_runtime()
     groups = ready['groups']
     with np.load(bundle/'paired.npz') as plan:
         rows = np.repeat(plan['row'], ready.get('topk',1))
@@ -143,6 +143,7 @@ def main():
                          mujoco=mujoco.__version__, numpy=np.__version__, bench_commit=subprocess.check_output(
                              ['git','-C',str(bench),'rev-parse','HEAD'],text=True).strip(),
                          source={f:digest(bench/f) for f in paths}, driver=digest(Path(__file__)),
+                         adapter=digest(Path(inspect.getfile(build_replay))),
                          seconds_per_segment=0.4, lanes=args.lanes, weights=weights)
     chunks = out/'scenes'
     chunks.mkdir(parents=True, exist_ok=True)

@@ -20,12 +20,12 @@ from DexGrasp.envs.dexonomy.stages.eval_force_closure_warp import _interpolate_s
 from DexGrasp.envs.tabletop.trajectory import SlideCfg, SlidePlanner
 from DexGrasp.envs.dexonomy.physics.fc_execution import direction_tasks, add_direction, ordered_directions
 
-SCHEMA = 'dexonomy-tabletop-slide-state/v1'
+SCHEMA = 'dexonomy-tabletop-slide-state/v2'
 DIRECTIONS = np.asarray([[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]],float)
 # Integration inputs plus derived fields used before the first subsequent step.
 STATE = ('time','qpos','qvel','act','history','qacc_warmstart','ctrl','qfrc_applied',
          'xfrc_applied','eq_active','mocap_pos','mocap_quat','userdata','qacc','act_dot',
-         'xpos','xquat','xmat','xipos','ximat','cdof','subtree_com')
+         'xpos','xquat','xipos','xiquat','cdof','subtree_com')
 
 
 def serial(x):

@@ -9,11 +9,13 @@ derived quantities left by the final step; it is never refreshed by mj_forward.
 from __future__ import annotations
 
 import json
-import logging
 
 import mujoco
 import numpy as np
 
+# Public Contact.type buffer layout in MJWarp 4.1: include constraint and
+# passive contacts, exclude sensor-only records, matching get_data_into().
+PHYSICAL_CONTACT_MASK = (1 << 0) | (1 << 2)
 
 
 class MuJoCoWarpAllocationError(RuntimeError):
@@ -49,20 +51,6 @@ def mixed_world_buffer_sizes(nv: int, allocation_scale: int = 1, *, refinement: 
             "njmax": max(constraints, int(nv) * 32) * scale}
 
 
-def _sync_legacy_contact_geom_fields(model, data) -> None:
-    """Populate native helpers' deprecated, separately stored geom ID fields.
-
-    MuJoCo Warp 3.17 exports only contact.geom.  In MuJoCo's C structure geom1
-    and geom2 are independent fields, not aliases, so reallocating contacts can
-    leave them uninitialized even though contact.geom is valid.
-    """
-    geom = np.asarray(data.contact.geom[: data.ncon])
-    if geom.shape != (data.ncon, 2) or np.any(geom < 0) or np.any(geom >= model.ngeom):
-        raise RuntimeError("MuJoCo Warp refinement exported invalid contact geometry IDs")
-    data.contact.geom1[: data.ncon] = geom[:, 0]
-    data.contact.geom2[: data.ncon] = geom[:, 1]
-
-
 def check_warp_allocation(data, overflow_type, *, context="simulation") -> dict:
     """Reject truncated buffers, while retaining native solver-budget semantics.
 
@@ -76,8 +64,7 @@ def check_warp_allocation(data, overflow_type, *, context="simulation") -> dict:
     fatal_flags = flags & ~solver_mask
     nacon = int(data.nacon.numpy()[0])
     nefc = int(np.max(data.nefc.numpy()))
-    ncollision_array = getattr(data, "ncollision", None)
-    ncollision = int(ncollision_array.numpy()[0]) if ncollision_array is not None else 0
+    ncollision = int(data.ncollision.numpy()[0])
     diagnostics = {
         "overflow_flags": flags.tolist(),
         "overflow_names": [
@@ -92,16 +79,26 @@ def check_warp_allocation(data, overflow_type, *, context="simulation") -> dict:
         "nefc": nefc,
         "nefc_capacity": int(data.njmax),
         "ncollision": ncollision,
-        "ccd_capacity": getattr(data, "naccdmax", None),
-        "constraint_nnz_capacity": getattr(data, "njmax_nnz", None),
+        "ccd_capacity": int(data.naccdmax),
+        "constraint_nnz_capacity": int(data.njmax_nnz),
     }
-    if np.any(fatal_flags) or nacon > data.naconmax or nefc > data.njmax or ncollision > data.naconmax:
+    if np.any(fatal_flags):
         raise MuJoCoWarpAllocationError(
             f"MuJoCo Warp {context} allocation overflow: "
             + json.dumps(diagnostics, sort_keys=True),
             diagnostics,
         )
     return diagnostics
+
+
+def put_physics_model(model):
+    """Upload a native model using contact mixing rules implemented by MJWarp 4.1."""
+    import mujoco_warp as mjw
+
+    if (model.opt.fricmix != mujoco.mjtFricMix.mjFRICMIX_MAX or
+            model.opt.solmix != mujoco.mjtSolMix.mjSOLMIX_AVERAGE):
+        raise ValueError("MJWarp 4.1 requires fricmix=max and solmix=average")
+    return mjw.put_model(model)
 
 
 def preserve_model_options(model, warp_model) -> None:
@@ -113,34 +110,27 @@ def preserve_model_options(model, warp_model) -> None:
         "integrator", "cone", "solver", "iterations", "ls_iterations",
         "noslip_iterations", "ccd_iterations", "disableflags", "enableflags",
     ):
-        if name == "noslip_iterations" and not hasattr(warp_model.opt, name) and model.opt.noslip_iterations == 0:
-            continue  # An absent solver preserves the explicitly disabled solver.
-        if not hasattr(warp_model.opt, name) or int(getattr(warp_model.opt, name)) != int(
+        if int(getattr(warp_model.opt, name)) != int(
             getattr(model.opt, name)
         ):
             raise RuntimeError(f"MuJoCo Warp did not preserve solver option {name}")
     for name in (
         "timestep", "tolerance", "ls_tolerance", "noslip_tolerance", "ccd_tolerance",
     ):
-        if name == "noslip_tolerance" and not hasattr(warp_model.opt, name) and model.opt.noslip_iterations == 0:
-            continue  # Inactive tolerance has no effect; nonzero noslip is rejected above.
-        value = getattr(warp_model.opt, name, None)
-        if value is None or not np.allclose(
+        value = getattr(warp_model.opt, name)
+        if not np.allclose(
             value.numpy(), float(getattr(model.opt, name)), rtol=2e-7, atol=0
         ):
             raise RuntimeError(f"MuJoCo Warp did not preserve solver option {name}")
 
 
 def release_warp_scene_memory(device="cuda:0") -> None:
-    """Release unused graph allocations after a scene's objects are destroyed.
-
-    Warp 1.16 synchronizes deferred graph destruction without trimming CUDA's
-    graph memory pool.  Persistent workers otherwise retain each scene's high
-    water mark.  This does not free live allocations or change simulation state.
-    """
+    """Return unused CUDA graph allocations to the driver at scene boundaries."""
+    from cuda.bindings import runtime
     import warp as wp
 
     device = wp.get_device(device)
     wp.synchronize_device(device)
-    device.runtime.core.wp_cuda_device_graph_mem_trim(device.ordinal)
-    wp.synchronize_device(device)
+    (status,) = runtime.cudaDeviceGraphMemTrim(device.ordinal)
+    if status != runtime.cudaError_t.cudaSuccess:
+        raise RuntimeError(f"CUDA graph memory trim failed on {device}: {status}")

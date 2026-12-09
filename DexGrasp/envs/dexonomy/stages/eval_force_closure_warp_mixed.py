@@ -23,7 +23,6 @@ from .eval_force_closure_warp import (
     FORCE_DIRECTIONS,
     MuJoCoWarpEvaluationError,
     _candidate_trajectory,
-    _check_noslip_support,
     _controls_for_worlds,
     _interpolate_segment,
     _make_environment,
@@ -71,7 +70,6 @@ def _simulate_world_batch(worlds, cfg, allocation_scale=1, model_bank=None):
     from DexGrasp.envs.dexonomy.physics.mujoco_warp_env import (
         MuJoCoWarpAllocationError,
         check_warp_allocation,
-        preserve_model_options,
     )
     from DexGrasp.envs.dexonomy.physics.mujoco_warp_mixed import build_mixed_model
     from DexGrasp.envs.dexonomy.physics.mujoco_warp_resident_env import ResidentRefinementBatch
@@ -100,8 +98,6 @@ def _simulate_world_batch(worlds, cfg, allocation_scale=1, model_bank=None):
         bank_indices = {id(host): index for index, host in enumerate(model_bank.hosts)}
         packed = model_bank.bind([bank_indices[id(candidate.env)] for candidate, _ in worlds])
     model, warp_model = packed.carrier_model, packed.warp_model
-    preserve_model_options(hosts[0]._model, warp_model)
-    _check_noslip_support(hosts[0]._model, warp_model)
     packing_s = time.perf_counter() - started
     timings["mixed_model_upload_s"] = packing_s if model_bank is None else 0.0
     if model_bank is not None:
@@ -205,7 +201,7 @@ def _simulate_world_batch(worlds, cfg, allocation_scale=1, model_bank=None):
                 int(mjw.OverflowType.ITERATIONS | mjw.OverflowType.LS_ITERATIONS), solver_history])
             wp.launch(k.remember_errors, nworld, inputs=[retired, data.overflow,
                 int(mjw.OverflowType.ITERATIONS | mjw.OverflowType.LS_ITERATIONS),
-                data.nacon, data.nefc, data.naconmax, data.njmax, data.qpos,
+                data.qpos,
                 data.qvel, placeholder_errors])
         checked_steps(warp_model, data, 5, active, error_history,
                       before_step=before_step if retirement else None,

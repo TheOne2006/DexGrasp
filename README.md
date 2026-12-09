@@ -4,7 +4,7 @@ DexGrasp 根据物体点云和指定腕轴方向生成 Sharpa 灵巧手的 21 �
 
 ## 运行入口
 
-以下命令从本仓库根目录执行。`scripts/tools/python.sh` 默认使用 `/opt/isaacsim/bin/python`，也可通过 `DEXGRASP_PYTHON` 选择项目解释器。生成模型需要与 PyTorch、CUDA 匹配的 MinkowskiEngine。物理评测与 RL 各有自己的依赖版本。[环境与依赖](docs/environments.md)
+以下命令从本仓库根目录执行。`scripts/tools/python.sh` 默认使用 `/opt/dexgrasp/bin/python`，也可通过 `DEXGRASP_PYTHON` 选择项目解释器。生成模型需要与 PyTorch、CUDA 匹配的 MinkowskiEngine。物理评测与 RL 使用同一套物理依赖。[环境与依赖](docs/environments.md)
 
 ```bash
 scripts/tools/python.sh -m DexGrasp --help
@@ -45,7 +45,7 @@ print(tuple(keypoints.shape))
 
 ## 生成抓取的默认物理评测
 
-三帧留出集默认采用逐候选无手指角度边界 IK，再用 MuJoCo 3.12.0 执行 DexGraspBench 浮空六向回放。接近和收紧各 0.40 秒。每帧最大关键点误差 ≤5 mm 单独统计，所有三帧有限的候选进入回放。历史 200k 单帧模型另用同次求出 pregrasp 与有效 squeeze 的条件指标。[评测协议、分母与运行示例](docs/evaluation.md)
+三帧留出集默认采用逐候选无手指角度边界 IK，再用 MuJoCo 4.1.0 执行 DexGraspBench 浮空六向回放。接近和收紧各 0.40 秒。每帧最大关键点误差 ≤5 mm 单独统计，所有三帧有限的候选进入回放。历史 200k 单帧模型另用同次求出 pregrasp 与有效 squeeze 的条件指标。[评测协议、分母与运行示例](docs/evaluation.md)
 
 | 任务 | 入口 |
 | --- | --- |

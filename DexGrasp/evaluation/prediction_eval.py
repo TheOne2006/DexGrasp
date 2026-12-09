@@ -244,13 +244,14 @@ def evaluate(request, *, backend='cpu', batch_size=6, cpu_workers=None, result_c
         raise ValueError('invalid backend, batch size or CPU worker count')
     if backend == 'warp' and (cpu_workers is not None or result_cache is not None):
         raise ValueError('CPU workers and result cache require the CPU backend')
-    check_cpu_runtime()
     if backend == 'warp':
         require_mixed_warp()
+    else:
+        check_cpu_runtime()
     started = time.perf_counter()
     sources = runtime_hashes(Path(__file__).resolve().parents[2], worker="prediction_worker.py")
     versions = {n: importlib.metadata.version(n) for n in
-                (('numpy','mujoco','mujoco-warp','warp-lang') if backend == 'warp' else ('numpy','mujoco'))}
+                (('numpy','mujoco','mujoco-core','mujoco-warp','warp-lang') if backend == 'warp' else ('numpy','mujoco','mujoco-core'))}
     metadata = {k: v for k, v in request.items() if k != 'candidates'}
     groups = {}
     for i, row in enumerate(request['candidates']):

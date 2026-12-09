@@ -18,20 +18,26 @@ import warp as wp
 wp.set_module_options({"enable_backward": False})
 
 
+@wp.func
+def warp_quat(q: wp.quat):
+    """Convert MuJoCo scalar-first storage to Warp's scalar-last operations."""
+    return wp.quat(q[1], q[2], q[3], q[0])
+
+
 @wp.kernel
 def initialize_local_points(
     body_ids: wp.array2d(dtype=wp.int32),
     counts: wp.array(dtype=wp.int32),
     world_points: wp.array2d(dtype=wp.vec3),
     xpos: wp.array2d(dtype=wp.vec3),
-    xmat: wp.array2d(dtype=wp.mat33),
+    xquat: wp.array2d(dtype=wp.quat),
     local_points: wp.array2d(dtype=wp.vec3),
 ):
     """Launch ``(B, K)`` after the candidate's initial forward operation."""
     world, contact = wp.tid()
     if contact < counts[world]:
         body = body_ids[world, contact]
-        local_points[world, contact] = wp.transpose(xmat[world, body]) @ (
+        local_points[world, contact] = wp.quat_rotate_inv(warp_quat(xquat[world, body]),
             world_points[world, contact] - xpos[world, body]
         )
     else:
@@ -77,7 +83,7 @@ def spring_body_wrenches(
     targets: wp.array2d(dtype=wp.vec3),
     normals: wp.array2d(dtype=wp.vec3),
     xpos: wp.array2d(dtype=wp.vec3),
-    xmat: wp.array2d(dtype=wp.mat33),
+    xquat: wp.array2d(dtype=wp.quat),
     xipos: wp.array2d(dtype=wp.vec3),
     current_dist: wp.array2d(dtype=wp.float32),
     xfrc: wp.array2d(dtype=wp.spatial_vector),
@@ -94,7 +100,7 @@ def spring_body_wrenches(
         torque_sum = wp.vec3(0.0)
         for contact in range(counts[world]):
             if body_ids[world, contact] == body:
-                point = xmat[world, body] @ local_points[world, contact] + xpos[world, body]
+                point = wp.quat_rotate(warp_quat(xquat[world, body]), local_points[world, contact]) + xpos[world, body]
                 delta = targets[world, contact] - point
                 normal = normals[world, contact]
                 normal_delta = wp.dot(delta, normal) * normal

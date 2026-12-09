@@ -17,5 +17,5 @@
 
 ## 评测
 
-- 三帧生成评测使用 README 的[默认物理评测](README.md#生成抓取的默认物理评测)。自有留出集逐候选做无手指角度边界 IK，5 mm 拟合率单列。MuJoCo 3.12.0 的 DexGraspBench 接近和收紧各 0.40 秒，逐候选保留六向物理结果。
+- 三帧生成评测使用 README 的[默认物理评测](README.md#生成抓取的默认物理评测)。自有留出集逐候选做无手指角度边界 IK，5 mm 拟合率单列。MuJoCo 4.1.0 的 DexGraspBench 接近和收紧各 0.40 秒，逐候选保留六向物理结果。
 - 已冻结的 A/B/C/D 四个 200k 单帧模型遵从外层 `AGENTS.md` 的条件 GSR 和 OSR 定义。使用 `scripts/2026-11-19/summarize_solved_force.py` 汇总同次求出 pregrasp 与有效 squeeze 的候选、分子、分母与覆盖率。

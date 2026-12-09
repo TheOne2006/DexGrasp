@@ -2,7 +2,7 @@
 
 Upstream commit d561ff9df8545deef7a3f9e7cfb4045ef66f6913 pins MuJoCo
 3.3.3.  Its source leaves several settings at that version's defaults.  This
-module restores the identified defaults and call semantics on MuJoCo 3.17;
+module restores the identified defaults and call semantics on newer MuJoCo releases;
 it does not claim that a different engine has identical collision numerics.
 """
 
@@ -21,16 +21,16 @@ def needs_legacy_forward_warmstart(profile: str) -> bool:
     """Whether standalone forward needs the 3.3.3 warmstart update.
 
     Native 3.3.3 already performs this update and must remain an exact no-op.
-    The compatibility implementation is audited for 3.17.0, including Warp's
+    The compatibility implementation supports 3.17.0 and 4.1.0, including Warp's
     matching forward/step distinction.  Reject unreviewed engine versions.
     """
     if profile not in (UPSTREAM_PHYSICS_PROFILE, NATIVE_PHYSICS_PROFILE):
         raise ValueError(f"Unknown physics_profile: {profile!r}")
     if profile == NATIVE_PHYSICS_PROFILE or mujoco.__version__ == UPSTREAM_MUJOCO_VERSION:
         return False
-    if mujoco.__version__ != "3.17.0":
+    if mujoco.__version__ not in ("3.17.0", "4.1.0"):
         raise ValueError(
-            f"{UPSTREAM_PHYSICS_PROFILE} is audited for MuJoCo 3.3.3 and 3.17.0; "
+            f"{UPSTREAM_PHYSICS_PROFILE} is supported on MuJoCo 3.3.3, 3.17.0 and 4.1.0; "
             f"got {mujoco.__version__}. Use physics_profile='native' explicitly "
             "to use another engine's own defaults."
         )

@@ -1,28 +1,33 @@
 #!/usr/bin/env bash
-# Add project dependencies while constraining every existing image package.
+# Prepare the standalone DexGrasp CPython 3.12 environment on an R570 image.
 set -euo pipefail
 repo="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
-python="$repo/scripts/tools/python.sh"
-"$python" -c 'from importlib.metadata import version; assert version("isaacsim") == "6.2.0.0", "Expected Isaac Sim 6.2 image"'
-snapshot="$(mktemp)"
-trap 'rm -f "$snapshot"' EXIT
-# Only the three project-owned helper packages may follow the reviewed profile.
-# Pin installed versions, not build-time file:// wheelhouse URLs (often removed).
-"$python" - <<'PYTHON' > "$snapshot"
-from importlib.metadata import distributions
-for dist in sorted(distributions(), key=lambda d: d.metadata['Name'].lower()):
-    name = dist.metadata['Name']
-    if name.lower().replace('_', '-') not in ('epic-dexgrasp',
-                                               'qpsolvers', 'hydra-core', 'ruamel.yaml', 'warp-lang'):
-        print(f'{name}=={dist.version}')
-PYTHON
-"$python" -m pip install -c "$snapshot" wheel
-# PyPI Warp 1.19 uses CUDA 13; the R570 image needs the official CUDA 12 build.
-if ! "$python" -c 'from importlib.metadata import version; assert version("warp-lang") == "1.19.0+cu12"'; then
-    "$python" -m pip install --no-deps 'https://github.com/NVIDIA/warp/releases/download/v1.19.0/warp_lang-1.19.0%2Bcu12-py3-none-manylinux_2_28_x86_64.whl#sha256=f95d9581ed12663df272e45a50101b171e143fde1ef7b2433a8bfc9fba096598'
+runtime="${DEXGRASP_PYTHON:-/opt/dexgrasp/bin/python}"
+constraints="$repo/config/envs/environments/dexgrasp-cu12.txt"
+if [[ ! -x "$runtime" ]]; then
+    python3.12 -m venv "$(dirname "$(dirname "$runtime")")"
 fi
-"$python" -m pip install --no-build-isolation -c "$snapshot" \
-    -c "$repo/config/envs/environments/isaacsim-6.2.txt" \
-    -e "$repo[envs]"
-"$python" -m pip check
-"$python" -m DexGrasp.envs.runtime
+"$runtime" -c 'import sys; assert sys.version_info[:2] == (3, 12)'
+if ! "$runtime" -c 'from importlib.metadata import version; assert version("torch") == "2.11.0+cu128"' 2>/dev/null; then
+    "$runtime" -m pip install --index-url https://download.pytorch.org/whl/cu128 'torch==2.11.0+cu128'
+fi
+if ! "$runtime" - <<'PYTHON'
+from importlib.metadata import PackageNotFoundError, version
+
+expected = dict.fromkeys(("mujoco", "mujoco-core", "mujoco-studio", "mujoco-studio-wasm", "mujoco-warp"), "4.1.0")
+expected["warp-lang"] = "1.20.0+cu12"
+try:
+    ready = all(version(name) == required for name, required in expected.items())
+except PackageNotFoundError:
+    ready = False
+raise SystemExit(0 if ready else 1)
+PYTHON
+then
+    "$runtime" -m pip install --require-hashes --no-deps -r "$repo/config/envs/environments/physics-cu12-cp312.lock"
+fi
+if ! "$runtime" -c 'from importlib.metadata import version; from packaging.version import Version; assert Version(version("setuptools")) >= Version("77.0.3")' 2>/dev/null; then
+    "$runtime" -m pip install 'setuptools>=77.0.3,<82'
+fi
+"$runtime" -m pip install --no-build-isolation -c "$constraints" -e "$repo[envs,eval]"
+"$runtime" -m pip check
+"$repo/scripts/tools/python.sh" -m DexGrasp.envs.runtime

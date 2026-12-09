@@ -1,4 +1,4 @@
-"""Build the real MinkowskiEngine for the /opt/isaacsim Blackwell image.
+"""Build the real MinkowskiEngine for the DexGrasp Blackwell runtime.
 
 Downloads checksum-verified NVIDIA source/toolkit into ignored .tools; does not
 install a system toolkit, alter drivers, or replace the sparse backbone.
@@ -61,10 +61,11 @@ def main():
             link.symlink_to(target)
     spec = json.loads((PATCHES/'minkowski-source.json').read_text())
     archive = fetch(spec['url'], CACHE/'minkowski.tar.gz', spec['sha256'])
-    source = CACHE/'MinkowskiEngine'
+    patch = PATCHES/'minkowski-isaac-cu128.patch'
+    source = CACHE/('MinkowskiEngine-' + hashlib.sha256(patch.read_bytes()).hexdigest()[:12])
     if not source.exists():
         extract(archive, source)
-        subprocess.run(['patch', '-p1', '-i', str(PATCHES/'minkowski-isaac-cu128.patch')], cwd=source, check=True)
+        subprocess.run(['patch', '-p1', '-i', str(patch)], cwd=source, check=True)
     env = dict(os.environ, CUDA_HOME=str(cuda), TORCH_CUDA_ARCH_LIST='12.0', MAX_JOBS='2', OMP_NUM_THREADS='2')
     subprocess.run([sys.executable, 'setup.py', 'bdist_wheel', '--force_cuda', '--blas=openblas', '--blas_include_dirs='+str(site/'scipy_openblas32/include')], cwd=source, env=env, check=True)
     wheel = next((source/'dist').glob('*.whl'))

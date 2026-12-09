@@ -14,10 +14,13 @@ from DexGrasp.envs.dexonomy.stages.gen_grasp_admm import load_obj_trimesh, creat
 from DexGrasp.envs.dexonomy.solvers.qp_single import ContactQPTorch
 
 
+from .warp_refinement_kernels import warp_quat
+
+
 @wp.kernel
 def admm_springs(active: wp.array[int], bodies: wp.array2d[int], counts: wp.array[int],
                  local: wp.array2d[wp.vec3], targets: wp.array2d[wp.vec3],
-                 xpos: wp.array2d[wp.vec3], xmat: wp.array2d[wp.mat33],
+                 xpos: wp.array2d[wp.vec3], xquat: wp.array2d[wp.quat],
                  xipos: wp.array2d[wp.vec3], forces: wp.array2d[wp.spatial_vector]):
     w, body = wp.tid()
     if active[w] != 0:
@@ -25,7 +28,7 @@ def admm_springs(active: wp.array[int], bodies: wp.array2d[int], counts: wp.arra
         t = wp.vec3(0.0)
         for j in range(counts[w]):
             if bodies[w,j] == body:
-                p = xmat[w,body] @ local[w,j] + xpos[w,body]
+                p = wp.quat_rotate(warp_quat(xquat[w,body]), local[w,j]) + xpos[w,body]
                 spring = (targets[w,j] - p) * 500.0
                 f += spring
                 t += wp.cross(p-xipos[w,body], spring)
@@ -91,7 +94,7 @@ class ADMMBatch(ResidentRefinementBatch):
         self.timings['admm_cpu_setup_s']=time.perf_counter()-begin
         def force_step():
             self._controls()
-            wp.launch(admm_springs,(self.nworld,self.m.nbody),inputs=[self.active,self.bodies,self.counts,self.local,self.targets,self.d.xpos,self.d.xmat,self.d.xipos,self.d.xfrc_applied])
+            wp.launch(admm_springs,(self.nworld,self.m.nbody),inputs=[self.active,self.bodies,self.counts,self.local,self.targets,self.d.xpos,self.d.xquat,self.d.xipos,self.d.xfrc_applied])
             self.d.qfrc_applied.zero_();mjw.xfrc_accumulate(self.m,self.d,self.d.qfrc_applied);self.d.xfrc_applied.zero_()
         def hand_step():
             force_step()
@@ -101,7 +104,7 @@ class ADMMBatch(ResidentRefinementBatch):
         begin=time.perf_counter()
         for iteration in range(int(cfg.step)):
             cpu_start=time.perf_counter()
-            positions=self.d.xpos.numpy();rotations=self.d.xmat.numpy()
+            positions=self.d.xpos.numpy();rotations=self.body_rotations()
             targets=np.zeros((self.nworld,self.width,3),np.float32)
             if self._cpu_pool is not None:
                 items = [(w, self.candidates[w], self._cpu_pool.host_ids[id(self.world_hosts[w])], {k: s[k].numpy().copy() for k in ['cp_o', 'cp_h', 'lam']} |
@@ -157,7 +160,8 @@ class ADMMBatch(ResidentRefinementBatch):
                 force_step()
                 actual = self.d.qfrc_applied.numpy()
                 derived = {name: getattr(self.d,name).numpy() for name in
-                           ['xpos','xmat','xipos','subtree_com','cdof']}
+                           ['xpos','xipos','subtree_com','cdof']}
+                derived['xmat'] = self.body_rotations()
                 for w,(s,data,host) in enumerate(zip(states,self.candidates,self.world_hosts)):
                     if s['fallback']: continue
                     for name,values in derived.items():
@@ -180,7 +184,7 @@ class ADMMBatch(ResidentRefinementBatch):
                     self._copy(self.saved,to_saved=False,mask=self.inactive)
                 self._launch('admm_hand')
             self._check()
-            positions=self.d.xpos.numpy();rotations=self.d.xmat.numpy()
+            positions=self.d.xpos.numpy();rotations=self.body_rotations()
             for w,(s,data,host) in enumerate(zip(states,self.candidates,self.world_hosts)):
                 if s['fallback']:continue
                 host._data.xpos[:]=positions[w];host._data.xmat[:]=rotations[w].reshape(-1,9)

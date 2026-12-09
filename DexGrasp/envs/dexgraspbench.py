@@ -21,7 +21,23 @@ def load_backend(checkout):
     from task.eval_func.fc_mocap import fcMocapEval
     from util.hand_util import MjHO
 
-    return fcMocapEval, MjHO
+    class MocapHandModel(MjHO):
+        def _add_hand(self, xml_path, mocap_base):
+            import mujoco
+
+            super()._add_hand(xml_path, False)
+            if mocap_base:
+                root_name = f"{self.hand_prefix}world"
+                self.spec.body(root_name).add_freejoint(name="hand_freejoint")
+                self.spec.worldbody.add_body(name="mocap_body", mocap=True)
+                # Match the benchmark’s zero anchor, inferred rest pose and unit torque scale.
+                self.spec.add_equality(type=mujoco.mjtEq.mjEQ_WELD,
+                                       objtype=mujoco.mjtObj.mjOBJ_BODY,
+                                       name1="mocap_body", name2=root_name,
+                                       data=[0.0] * 10 + [1.0, 0.0],
+                                       solimp=[0.9, 0.95, 0.001, 0.5, 2])
+
+    return fcMocapEval, MocapHandModel
 
 
 def build_replay(backend, object_dir, scale, density, hand_xml, config, obj_pose):

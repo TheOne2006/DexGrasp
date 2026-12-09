@@ -34,7 +34,7 @@ def checked_steps(model, data, count, active, errors, after_step=None, before_st
         mjw.step(model, data)
         wp.launch(remember_errors, active.shape[0], inputs=[active, data.overflow,
             int(mjw.OverflowType.ITERATIONS | mjw.OverflowType.LS_ITERATIONS),
-            data.nacon, data.nefc, data.naconmax, data.njmax, data.qpos,
+            data.qpos,
             data.qvel, errors])
         if after_step is not None:
             after_step()

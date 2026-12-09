@@ -59,18 +59,17 @@ class Portability(unittest.TestCase):
 
 class ImageProfiles(unittest.TestCase):
     def test_rejects_mixed_physics_versions(self):
-        from DexGrasp.envs.runtime import physics_profile, ISAAC_PHYSICS, PHYSICS
-        self.assertEqual(physics_profile(ISAAC_PHYSICS), 'isaacsim-6.2')
-        self.assertEqual(physics_profile(PHYSICS), 'legacy-3.17')
+        from DexGrasp.envs.runtime import physics_profile, PHYSICS
+        self.assertEqual(physics_profile(PHYSICS), 'dexgrasp-4.1')
         with self.assertRaises(ValueError):
-            physics_profile({**ISAAC_PHYSICS, 'mujoco-warp': '3.17.0'})
+            physics_profile({**PHYSICS, 'mujoco-warp': '3.17.0'})
 
     def test_image_gpu_profile_accepts_cuda12_build(self):
         from unittest.mock import patch
-        from DexGrasp.envs.runtime import require_mixed_warp, ISAAC_PHYSICS
-        versions = {**ISAAC_PHYSICS, 'warp-lang': '1.19.0+cu12'}
+        from DexGrasp.envs.runtime import require_mixed_warp, PHYSICS
+        versions = {**PHYSICS, 'warp-lang': '1.20.0+cu12'}
         with patch('importlib.metadata.version', side_effect=versions.__getitem__):
-            self.assertEqual(require_mixed_warp(), 'isaacsim-6.2')
+            self.assertEqual(require_mixed_warp(), 'dexgrasp-4.1')
 
     def test_snapshot_records_actual_engine(self):
         import mujoco

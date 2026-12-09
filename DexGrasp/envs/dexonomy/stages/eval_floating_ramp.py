@@ -5,7 +5,7 @@ import numpy as np
 import mujoco_warp as mjw
 import warp as wp
 
-from DexGrasp.envs.dexonomy.stages.eval_force_closure_warp import _check_noslip_support, _controls_for_worlds
+from DexGrasp.envs.dexonomy.stages.eval_force_closure_warp import _controls_for_worlds
 from DexGrasp.envs.dexonomy.stages.floating_force_ramp import (
     AXIS_ORDER, LAST_STEP, PHYSICS_DT_S, SECONDS_TO_MG, DirectionResult,
     fixed_force_directions, softmin_score,
@@ -13,8 +13,7 @@ from DexGrasp.envs.dexonomy.stages.floating_force_ramp import (
 from DexGrasp.envs.dexonomy.stages.three_pose_control import three_pose_controls
 from DexGrasp.envs.dexonomy.physics.eval_workspace import eval_allocation
 from DexGrasp.envs.dexonomy.physics.fc_execution import capture_graph, checked_steps, launch_graph
-from DexGrasp.envs.dexonomy.physics.mujoco_warp_env import (MuJoCoWarpAllocationError, check_warp_allocation,
-                                         preserve_model_options)
+from DexGrasp.envs.dexonomy.physics.mujoco_warp_env import (MuJoCoWarpAllocationError, check_warp_allocation)
 from DexGrasp.envs.dexonomy.physics.mujoco_warp_resident_env import ResidentRefinementBatch
 from DexGrasp.envs.dexonomy.physics.warp_refinement_kernels import copy_world_array
 from DexGrasp.envs.dexonomy.physics.warp_stability_kernels import advance_clock, remember_errors
@@ -35,8 +34,6 @@ def evaluate_worlds(worlds, batcher):
     lookup = {id(host): i for i, host in enumerate(bank.hosts)}
     packed = bank.bind([lookup[id(env)] for env in envs])
     model = packed.warp_model
-    preserve_model_options(envs[0]._model, model)
-    _check_noslip_support(envs[0]._model, model)
     allocation = eval_allocation(packed.carrier_model, {
         k: int(batcher.cfg.get("eval_" + k, 0)) for k in ("njmax", "nconmax", "nccdmax")
     }, 1)
@@ -116,7 +113,7 @@ def evaluate_worlds(worlds, batcher):
         checked_steps(model, data, 1, active, errors)
         wp.launch(remember_errors, count, inputs=[retired, data.overflow,
                   int(mjw.OverflowType.ITERATIONS | mjw.OverflowType.LS_ITERATIONS),
-                  data.nacon, data.nefc, data.naconmax, data.njmax, data.qpos,
+                  data.qpos,
                   data.qvel, placeholder_errors])
         wp.launch(observe, count, inputs=obs_inputs)
     graph = capture_graph(advance)

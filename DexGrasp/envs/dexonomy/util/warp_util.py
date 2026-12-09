@@ -176,14 +176,7 @@ class MeshQueryPoint(torch.autograd.Function):
 class WarpCollisionEnv:
     def __init__(self, device: torch.device):
         self.device = device
-        # Warp 1.9+ exposes the PyTorch interop helpers at the package top
-        # level, while the Dexonomy-pinned Warp 1.8 keeps them in wp.torch.
-        # Support both layouts so the MuJoCo-Warp environment can still run
-        # Dexonomy's GPU collision-based initializer unchanged.
-        device_from_torch = getattr(wp, "device_from_torch", None)
-        if device_from_torch is None:
-            device_from_torch = wp.torch.device_from_torch
-        self._wp_dev = device_from_torch(device)
+        self._wp_dev = wp.device_from_torch(device)
         self._wp_cache = {}  # Mesh cache
         self._col_plane = None
         self._col_mesh = torch.ones(0, dtype=torch.int64, device=device)

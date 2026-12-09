@@ -37,7 +37,7 @@ scripts/tools/python.sh -m DexGrasp.evaluation.prediction_eval request.json \
 ```json
 {
   "source": "/absolute/path/to/DexGrasp",
-  "python": "/opt/isaacsim/bin/python",
+  "python": "/opt/dexgrasp/bin/python",
   "worker": "prediction_worker.py",
   "prediction_request": "/absolute/path/to/request.json",
   "output_root": "/absolute/path/to/outputs/YYYY-MM-DD/tabletop-native",
@@ -59,7 +59,7 @@ scripts/tools/python.sh -m DexGrasp.evaluation.prediction_eval request.json \
 填写当前机器的真实路径、分配的 GPU UUID，并预先创建三个锁文件；`source` 与实际导入的仓库须一致，解释器符合 [环境约束](environments.md)。输出日期取批次启动时的北京时间；续跑沿用原目录，使用新的 attempt 名称。启动命令只有：
 
 ```bash
-DEXGRASP_PYTHON=/opt/isaacsim/bin/python \
+DEXGRASP_PYTHON=/opt/dexgrasp/bin/python \
   scripts/tools/evaluate_tabletop.sh gpu-config.json --name attempt-01
 ```
 
@@ -81,6 +81,6 @@ scripts/tools/python.sh -m DexGrasp.evaluation.prediction_eval request.json \
 
 ## 回退验证
 
-上述六个运行模块已与 `eaa78d7` 逐文件核对一致。原入口、v2 接触、CPU 缓存、Final 汇总和请求导出的 19 项软件回归，在 MuJoCo 3.12、3.17 环境均通过；最小启动脚本也通过 Bash 语法检查。删除 v3 专用接触内核、全程接触及生成断言，保留原入口校验回归。CI 继续分别检查 MuJoCo 3.12 和 3.17。
+上述六个运行模块已与 `eaa78d7` 逐文件核对一致。原入口、v2 接触、CPU 缓存、Final 汇总和请求导出的 19 项软件回归，在 MuJoCo 3.12、3.17 环境均通过；最小启动脚本也通过 Bash 语法检查。删除 v3 专用接触内核、全程接触及生成断言，保留原入口校验回归。该次回退使用 3.12 和 3.17；当前 CI 验证 4.1.0。
 
 本次只恢复 v2 协议，不重跑网络生成或完整物理批次。历史 v3 的实现和验收记录可在 [PR #9 的提交](https://github.com/TheOne2006/DexGrasp/tree/362e947d40e9a68c894c501317917d017162af32) 查看。

@@ -1,5 +1,6 @@
 """Use newly available CPU slots on unclaimed ranked conditions with the recorded protocol."""
 import argparse
+import inspect
 from collections import deque
 import os
 from pathlib import Path
@@ -21,6 +22,7 @@ def main():
     protocol=direct.read(root/'replay_protocol.json')
     assert digest(Path(direct.__file__))==protocol['core'] and digest(Path(ranked.__file__))==protocol['driver']
     assert (mujoco.__version__,np.__version__)==(protocol['mujoco'],protocol['numpy'])
+    assert digest(Path(inspect.getfile(direct.build_replay))) == protocol['adapter']
     base=direct.read(root.parent/'replay_protocol.json')
     bench=workspace/'reference/DexGraspBench'
     assert {f:digest(bench/f) for f in base['source']}==base['source']

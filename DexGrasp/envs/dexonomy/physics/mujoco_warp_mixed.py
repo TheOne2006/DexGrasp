@@ -1,4 +1,4 @@
-"""Exact per-world rigid-object models for MuJoCo Warp 3.17.
+"""Exact per-world rigid-object models for MuJoCo Warp 4.1.
 
 Only mesh assets are pooled. Each world has the original hand and one original
 object, with its own mass, inertia, transforms and collision parameters. Missing
@@ -33,14 +33,14 @@ class MixedModel:
     def initialize_data(self, data):
         """Seed static transforms, which Warp intentionally skips in kinematics."""
         import warp as wp
-        for name in ("xpos", "xquat", "xmat", "xipos", "ximat", "subtree_com"):
+        for name in ("xpos", "xquat", "xipos", "xiquat", "subtree_com"):
             dest = getattr(data, name)
-            shape = dest.numpy().shape[1:]
+            shape = tuple(wp.to_torch(dest).shape[1:])
             values = [np.asarray(getattr(h._data, name)).reshape(shape) for h in self.hosts]
             dest.assign(np.stack(values)[self.world_host_indices])
-        for name in ("geom_xpos", "geom_xmat"):
+        for name in ("geom_xpos", "geom_xquat"):
             dest = getattr(data, name)
-            shape = dest.numpy().shape[1:]
+            shape = tuple(wp.to_torch(dest).shape[1:])
             values = []
             for h, mapping in zip(self.hosts, self.geom_maps):
                 value = np.zeros(shape, np.float32)
@@ -63,23 +63,6 @@ class MixedModel:
 def _geom_key(model, index):
     return tuple(int(getattr(model, name)[index]) for name in (
         "geom_type", "geom_contype", "geom_conaffinity", "geom_condim", "geom_group", "geom_priority"))
-
-
-def _folded_damping(model, name):
-    """Match put_model's actuator damping fold before per-world upload."""
-    value = np.array(getattr(model, name), copy=True)
-    poly = name.endswith("poly")
-    is_tendon = name.startswith("tendon")
-    damping = model.actuator_dampingpoly if poly else model.actuator_damping
-    for actuator in range(model.nu):
-        trn = int(model.actuator_trntype[actuator])
-        joint = int(model.actuator_trnid[actuator, 0])
-        addition = damping[actuator] * float(model.actuator_gear[actuator, 0]) ** 2
-        if is_tendon and trn == int(mujoco.mjtTrn.mjTRN_TENDON):
-            value[joint] += addition
-        elif not is_tendon and trn in (int(mujoco.mjtTrn.mjTRN_JOINT), int(mujoco.mjtTrn.mjTRN_JOINTINPARENT)):
-            value[model.dof_jntid == joint] += addition
-    return value
 
 
 def _prepare_carrier(hosts, *, timings=None):
@@ -195,7 +178,7 @@ def _prepare_carrier(hosts, *, timings=None):
     for name, mesh in extra_meshes:
         if mesh.needsdf:
             raise ValueError("direct mesh pooling does not support SDF plugins")
-        carrier_spec.add_mesh(name=name, **{field: getattr(mesh, field) for field in fields if hasattr(mesh, field)})
+        carrier_spec.add_mesh(name=name, **{field: getattr(mesh, field) for field in fields})
     timings["direct_mesh_merge_s"] = time.perf_counter() - phase
     phase = time.perf_counter()
     pooled_meshes = {mesh.name: mesh for mesh in carrier_spec.meshes}
@@ -206,7 +189,6 @@ def _prepare_carrier(hosts, *, timings=None):
     # can change GJK/EPA branches and the MULTICCD contact manifold.
     mesh_parameters = ("scale", "refpos", "refquat", "uservert", "usernormal", "usertexcoord",
                        "userface", "userfacenormal", "userfacetexcoord", "usernode", "usertet")
-    mesh_parameters = tuple(name for name in mesh_parameters if hasattr(next(iter(hosts[0]._spec.meshes)), name))
     restored_parameters = {}
     for hindex, host in enumerate(hosts):
         for original in host._spec.meshes:
@@ -291,10 +273,7 @@ def _prepare_carrier(hosts, *, timings=None):
 
 def build_mixed_model(hosts, world_host_indices, *, device="cuda:0"):
     """Upload equivalent native models to independent worlds of one Warp batch."""
-    import mujoco_warp as mjw
-    from mujoco_warp._src import types
     import warp as wp
-    from .mujoco_warp_env import preserve_model_options
 
     wp.set_device(device)
     indices = np.asarray(world_host_indices, dtype=np.int32)
@@ -307,13 +286,12 @@ def build_mixed_model(hosts, world_host_indices, *, device="cuda:0"):
 def _upload_mixed_model(hosts, indices, carrier, maps, inverse, mesh_names, *, device):
     """Upload a prepared carrier; shared by the original path and the bank."""
     import mujoco_warp as mjw
-    from mujoco_warp._src import types
     import warp as wp
-    from .mujoco_warp_env import preserve_model_options
+    from .mujoco_warp_env import preserve_model_options, put_physics_model
 
-    model = mjw.put_model(carrier)
+    model = put_physics_model(carrier)
     option_names = ("integrator", "cone", "solver", "iterations", "ls_iterations", "noslip_iterations",
-                    "ccd_iterations", "disableflags", "enableflags", "timestep", "tolerance",
+                    "fricmix", "solmix", "ccd_iterations", "disableflags", "enableflags", "timestep", "tolerance",
                     "ls_tolerance", "noslip_tolerance", "ccd_tolerance", "impratio")
     for name in option_names:
         values = [getattr(host._model.opt, name) for host in hosts]
@@ -322,7 +300,7 @@ def _upload_mixed_model(hosts, indices, carrier, maps, inverse, mesh_names, *, d
     # Keep native model options, including the original 1e-8 solver tolerance.
     preserve_model_options(hosts[0]._model, model)
     uploaded = []
-    for field in dataclasses.fields(types.Model):
+    for field in dataclasses.fields(mjw.Model):
         spec = getattr(field.type, "shape", ())
         name = field.name
         if not spec or spec[0] != "*" or not hasattr(hosts[0]._model, name):
@@ -330,12 +308,10 @@ def _upload_mixed_model(hosts, indices, carrier, maps, inverse, mesh_names, *, d
         dest = getattr(model, name)
         if not dest.size:
             continue
-        shape = dest.numpy().shape[1:]
+        shape = tuple(wp.to_torch(dest).shape[1:])
         values = []
         for hindex, (host, mapping) in enumerate(zip(hosts, maps)):
             original = np.asarray(getattr(host._model, name))
-            if name in ("dof_damping", "dof_dampingpoly", "tendon_damping", "tendon_dampingpoly"):
-                original = _folded_damping(host._model, name)
             if name.startswith("geom_"):
                 value = np.zeros(shape, dtype=original.dtype)
                 value[mapping] = original.reshape((host._model.ngeom,) + shape[1:])
@@ -387,7 +363,6 @@ class _BankBoundMixedModel(MixedModel):
 def _gpu_array_bytes(value):
     """Count unique resident arrays, including nested model options."""
     import warp as wp
-    from warp._src.types import type_size_in_bytes
 
     seen = set()
 
@@ -397,7 +372,7 @@ def _gpu_array_bytes(value):
             if key in seen:
                 return 0
             seen.add(key)
-            return int(item.size) * int(type_size_in_bytes(item.dtype))
+            return item.size * wp.types.type_size_in_bytes(item.dtype)
         if dataclasses.is_dataclass(item):
             return sum(visit(getattr(item, field.name)) for field in dataclasses.fields(item))
         if isinstance(item, dict):
@@ -442,15 +417,15 @@ class MixedModelBank:
             from DexGrasp.envs.dexonomy.physics.world_rows import native_rows
             self._native_expected = native_rows(self, mesh_names)
         self._initial_transforms = {}
-        body_fields = {"xpos": wp.vec3, "xquat": wp.quat, "xmat": wp.mat33,
-                       "xipos": wp.vec3, "ximat": wp.mat33, "subtree_com": wp.vec3}
+        body_fields = {"xpos": wp.vec3, "xquat": wp.quat,
+                       "xipos": wp.vec3, "xiquat": wp.quat, "subtree_com": wp.vec3}
         for name, dtype in body_fields.items():
-            trailing = (3, 3) if dtype == wp.mat33 else ((4,) if dtype == wp.quat else (3,))
+            trailing = (4,) if dtype == wp.quat else (3,)
             values = [np.asarray(getattr(host._data, name)).reshape((carrier.nbody,) + trailing)
                       for host in self.hosts]
             self._initial_transforms[name] = wp.array(np.stack(values), dtype=dtype, device=device)
         for name, dtype, trailing in (("geom_xpos", wp.vec3, (3,)),
-                                      ("geom_xmat", wp.mat33, (3, 3))):
+                                      ("geom_xquat", wp.quat, (4,))):
             values = []
             for host, mapping in zip(self.hosts, maps):
                 value = np.zeros((carrier.ngeom,) + trailing, dtype=np.float32)
@@ -536,7 +511,7 @@ class MixedModelBank:
             "model_bank_static_upload_bytes": 0,
         }
         # One real world can still contain absent slots from a larger bank.
-        # MJWarp 3.17 gates missing-mesh filtering on dataid row count > 1.
+        # MJWarp 4.1 gates missing-mesh filtering on dataid row count > 1.
         # Duplicate only this lookup row, not worlds, candidates, or MjData.
         if len(indices) == 1 and metadata["missing_mesh_slots"]:
             row = model.geom_dataid

@@ -82,10 +82,6 @@ def remember_errors(
     active: wp.array[int],
     flags: wp.array[int],
     solver_mask: int,
-    nacon: wp.array[int],
-    nefc: wp.array[int],
-    contact_capacity: int,
-    constraint_capacity: int,
     qpos: wp.array2d[float],
     qvel: wp.array2d[float],
     history: wp.array[int],
@@ -93,8 +89,6 @@ def remember_errors(
     world = wp.tid()
     if active[world] != 0:
         value = flags[world] & ~solver_mask
-        if nacon[0] > contact_capacity or nefc[world] > constraint_capacity:
-            value = value | 1073741824
         for index in range(qpos.shape[1]):
             if not wp.isfinite(qpos[world, index]):
                 value = value | 536870912

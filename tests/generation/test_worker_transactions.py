@@ -30,7 +30,7 @@ from DexGrasp.data.generation.jobs.transactions import apply_feedback, checkpoin
 from DexGrasp.data.generation.jobs.capacity_policy import selected, successful, initialize, blocked, completed as capacity_completed, systemic_reason, all_combinations_deferred
 
 from DexGrasp.data.generation import jobs
-from DexGrasp.envs.runtime import ISAAC_PHYSICS, physics_profile
+from DexGrasp.envs.runtime import PHYSICS, physics_profile
 
 DRIVER = Path(jobs.__file__).with_name('worker.py')
 ROOT = DRIVER.resolve().parents[4]
@@ -127,7 +127,7 @@ class Fixture:
         cuda=SimpleNamespace(empty_cache=noop,memory_allocated=lambda:0,memory_reserved=lambda:0)
         ns=dict(argparse=argparse,copy=copy,gc=gc,hashlib=hashlib,json=json,os=os,random=random,time=time,
             Path=Path,SimpleNamespace=SimpleNamespace,np=np,torch=SimpleNamespace(cuda=cuda,manual_seed=noop),
-            importlib=SimpleNamespace(metadata=SimpleNamespace(version=lambda n: ISAAC_PHYSICS.get(n, "fixture"))),
+            importlib=SimpleNamespace(metadata=SimpleNamespace(version=lambda n: PHYSICS.get(n, "fixture"))),
             physics_profile=physics_profile,
             validate_worker_mode=validate_worker_mode,stage_configs=stage_configs,tour_numbers=tour_numbers,
             checkpoint_artifacts=checkpoint_artifacts,apply_feedback=apply_feedback,

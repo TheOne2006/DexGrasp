@@ -2,7 +2,7 @@
 from pathlib import Path
 import mujoco
 import mujoco_warp as mjw
-from mujoco_warp._src.types import ContactType
+from DexGrasp.envs.dexonomy.physics.mujoco_warp_env import PHYSICAL_CONTACT_MASK, put_physics_model
 import numpy as np
 import torch
 import torch.nn.functional as F
@@ -66,10 +66,9 @@ class GripEnv:
         self.force = torch.eye(3, device=device).repeat_interleave(2, 0)
         self.force[::2].neg_()
         with wp.ScopedDevice(str(self.device)):
-            self.model = mjw.put_model(m)
+            self.model = put_physics_model(m)
             if stable_order:
-                from mujoco_warp._src.types import DeterminismType
-                self.model.opt.deterministic = int(DeterminismType.CONTACTS | DeterminismType.CONSTRAINT)
+                self.model.opt.deterministic = mjw.DeterminismType.CONTACTS | mjw.DeterminismType.CONSTRAINT
             self.data = mjw.make_data(m, nworld=self.worlds, nconmax=nconmax, njmax=njmax)
             # Capture on Warp's non-default CUDA stream. Replay uses PyTorch's current stream.
             with wp.ScopedCapture() as capture:
@@ -94,9 +93,8 @@ class GripEnv:
         geom = wp.to_torch(c.geom).long().clamp(0, len(self.geom_groups)-1)
         g1, g2 = self.geom_groups[geom].unbind(dim=1)
         dist = wp.to_torch(c.dist)
-        exported = int(ContactType.CONSTRAINT | ContactType.PASSIVE)
         active = ((torch.arange(len(dist), device=self.device) < wp.to_torch(self.data.nacon))
-                  & ((wp.to_torch(c.type) & exported) != 0) & (dist <= .001)
+                  & ((wp.to_torch(c.type) & PHYSICAL_CONTACT_MASK) != 0) & (dist <= .001)
                   & (((g1 == -1) & (g2 >= 0)) | ((g2 == -1) & (g1 >= 0))))
         world = wp.to_torch(c.worldid).long().clamp(0, self.worlds-1)
         bins = world*6 + torch.maximum(g1, g2).clamp(0, 5)
@@ -137,9 +135,8 @@ class GripEnv:
         dist = wp.to_torch(contacts.dist)
         world = wp.to_torch(contacts.worldid).long()
         count = wp.to_torch(self.data.nacon)
-        exported = int(ContactType.CONSTRAINT | ContactType.PASSIVE)
         active = ((torch.arange(dist.numel(), device=self.device) < count)
-                  & ((wp.to_torch(contacts.type) & exported) != 0))
+                  & ((wp.to_torch(contacts.type) & PHYSICAL_CONTACT_MASK) != 0))
         depth = torch.zeros(self.worlds, device=self.device)
         depth.scatter_reduce_(0, world.clamp(0, self.worlds-1), torch.where(active, -dist, 0), reduce="amax")
         if (count > dist.numel()).any():

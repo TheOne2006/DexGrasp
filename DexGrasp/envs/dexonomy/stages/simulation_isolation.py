@@ -10,7 +10,7 @@ def implicated_candidates(worlds, diagnostics):
     flags=diagnostics.get('allocation_overflow_flags',[])
     if len(flags)!=len(worlds) or not any(flags):raise ValueError('unlocalized simulation error')
     if any(int(flag) not in (0,256) for flag in flags):raise ValueError('unsupported simulation error')
-    for value,capacity in [('nacon','nacon_capacity'),('ncollision','ccd_capacity'),('nefc','nefc_capacity')]:
+    for value,capacity in [('nacon','nacon_capacity'),('ncollision','nacon_capacity'),('nefc','nefc_capacity')]:
         if diagnostics.get(value,0)>diagnostics.get(capacity,0):raise ValueError('global allocation overflow')
     return {worlds[i][0].source_name for i,f in enumerate(flags) if f}
 

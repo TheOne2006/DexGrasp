@@ -35,9 +35,9 @@
          sources=[*[str(SRC_PATH / src_file) for src_file in SRC_FILES], *BIND_FILES],
          extra_compile_args={"cxx": CC_FLAGS, "nvcc": NVCC_FLAGS},
          libraries=libraries,
-+        include_dirs=include_dirs + [str(p) for p in Path("/opt/isaacsim/lib/python3.12/site-packages/nvidia").glob("*/include")],
-+        library_dirs=["/opt/isaacsim/lib/python3.12/site-packages/scipy_openblas32/lib", "/opt/isaacsim/lib/python3.12/site-packages/nvidia/cusparse/lib"],
-+        runtime_library_dirs=["/opt/isaacsim/lib/python3.12/site-packages/scipy_openblas32/lib"],
++        include_dirs=include_dirs + [str(p) for p in (Path(torch.__file__).resolve().parents[1] / "nvidia").glob("*/include")],
++        library_dirs=[str(Path(torch.__file__).resolve().parents[1] / path) for path in ("scipy_openblas32/lib", "nvidia/cusparse/lib")],
++        runtime_library_dirs=["$ORIGIN/../scipy_openblas32/lib"],
      ),
  ]
  

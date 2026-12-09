@@ -33,9 +33,8 @@ def validate(config):
         raise ValueError('three distinct existing compatibility locks required')
     if config.get('eval_noslip_iterations') != 0:
         raise ValueError('production protocol uses explicit noslip0')
-    from DexGrasp.envs.runtime import inspect_runtime, require_mixed_warp
+    from DexGrasp.envs.runtime import inspect_runtime
     inspect_runtime()
-    require_mixed_warp()
     mode = validate_worker_mode(config)
     validate_schedule(config)
     cases = []

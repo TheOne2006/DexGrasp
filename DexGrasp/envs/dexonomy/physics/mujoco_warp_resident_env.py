@@ -13,7 +13,6 @@ from collections import defaultdict
 
 import numpy as np
 import mujoco_warp as mjw
-from mujoco_warp._src.types import ContactType
 import warp as wp
 
 wp.set_module_options({"enable_backward": False})
@@ -22,16 +21,16 @@ from . import warp_refinement_kernels as k
 from .upstream_physics import needs_legacy_forward_warmstart
 from .mujoco_warp_env import (
     preserve_model_options, check_warp_allocation, MuJoCoWarpAllocationError,
-    mixed_world_buffer_sizes,
+    mixed_world_buffer_sizes, PHYSICAL_CONTACT_MASK, put_physics_model,
 )
 
 
 @wp.kernel
 def local_normals(bodies: wp.array2d[int], counts: wp.array[int], normals: wp.array2d[wp.vec3],
-                  rotations: wp.array2d[wp.mat33], output: wp.array2d[wp.vec3]):
+                  rotations: wp.array2d[wp.quat], output: wp.array2d[wp.vec3]):
     w, i = wp.tid()
     if i < counts[w]:
-        output[w, i] = wp.transpose(rotations[w, bodies[w, i]]) @ normals[w, i]
+        output[w, i] = wp.quat_rotate_inv(k.warp_quat(rotations[w, bodies[w, i]]), normals[w, i])
 
 
 @wp.kernel
@@ -54,13 +53,10 @@ def mask_summary(active: wp.array[int], query: wp.array[int], total: wp.array[in
 
 
 @wp.kernel
-def remember_overflow(flags: wp.array[int], nacon: wp.array[int], nefc: wp.array[int],
-                      contact_capacity: int, constraint_capacity: int,
+def remember_overflow(flags: wp.array[int],
                       solver_mask: int, history: wp.array[int]):
     w = wp.tid()
     value = flags[w] & ~solver_mask
-    if nacon[0] > contact_capacity or nefc[w] > constraint_capacity:
-        value = value | 1073741824
     history[w] = history[w] | value
 
 
@@ -110,10 +106,10 @@ class ResidentRefinementBatch:
     # (mass/constraint/contact workspaces) are rebuilt by the next mjw.step.
     STATE = ("time", "qpos", "qvel", "act", "history", "qacc_warmstart", "ctrl",
              "qfrc_applied", "xfrc_applied", "eq_active", "mocap_pos", "mocap_quat",
-             "userdata", "qacc", "act_dot", "xpos", "xquat", "xmat", "xipos",
-             "ximat", "cdof", "subtree_com")
-    QUERY_DERIVED = ("history", "qacc_warmstart", "qacc", "act_dot", "xpos", "xquat", "xmat",
-                     "xipos", "ximat", "cdof", "subtree_com")
+             "userdata", "qacc", "act_dot", "xpos", "xquat", "xipos",
+             "xiquat", "cdof", "subtree_com")
+    QUERY_DERIVED = ("history", "qacc_warmstart", "qacc", "act_dot", "xpos", "xquat",
+                     "xipos", "xiquat", "cdof", "subtree_com")
 
     def __init__(self, host, candidates, cfg, allocation_scale=1, mixed=None):
         self.host, self.cfg, self.candidates = host, cfg, candidates
@@ -127,8 +123,9 @@ class ResidentRefinementBatch:
         self.profile = os.environ.get("DEXONOMY_RESIDENT_PROFILE", "0") == "1"
         self.events = []
         self.timings = defaultdict(float)
-        self.m = mixed.warp_model if mixed is not None else mjw.put_model(host._model)
-        preserve_model_options(host._model, self.m)
+        self.m = mixed.warp_model if mixed is not None else put_physics_model(host._model)
+        if mixed is None:
+            preserve_model_options(host._model, self.m)
         if host._model.nmocap != 1:
             raise ValueError("resident refinement requires the native free hand with one wrist mocap")
         if int(host._model.opt.enableflags) & int(mjw.EnableBit.SLEEP):
@@ -215,8 +212,7 @@ class ResidentRefinementBatch:
                   inputs=[self.object_geoms, self.margins, self.m.geom_margin])
 
     def _errors(self):
-        wp.launch(remember_overflow, self.nworld, inputs=[self.d.overflow, self.d.nacon,
-            self.d.nefc, self.d.naconmax, self.d.njmax,
+        wp.launch(remember_overflow, self.nworld, inputs=[self.d.overflow,
             int(mjw.OverflowType.ITERATIONS | mjw.OverflowType.LS_ITERATIONS), self.error_history])
         wp.launch(remember_nonfinite, self.nworld, inputs=[self.active, self.d.qpos,
                   self.d.qvel, self.error_history])
@@ -280,7 +276,7 @@ class ResidentRefinementBatch:
         c = self.d.contact
         wp.launch(k.initialize_contact_minima, self.nworld, inputs=[self.hh, self.ho])
         wp.launch(k.reduce_contact_distances_parallel, self.d.naconmax, inputs=[mask, self.d.nacon,
-            c.worldid, c.geom, c.dist, c.type, int(ContactType.CONSTRAINT | ContactType.PASSIVE),
+            c.worldid, c.geom, c.dist, c.type, PHYSICAL_CONTACT_MASK,
             self.m.geom_bodyid, self.host.n_hand_body, self.m.nmocap, self.hh, self.ho])
 
     def _initialize(self):
@@ -324,10 +320,10 @@ class ResidentRefinementBatch:
         self.current_dist = wp.zeros((self.nworld, self.width), dtype=float)
         self.previous_dist = wp.zeros_like(self.current_dist)
         wp.launch(k.initialize_local_points, (self.nworld, self.width), inputs=[self.bodies,
-            self.counts, wp.array(world_points, dtype=wp.vec3), self.d.xpos, self.d.xmat, self.local])
+            self.counts, wp.array(world_points, dtype=wp.vec3), self.d.xpos, self.d.xquat, self.local])
         normals_local = wp.zeros_like(self.local)
         wp.launch(local_normals, (self.nworld, self.width), inputs=[self.bodies, self.counts,
-            wp.array(hand_normals, dtype=wp.vec3), self.d.xmat, normals_local])
+            wp.array(hand_normals, dtype=wp.vec3), self.d.xquat, normals_local])
         self.local_host = self.local.numpy()  # one setup-boundary copy, reused for template update
         self.local_normals_host = normals_local.numpy()
         self._margin(float(self.cfg.op.grasp.cdist))
@@ -348,7 +344,7 @@ class ResidentRefinementBatch:
             self._controls()
             wp.launch(k.spring_body_wrenches, (self.nworld, self.m.nbody), inputs=[self.active,
                 self.bodies, self.counts, self.local, self.targets, self.normals,
-                self.d.xpos, self.d.xmat, self.d.xipos, self.current_dist, self.d.xfrc_applied])
+                self.d.xpos, self.d.xquat, self.d.xipos, self.current_dist, self.d.xfrc_applied])
             self.d.qfrc_applied.zero_()
             mjw.xfrc_accumulate(self.m, self.d, self.d.qfrc_applied)
             self.d.xfrc_applied.zero_()
@@ -394,10 +390,17 @@ class ResidentRefinementBatch:
         self.timings["final_contact_forward_wall_s"] = time.perf_counter() - started
         return self.export_grasps()
 
+    def body_rotations(self):
+        """Export scalar-first body orientations for the CPU contact/QP code."""
+        from scipy.spatial.transform import Rotation
+        q = self.d.xquat.numpy()
+        return Rotation.from_quat(q.reshape(-1, 4), scalar_first=True).as_matrix().reshape(q.shape[:-1] + (3, 3))
+
     def export_grasps(self):
         started = time.perf_counter()
         d, c = self.d, self.d.contact
-        batch = {name: getattr(d, name).numpy() for name in ("qpos", "xpos", "xmat")}
+        batch = {name: getattr(d, name).numpy() for name in ("qpos", "xpos")}
+        batch["xmat"] = self.body_rotations()
         n = int(d.nacon.numpy()[0])
         contacts = {name: getattr(c, name).numpy()[:n] for name in ("worldid", "geom", "dist", "pos", "frame", "type")}
         batch["contacts"] = contacts

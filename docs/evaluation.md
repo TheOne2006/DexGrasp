@@ -44,7 +44,7 @@ scripts/tools/python.sh -m DexGrasp test-final-plan --official-root ../data/2026
 
 输入是冻结的观测、候选和三帧关键点。解码先用刚性掌部锚点配准手根，再用解析 Jacobian 最小二乘求 22 个手指角。默认留出集协议允许角度越过 URDF 静态限位，按帧另报越限数。每帧 21 点的**最大欧氏误差 ≤5 mm**，以及三帧同时达标的比例，是 IK 诊断。所有三帧有限的控制目标进入物理回放。真值组使用源控制目标并校验 FK。[解码与执行实现](../DexGrasp/evaluation/generated/)
 
-回放使用 MuJoCo **3.12.0** 和 DexGraspBench 的 `fc_mocap`。pregrasp→grasp、grasp→squeeze 各有 10 个等分指令，每指令 10 个 4 ms 子步，各段 **0.40 秒**。位置和执行器目标线性插值，腕旋转使用 SLERP。MuJoCo 根据执行器 `ctrlrange` 计算实际驱动力。逐候选记录初始穿透、六向判定、越界、警告与异常。六向均通过才记一次成功，缺失、非有限或异常候选留在原抽样分母。[DexGraspBench 适配器](../DexGrasp/envs/dexgraspbench.py)
+回放使用 MuJoCo **4.1.0** 和 DexGraspBench 的 `fc_mocap`。pregrasp→grasp、grasp→squeeze 各有 10 个等分指令，每指令 10 个 4 ms 子步，各段 **0.40 秒**。位置和执行器目标线性插值，腕旋转使用 SLERP。MuJoCo 根据执行器 `ctrlrange` 计算实际驱动力。逐候选记录初始穿透、六向判定、越界、警告与异常。六向均通过才记一次成功，缺失、非有限或异常候选留在原抽样分母。[DexGraspBench 适配器](../DexGrasp/envs/dexgraspbench.py)
 
 从仓库根目录可重算 2026-11-23 留出批次的直接采样。下面的输出目录属于本次回放，已有核验分片可在同一目录恢复。
 

@@ -13,7 +13,7 @@ workers=${3:-16}
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 PYTHONUNBUFFERED=1
 export PYTHONPATH="$repo${PYTHONPATH:+:$PYTHONPATH}"
 py="$repo/scripts/tools/python.sh"
-bench_py=${DEXGRASP_BENCH_PYTHON:-/opt/isaacsim/bin/python}
+bench_py=${DEXGRASP_BENCH_PYTHON:-$py}
 if [[ ! -e "$out/ik/ready.json" ]]; then
     "$py" -m DexGrasp.evaluation.generated.decode "$bundle" "$out/ik" --workers "$workers"
 fi

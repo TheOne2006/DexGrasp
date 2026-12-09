@@ -42,13 +42,6 @@ class ImageRuntime(unittest.TestCase):
         wp.init()
         model = mujoco.MjModel.from_xml_string('<mujoco><option noslip_iterations="2"/><worldbody><body><freejoint/><geom size=".1"/></body></worldbody></mujoco>')
         with wp.ScopedDevice('cuda:0'):
-            try:
-                gpu = mjw.put_model(model)
-            except NotImplementedError as error:
-                self.assertIn('noslip', str(error))
-                return
-            if not hasattr(gpu.opt, 'noslip_iterations'):
-                with self.assertRaisesRegex(RuntimeError, 'noslip_iterations'):
-                    preserve_model_options(model, gpu)
-            else:
-                preserve_model_options(model, gpu)
+            gpu = mjw.put_model(model)
+            preserve_model_options(model, gpu)
+            self.assertEqual(gpu.opt.noslip_iterations, 2)

@@ -460,10 +460,10 @@ class MuJoCo_BaseEnv:
         ho_contact = {"dist": [], "pos": [], "normal": [], "bn1": [], "bn2": []}
         hh_contact = {"dist": [], "pos": [], "normal": [], "bn1": [], "bn2": []}
         for contact in self._data.contact:
-            body1_id = self._model.geom(contact.geom1).bodyid[0]
-            body2_id = self._model.geom(contact.geom2).bodyid[0]
-            body1_name = self._model.body(self._model.geom(contact.geom1).bodyid).name
-            body2_name = self._model.body(self._model.geom(contact.geom2).bodyid).name
+            body1_id = self._model.geom_bodyid[contact.geom[0]]
+            body2_id = self._model.geom_bodyid[contact.geom[1]]
+            body1_name = self._model.body(body1_id).name
+            body2_name = self._model.body(body2_id).name
             # hand and object
             if (
                 body1_id > world_id and body1_id <= hand_id and body2_id > object_id

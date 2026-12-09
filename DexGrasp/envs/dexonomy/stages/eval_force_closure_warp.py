@@ -76,23 +76,6 @@ def _make_environment(
 
 
 
-def _check_noslip_support(model, warp_model) -> None:
-    """Reject backends that cannot preserve the requested noslip solver."""
-    if model.opt.noslip_iterations == 0:
-        return
-    if (
-        not hasattr(warp_model.opt, "noslip_iterations")
-        or not hasattr(warp_model.opt, "noslip_tolerance")
-        or int(warp_model.opt.noslip_iterations) != model.opt.noslip_iterations
-    ):
-        raise MuJoCoWarpEvaluationError(
-            "MuJoCo Warp did not preserve the requested noslip options; "
-            "install a noslip-capable version (3.17.0 or newer), or explicitly "
-            "set noslip_iterations=0 to reproduce the legacy configuration"
-        )
-
-
-
 def _candidate_trajectory(
     env: MuJoCo_EvalEnv,
     scene: dict[str, Any],

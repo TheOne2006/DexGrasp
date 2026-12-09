@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One interpreter for project scripts, multiprocessing and installed entrypoints.
 set -euo pipefail
-runtime="${DEXGRASP_PYTHON:-/opt/isaacsim/bin/python}"
+runtime="${DEXGRASP_PYTHON:-/opt/dexgrasp/bin/python}"
 if [[ ! -x "$runtime" ]]; then
     echo "Missing project interpreter: $runtime" >&2
     exit 1

@@ -11,7 +11,7 @@
 
 ## 准备与回放
 
-四卡实验使用项目隔离的 MuJoCo Core / Warp 4.0.1、Warp 1.19.0+cu12 环境。准备器从冻结的 `train_rows.npy` 取候选，场景包存入团队数据目录。以下命令准备 64 条训练行，用一个候选检查 GPU 回放；`smoke` 可通过 `--policy` 直接读取已训练策略。
+历史四卡实验使用项目隔离的 MuJoCo Core / Warp 4.0.1、Warp 1.19.0+cu12 环境。准备器从冻结的 `train_rows.npy` 取候选，场景包存入团队数据目录。以下命令准备 64 条训练行，用一个候选检查 GPU 回放；`smoke` 可通过 `--policy` 直接读取已训练策略。
 
 ```bash
 scripts/tools/setup_grip_rl.sh
@@ -19,7 +19,7 @@ day=$(TZ=Asia/Shanghai date +%F)
 pack="../data/$day/grip-replay"
 out="../outputs/$day/grip-replay"
 scripts/tools/python.sh scripts/2026-11-27/prepare_grip_rl.py "$pack" --count 64 --seed 27
-CUDA_VISIBLE_DEVICES=0 .venv-rl-warp/bin/python scripts/2026-11-27/train_grip_rl.py \
+CUDA_VISIBLE_DEVICES=0 scripts/tools/python.sh scripts/2026-11-27/train_grip_rl.py \
   smoke "$pack" "$out" --batch 1
 ```
 

@@ -62,7 +62,8 @@ def main():
     base_plan=direct.read(bundle/'protocol.json')
     assert digest(baseline/'replay_protocol.json')==verified['protocol']
     assert (mujoco.__version__,np.__version__)==(protocol['mujoco'],protocol['numpy'])
-    assert mujoco.__version__=='3.12.0'
+    from DexGrasp.envs.runtime import check_cpu_runtime
+    check_cpu_runtime()
     with np.load(bundle/'paired.npz') as z:rows=z['row']
     plan_hash=digest(bundle/'paired.npz')
     assert len(rows)==len(np.unique(rows))==10390 and plan_hash==base_plan['suites']['paired']['sha256']
@@ -82,7 +83,7 @@ def main():
     receipt=dict(baseline=verified['protocol'],plan_sha256=plan_hash,groups=list(GROUPS),
                  rows=10*len(rows),jobs=len(rows),mujoco=mujoco.__version__,numpy=np.__version__,
                  seconds_per_segment=.4,weights=weights,core=digest(Path(direct.__file__)),
-                 driver=digest(Path(__file__)),replay_input='ik-blocks sha256 per group per condition')
+                 driver=digest(Path(__file__)),adapter=digest(Path(inspect.getfile(direct.build_replay))),replay_input='ik-blocks sha256 per group per condition')
     direct.chunks=root/'scenes';direct.chunks.mkdir(parents=True,exist_ok=True)
     lockdir=root/'locks';lockdir.mkdir(exist_ok=True)
     path=root/'replay_protocol.json'

@@ -25,6 +25,10 @@ class ConditionalBlock(nn.Module):
                                    for _ in range(branches if self.conditions.geometry_bias else 0))
         self.ffn = nn.Sequential(nn.Linear(w, ffn_ratio*w), nn.GELU(), nn.Linear(ffn_ratio*w, w))
         self.checkpoint_direction_bias = False
+        self.fused_bias_mlp = False
+        self.float8_ffn = False
+        self.consumer_linear = False
+        self.checkpoint_ffn = False
         self.bias_scale = cfg.geometry_bias_scale
         self.bias_repeats = cfg.stages if cfg.geometry_source == 'grasp' else 1
 
@@ -39,7 +43,29 @@ class ConditionalBlock(nn.Module):
         return tuple(attn.project_kv(norm(g)) for attn, norm, g in
                      zip(self.cross, self.context_norms, tokens))
 
-    def forward(self, x, condition, tokens, geometry, kv=None, gap_embedding=None, direction_embedding=None, direction_visible=None):
+    def attention_bias(self, i, geometry, direction_visible):
+        bias = None
+        if self.biases:
+            net = self.biases[i]
+            if (self.training and self.fused_bias_mlp and net[2].out_features == 8 and geometry[i].is_cuda
+                    and torch.get_autocast_dtype('cuda') == torch.bfloat16 and torch.is_autocast_enabled('cuda')):
+                from ..backends.bias_mlp import bias_mlp
+                value = bias_mlp(geometry[i].contiguous().bfloat16(), net[0].weight.bfloat16(),
+                                 net[0].bias.bfloat16(), net[2].weight.bfloat16(), net[2].bias.bfloat16())
+            else:
+                value = (checkpoint(net, geometry[i], use_reentrant=False, preserve_rng_state=False)
+                         if self.checkpoint_direction_bias and self.training and torch.is_grad_enabled()
+                         else net(geometry[i]))
+            if self.bias_scale != 1.0:
+                value = value * self.bias_scale
+            if direction_visible is not None:
+                value = value * direction_visible[:, None, None, None]
+            bias = value.permute(0, 3, 1, 2)
+            if self.bias_repeats > 1:
+                bias = bias.repeat(1, 1, self.bias_repeats, 1)
+        return bias
+
+    def forward(self, x, condition, tokens, geometry, kv=None, gap_embedding=None, direction_embedding=None, direction_visible=None, prepared_bias=None):
         if self.conditions.depth and gap_embedding is not None:
             condition = gap_embedding + condition
         if self.conditions.direction_adaln and direction_embedding is not None:
@@ -51,29 +77,40 @@ class ConditionalBlock(nn.Module):
         x = x + gate * self.self_attention(u, u)
         for i in range(len(self.cross)):
             u, gate = self.modulate(x, condition, i+1)
-            bias = None
-            if self.biases:
-                value = (checkpoint(self.biases[i], geometry[i], use_reentrant=False, preserve_rng_state=False)
-                         if self.checkpoint_direction_bias and self.training and torch.is_grad_enabled()
-                         else self.biases[i](geometry[i]))
-                if self.bias_scale != 1.0:
-                    value = value * self.bias_scale
-                if direction_visible is not None:
-                    value = value * direction_visible[:, None, None, None]
-                bias = value.permute(0, 3, 1, 2)
-                if self.bias_repeats > 1:
-                    bias = bias.repeat(1, 1, self.bias_repeats, 1)
+            bias = (prepared_bias[i] if prepared_bias is not None else
+                    self.attention_bias(i, geometry, direction_visible))
             memory = self.context_norms[i](tokens[i]) if kv is None else None
             x = x + gate * self.cross[i](u, memory, bias, None if kv is None else kv[i])
+        if self.checkpoint_ffn and self.training and torch.is_grad_enabled():
+            return checkpoint(self.feed_forward_residual, x, condition, use_reentrant=False, preserve_rng_state=False)
+        return self.feed_forward_residual(x, condition)
+
+    def feed_forward_residual(self, x, condition):
         u, gate = self.modulate(x, condition, len(self.cross)+1)
+        if self.training and self.float8_ffn:
+            from ..backends.float8_linear import feed_forward
+            return x + gate * feed_forward(self.ffn, u, True)
+        if self.training and self.consumer_linear and u.is_cuda:
+            from ..backends.consumer_linear import linear
+            first, gelu, last = self.ffn
+            result = linear(gelu(linear(u, first.weight, first.bias)), last.weight, last.bias)
+            return x + gate * result
         return x + gate * self.ffn(u)
 
 
-def recompute_block(block, x, time, tokens, geometry, gap, direction, direction_visible=None):
+def recompute_block(block, x, time, tokens, geometry, gap, direction, direction_visible=None, kv=None, bias=None):
     # Reentrant checkpointing records gradients for top-level tensor arguments.
     # Keep both encoder memories and any differentiable geometry in that list.
     branches = len(tokens)
+    geom_end = branches + len(geometry)
+    flat_kv = () if kv is None else tuple(value for pair in kv for value in pair)
+    kv_end = geom_end + len(flat_kv)
+    flat_bias = () if bias is None else bias
+
     def forward(x, time, gap, direction, *memory):
-        return block(x, time, memory[:branches], memory[branches:], None, gap, direction, direction_visible)
-    return checkpoint(forward, x, time, gap, direction, *tokens, *geometry,
+        pairs = tuple(zip(memory[geom_end:kv_end:2], memory[geom_end+1:kv_end:2])) if kv is not None else None
+        return block(x, time, memory[:branches], memory[branches:geom_end], pairs,
+                     gap, direction, direction_visible, memory[kv_end:] if bias is not None else None)
+
+    return checkpoint(forward, x, time, gap, direction, *tokens, *geometry, *flat_kv, *flat_bias,
                       use_reentrant=True, preserve_rng_state=False)

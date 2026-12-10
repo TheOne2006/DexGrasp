@@ -72,11 +72,32 @@ def load_config(path):
         if not isinstance(model_path, str) or not model_path:
             raise ValueError('model_config must be a model recipe path')
         raw['model'] = read_model_settings(path.parent / model_path)
-    allowed = set(DEFAULT_RUN) | {'retain_steps', 'observation_geometry', 'cuda_prefetch', 'checkpoint_transformer_blocks', 'model', 'dataset_root', 'hand_spec', 'run_dir',
+    allowed = set(DEFAULT_RUN) | {'consumer_linear', 'pack_spatial_layout', 'tune_transformer_gemm', 'nonempty_sync_bn', 'bf16_gradient_buckets', 'pack_self_qkv', 'checkpoint_ffn', 'bf16_residual', 'float8_ffn', 'cudagraph_blocks', 'fused_bias_mlp', 'fused_centered_attention', 'voxel_backend', 'loss_scale', 'host_prefetch', 'ddp_bucket_mb', 'reuse_block_condition', 'retain_steps', 'observation_geometry', 'cuda_prefetch', 'checkpoint_transformer_blocks', 'model', 'dataset_root', 'hand_spec', 'run_dir',
                                  'checkpoint_dir', 'teacher_checkpoint', 'initial_checkpoint', 'data_audit', 'official_test_root'}
     if set(raw) - allowed:
         raise ValueError(f'unknown config keys: {sorted(set(raw) - allowed)}')
     cfg = {**DEFAULT_RUN, **raw}
+    if cfg.get('pack_spatial_layout') and cfg.get('voxel_backend', 'minkowski') == 'minkowski':
+        raise ValueError('packed zyx coordinates require an indexed sparse backend')
+    if cfg.get('voxel_backend', 'minkowski') not in ('minkowski', 'spconv_tf32', 'spconv_fp16', 'spconv_stencil'):
+        raise ValueError('unsupported voxel backend')
+    if cfg.get('voxel_backend', 'minkowski') != 'minkowski' and cfg.get('observation_geometry') != 'voxels':
+        raise ValueError('indexed sparse backends require cached voxels')
+    if type(cfg.get('loss_scale', 1)) is not int or cfg.get('loss_scale', 1) < 1:
+        raise ValueError('loss_scale must be a positive integer')
+    count = cfg.get('cudagraph_blocks', 0)
+    if type(count) is not int or not 0 <= count <= cfg.get('model', {}).get('depth', 8):
+        raise ValueError('cudagraph_blocks must fit the transformer depth')
+    if count and not cfg['compile_transformer']:
+        raise ValueError('CUDA Graph block capture requires compile_transformer')
+    if type(cfg.get('fused_centered_attention', False)) is not bool:
+        raise ValueError('fused_centered_attention must be boolean')
+    if type(cfg.get('host_prefetch', False)) is not bool:
+        raise ValueError('host_prefetch must be boolean')
+    if type(cfg.get('ddp_bucket_mb', 25)) is not int or cfg.get('ddp_bucket_mb', 25) < 1:
+        raise ValueError('ddp_bucket_mb must be positive')
+    if cfg.get('reuse_block_condition', 'none') not in ('none', 'kv', 'kv_bias'):
+        raise ValueError('reuse_block_condition must select none, kv or kv_bias')
     if type(cfg.get('cuda_prefetch', False)) is not bool:
         raise ValueError('cuda_prefetch must be boolean')
     if cfg['lr_schedule'] not in ('constant', 'warmup_cosine'):

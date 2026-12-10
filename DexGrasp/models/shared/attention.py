@@ -27,6 +27,9 @@ class Attention(nn.Module):
         super().__init__()
         self.heads = heads
         self.backend = backend
+        self.fused_centered_attention = False
+        self.pack_self_qkv = False
+        self.consumer_linear = False
         self.exclusive = exclusive
         self.query = nn.Linear(width, width)
         self.key_value = nn.Linear(width, 2 * width)
@@ -35,20 +38,41 @@ class Attention(nn.Module):
     def split(self, x):
         return x.unflatten(-1, (self.heads, -1)).transpose(1, 2)
 
+    def project(self, layer, x):
+        if self.training and self.consumer_linear and x.is_cuda:
+            from ..backends.consumer_linear import linear
+            return linear(x, layer.weight, layer.bias)
+        return layer(x)
+
     def project_kv(self, tokens):
-        k, v = self.key_value(tokens).chunk(2, -1)
+        k, v = self.project(self.key_value, tokens).chunk(2, -1)
         return self.split(k), self.split(v)
 
     def forward(self, query, tokens=None, bias=None, kv=None):
-        q = self.split(self.query(query))
-        k, v = self.project_kv(tokens) if kv is None else kv
+        if self.training and self.pack_self_qkv and tokens is query and kv is None:
+            weights = torch.cat((self.query.weight, self.key_value.weight))
+            biases = torch.cat((self.query.bias, self.key_value.bias))
+            if self.training and self.consumer_linear and query.is_cuda:
+                from ..backends.consumer_linear import linear
+                projected = linear(query, weights, biases)
+            else:
+                projected = F.linear(query, weights, biases)
+            q, k, v = (self.split(item) for item in projected.chunk(3, -1))
+        else:
+            q = self.split(self.project(self.query, query))
+            k, v = self.project_kv(tokens) if kv is None else kv
         if bias is not None:
             bias = bias.to(q.dtype)
         # PyTorch chooses a supported SDPA kernel; additive per-head bias stays differentiable.
         if self.backend == 'centered_fp32':
             if bias is not None:
                 raise ValueError('centered_fp32 is for unbiased self-attention')
-            value = centered_attention(q, k, v)
+            if (self.training and self.fused_centered_attention and q.is_cuda and q.dtype == torch.bfloat16
+                    and 16 <= q.shape[-2] <= 64 and q.shape[-1] == 64):
+                from ..backends.short_attention import attention
+                value = attention(q, k, v)[0]
+            else:
+                value = centered_attention(q, k, v)
         else:
             value = F.scaled_dot_product_attention(q, k, v, attn_mask=bias, dropout_p=0.0)
         if self.exclusive:
@@ -56,4 +80,4 @@ class Attention(nn.Module):
             unit = F.normalize(v.float(), dim=-1, eps=1e-6)
             output = value.float()
             value = (output - (output * unit).sum(-1, keepdim=True) * unit).to(value.dtype)
-        return self.output(value.transpose(1, 2).flatten(2))
+        return self.project(self.output, value.transpose(1, 2).flatten(2))

@@ -25,6 +25,9 @@ class KeypointModel(nn.Module):
         self.stage_ids = nn.Embedding(cfg.stages, cfg.width) if cfg.stages == 3 else None
         self.blocks = nn.ModuleList(ConditionalBlock(cfg, i) for i in range(cfg.depth))
         self.checkpoint_transformer_blocks = 0
+        self.reuse_block_condition = 'none'
+        self.bf16_residual = False
+        self.repeated_indices = frozenset(i for i in cfg.block_order if cfg.block_order.count(i) > 1)
         heads = [nn.Sequential(nn.LayerNorm(cfg.width), nn.Linear(cfg.width, 3)) for _ in range(cfg.stages)]
         self.head = heads[0] if cfg.stages == 1 else nn.ModuleList(heads)
 
@@ -141,17 +144,30 @@ class KeypointModel(nn.Module):
         if self.stage_ids is not None:
             x = (x + self.stage_ids.weight[:, None, :]).flatten(1, 2)
             positions = state[:, 1] if self.cfg.geometry_source == 'grasp' else state.flatten(1, 2)
+        if self.training and self.bf16_residual and x.is_cuda and torch.is_autocast_enabled('cuda'):
+            x = x.bfloat16()
         geometry = (tuple(direction_geometry(positions, c, condition.direction) for c in condition.centers)
                     if self.cfg.geometry_bias else ())
+        shared = {}
+
         def apply_block(hidden, i, depth):
             block = self.blocks[i]
+            kv = None if condition.kv is None else condition.kv[i]
+            bias = None
+            if (self.training and self.reuse_block_condition != 'none' and i in self.repeated_indices
+                    and condition.kv is None):
+                if i not in shared:
+                    prepared = (tuple(block.attention_bias(j, geometry, condition.direction_visible)
+                                      for j in range(len(block.biases)))
+                                if self.reuse_block_condition == 'kv_bias' and block.biases else None)
+                    shared[i] = block.prepare_kv(condition.tokens), prepared
+                kv, bias = shared[i]
             if (depth < self.checkpoint_transformer_blocks and self.training and torch.is_grad_enabled()
                     and condition.kv is None):
                 return recompute_block(block, hidden, global_condition, condition.tokens, geometry,
-                                       condition.gap_embedding, condition.direction_embedding, condition.direction_visible)
+                                       condition.gap_embedding, condition.direction_embedding, condition.direction_visible, kv, bias)
             return block(hidden, global_condition, condition.tokens, geometry,
-                         None if condition.kv is None else condition.kv[i],
-                         condition.gap_embedding, condition.direction_embedding, condition.direction_visible)
+                         kv, condition.gap_embedding, condition.direction_embedding, condition.direction_visible, bias)
 
         order = self.cfg.block_order
         intermediate = []

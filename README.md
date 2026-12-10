@@ -8,18 +8,19 @@ DexGrasp 根据物体点云和指定腕轴方向生成 Sharpa 灵巧手的 21 �
 
 ```bash
 scripts/tools/python.sh -m DexGrasp --help
-scripts/tools/python.sh -m DexGrasp plan --config config/train/formal/Full300_B2.json
+scripts/tools/python.sh -m DexGrasp plan --config config/train/formal/Final_floating.json
 ```
 
-`plan` 读取数据、手型标定和模型结构，列出训练前置条件。B2 配方指向已归档的运行。新实验在自己的 `RUN_CONFIG` 中填写新的 `run_dir` 和 `checkpoint_dir`，同时核对 `dataset_config`、`model_config` 的相对路径。全局 batch 等于每卡微批 × 卡数 × 梯度累积步数。[B2 配方](config/train/formal/Full300_B2.json) · [数据协议](docs/data.md)
+后续四张 RTX 5090 的 Floating A1 Middle Pair 三帧训练固定使用 S10 J2 配方，每卡 1,200、累积 1、全局 batch 4,800，训练 300,000 步。实测环境使用 PyTorch 2.11.0+cu128、MinkowskiEngine、Triton、`spconv-cu126==2.3.8` 和 `cumm-cu126==0.8.2`。[四卡默认配方](config/train/formal/Final_floating.json) · [完整训练步与六向抓取对照](docs/architecture/experiments.md#2026-12-10--floating-s10-j2)
+
+新开训练时，在同一配置目录复制配方，填写本批数据、手型、输出和权重路径，用 `RUN_CONFIG` 指向副本，并将 `CUDA_VISIBLE_DEVICES` 设置为分配的四张卡。`plan` 可核对数据、手型标定和模型结构。12 月 10 日训练机使用的 NCCL 和线程设置见[该批启动记录](../outputs/2026-12-10/floating_s10_hpc_4gpu_300k/train.sh)。
 
 ```bash
-# 单卡训练
-scripts/tools/python.sh -m DexGrasp train --config "$RUN_CONFIG" --execute
+# 四卡 Floating FM
+scripts/tools/train_hpc.sh --config "$RUN_CONFIG"
 
-# 四卡 FM 训练
-scripts/tools/python.sh -m torch.distributed.run --standalone --nproc-per-node=4 \
-  scripts/2026-11-10/train_fm_ddp.py --config "$RUN_CONFIG"
+# 单卡实验使用该实验自己的单卡配方
+scripts/tools/python.sh -m DexGrasp train --config "$SINGLE_GPU_CONFIG" --execute
 ```
 
 同一实验恢复时，在原命令末尾加 `--resume /absolute/path/to/last.pt`。新实验从既有权重初始化则通过配置选择 `pretrained_weights` 并填写 `initial_checkpoint`，优化器、步数和采样游标重新开始。FlowMap 的 `teacher_checkpoint` 应指向相同模型结构、数据划分和手标定的 FM 教师。[训练实现](DexGrasp/train/) · [模型与数据配方](config/)

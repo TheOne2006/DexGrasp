@@ -24,7 +24,7 @@ from DexGrasp.models.registry import build_model, configure_execution
 from DexGrasp.train.objectives import draw_grasp_modes, fm_loss
 from DexGrasp.train.optimizers import make_optimizer
 from DexGrasp.train.schedule import apply_learning_rate
-from DexGrasp.data.device import device_batches
+from DexGrasp.data.device import device_batches, host_prefetched_batches
 from DexGrasp.train.checkpoints import atomic_checkpoint
 from DexGrasp.train.runner import autocast
 from DexGrasp.train.initialization import initialize_checkpoint
@@ -178,7 +178,10 @@ def run(cfg, *, resume=None, stop_after=None, fork_from=None, resize_from=None):
         static_loop = getattr(mc, 'core_repeats', 1) > 1 and cfg.get('checkpoint_transformer_blocks', 0) > 0
         ddp = DistributedDataParallel(FMLossModule(model), device_ids=[device_index], output_device=device_index,
                                       broadcast_buffers=False, gradient_as_bucket_view=True,
-                                      bucket_cap_mb=25, find_unused_parameters=False, static_graph=static_loop)
+                                      bucket_cap_mb=cfg.get('ddp_bucket_mb', 25), find_unused_parameters=False, static_graph=static_loop)
+        if cfg.get('bf16_gradient_buckets'):
+            from torch.distributed.algorithms.ddp_comm_hooks.default_hooks import bf16_compress_hook
+            ddp.register_comm_hook(dist.group.WORLD, bf16_compress_hook)
         configure_execution(model, cfg)
         model.train()
         cache, loader, batches = None, None, None
@@ -188,7 +191,8 @@ def run(cfg, *, resume=None, stop_after=None, fork_from=None, resize_from=None):
                                         start_sample=start_sample)
         else:
             loader = streaming_loader(cfg, model, world, rank, start, stop_after or cfg['max_steps'], start_sample=start_sample)
-            batches = device_batches(loader, device, prefetch=cfg.get('cuda_prefetch', False))
+            host_batches = host_prefetched_batches(loader) if cfg.get('host_prefetch') else loader
+            batches = device_batches(host_batches, device, prefetch=cfg.get('cuda_prefetch', False))
         print(json.dumps(dict(rank=rank, phase='input_ready', data_loading=cfg['data_loading'])), flush=True)
         random.seed(cfg['seed']+rank*100003); np.random.seed(cfg['seed']+rank*100003); torch.manual_seed(cfg['seed']+rank*100003)
         if resumed is not None:
@@ -220,6 +224,8 @@ def run(cfg, *, resume=None, stop_after=None, fork_from=None, resize_from=None):
         log = (run_dir/'metrics.jsonl').open('a') if rank == 0 else None
         try:
             for step in range(start+1, cfg['max_steps']+1):
+                if cfg.get('cudagraph_blocks'):
+                    torch.compiler.cudagraph_mark_step_begin()
                 learning_rates = apply_learning_rate(optimizer, cfg, step-1)
                 optimizer.zero_grad(set_to_none=True)
                 step_loss = torch.zeros((), device=device)
@@ -235,10 +241,17 @@ def run(cfg, *, resume=None, stop_after=None, fork_from=None, resize_from=None):
                     with sync:
                         with autocast(cfg, device):
                             loss = ddp(batch) / cfg['accumulation']
-                        loss.backward()
+                        loss_scale = cfg.get('loss_scale', 1)
+                        if loss_scale == 1:
+                            loss.backward()
+                        else:
+                            (loss * loss_scale).backward()
                     step_loss += loss.detach().float()
                     # Sparse convolution contexts can still own tensors after backward.
                     del loss
+                if loss_scale != 1:
+                    grads = [p.grad for p in model.parameters() if p.grad is not None]
+                    torch._foreach_mul_(grads, 1.0 / loss_scale)
                 norm = torch.nn.utils.clip_grad_norm_(model.parameters(), cfg['grad_clip'], error_if_nonfinite=True)
                 if cfg.get('abort_grad_norm', 0) and norm.item() > cfg['abort_grad_norm']:
                     if rank == 0:
@@ -304,7 +317,11 @@ def run(cfg, *, resume=None, stop_after=None, fork_from=None, resize_from=None):
                     break
         finally:
             if log is not None: log.close()
+            if batches is not None:
+                batches.close()
             if loader is not None:
+                if cfg.get('host_prefetch'):
+                    host_batches.close()
                 loader.dataset.close()
         return dict(status='completed' if step == cfg['max_steps'] else 'paused', step=step,
                     world_size=world, local_batch_size=cfg['batch_size'], global_batch_size=global_batch)

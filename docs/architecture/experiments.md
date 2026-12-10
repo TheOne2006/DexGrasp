@@ -89,7 +89,7 @@ Tabletop V3 沿用 A1 Middle Pair 的八个独立 block 与十二次执行，在
 
 [共享点云基座与交替场景注意力](2026-12-02/final-tabletop.md) 保留物体与场景两组 token。本批记录真实训练输入的短测吞吐、显存余量与单次前向 FLOPs。[短测记录](../../../outputs/2026-12-02/tabletop_training_speed/README.md)
 
-Floating 和 Tabletop 的标准 Final 训练统一每卡 750、四卡、累积 1，全局 batch 3,000，固定 200K 更新。Floating 通过正式 DDP 入口 100 步复测；Tabletop 已完成 512 步常规验证和 20 步高密度验证。[Floating 配置](../../config/train/formal/Final_floating.json) · [Tabletop 配置](../../config/train/formal/Final_tabletop.json) · [实测记录](../../../outputs/2026-12-02/tabletop_b750_stability/README.md)
+12 月 2 日批次的 Floating 和 Tabletop 训练统一每卡 750、四卡、累积 1，全局 batch 3,000，固定 200K 更新。Floating 通过正式 DDP 入口 100 步复测；Tabletop 已完成 512 步常规验证和 20 步高密度验证。[Floating 配置](../../config/train/formal/Final_floating_20261202_200k.json) · [Tabletop 配置](../../config/train/formal/Final_tabletop.json) · [实测记录](../../../outputs/2026-12-02/tabletop_b750_stability/README.md)
 
 ## 2026-12-02 · Official-v1-Floating 数据量 scaling
 
@@ -98,3 +98,15 @@ Floating 和 Tabletop 的标准 Final 训练统一每卡 750、四卡、累积 1
 ## 2026-12-09 · Floating 随机条件掩码
 
 从 Floating 数据量对照 full 的第 200,000 步权重初始化，按原划分训练 33,333 步。8 卡、每卡 750、全局 batch 6,000。进度以实际优化器步和 checkpoint 为准。[模型及掩码概率](2026-12-09/floating-masked.md) · [配置](../../../outputs/2026-12-09/floating_full200k_masked_8gpu/config.json) · [训练指标](../../../outputs/2026-12-09/floating_full200k_masked_8gpu/train/metrics.jsonl) · [权重](../../../checkpoints/2026-12-09/floating_full200k_masked_8gpu/)
+
+## 2026-12-10 · Floating S10 J2
+
+后续四张 RTX 5090 上的 Floating A1 Middle Pair 三帧 FM 固定使用 J2，每卡 1,200、累积 1、全局 batch 4,800、300,000 个优化器更新步。J2 启用参考 H₃₂、稀疏体素卷积、异步取数和重复 block 的条件复用，重算前五次 block 前向。本批使用 F1–F5 合并后的 S10 训练划分，共 18,470,896 条，从 seed 42 随机初始化。AdamW 在前 5,000 步从 4×10⁻⁵ 线性升至 2×10⁻⁴，再按 cosine 衰减至 2×10⁻⁵，每 5,000 步永久保存权重。[默认配方](../../config/train/formal/Final_floating.json) · [批次协议、数据与评测计划摘要](../../../outputs/2026-12-10/floating_s10_hpc_4gpu_300k/protocol.json)
+
+| 四卡完整训练步 | raw | J2 |
+| --- | ---: | ---: |
+| 正式训练第 101–5,000 步（样本/秒） | 5,779 | 13,129 |
+| 同窗口平均毫秒/步 | 831 | 366 |
+| 短测最忙卡峰值，已分配 / 整卡（GiB） | 20.37 / 21.49 | 26.86 / 28.07 |
+
+同窗口用 4,900 × 4,800 条样本除以训练日志的墙钟时间差，加速 **2.27×**。两组的 5K 权重使用同一推理实现，在相同 200 个物体、每物体 36 个条件上各随机取十抓。六向物理 GSR 为 raw 21,473/72,000（29.82%）、J2 22,028/72,000（30.59%），无缺测。按物体配对重采样，差值为 +0.77 个百分点，95% 区间为 [+0.32, +1.21]。[完整步测速和峰值](../../../outputs/2026-12-10/floating_s10_hpc/results.md) · [正式训练与配对汇总](../../../outputs/2026-12-10/floating_s10_hpc_4gpu_300k/paired/comparison.md) · [5K 逐项统计](../../../outputs/2026-12-10/floating_s10_hpc_4gpu_300k/paired/005000.json)

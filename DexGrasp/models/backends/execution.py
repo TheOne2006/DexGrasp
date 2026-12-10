@@ -17,11 +17,32 @@ def configure_keypoint_execution(model, cfg=None, *, extra_encoders=()):
     if type(count) is not int or not 0 <= count <= len(order):
         raise ValueError('checkpoint_transformer_blocks must be between zero and the model depth')
     model.checkpoint_transformer_blocks = count
+    model.bf16_residual = cfg.get('bf16_residual', False)
+    model.reuse_block_condition = cfg.get('reuse_block_condition', 'none')
+    if cfg.get('consumer_linear'):
+        torch.backends.cuda.matmul.allow_fp16_accumulation = True
+    if cfg.get('fused_bias_mlp'):
+        from .bias_mlp import bias_mlp
+    if cfg.get('fused_centered_attention'):
+        from .short_attention import attention  # Register operators before tracing a block.
     for i, block in enumerate(model.blocks):
+        block.consumer_linear = cfg.get('consumer_linear', False)
+        for attn in (block.self_attention, *block.cross):
+            attn.consumer_linear = block.consumer_linear
+        block.checkpoint_ffn = cfg.get('checkpoint_ffn', False) and i in order[count:]
+        block.float8_ffn = cfg.get('float8_ffn', False)
+        block.fused_bias_mlp = cfg.get('fused_bias_mlp', False)
+        block.self_attention.pack_self_qkv = cfg.get('pack_self_qkv', False)
+        block.self_attention.fused_centered_attention = cfg.get('fused_centered_attention', False)
         block.checkpoint_direction_bias = i in order[count:] and cfg['checkpoint_direction_bias']
     for encoder in (model.object_encoder, model.scene_encoder, *extra_encoders):
         if encoder is not None:
             encoder.fps_backend = cfg['fps_backend']
+            encoder.voxel_backend = cfg.get('voxel_backend', 'minkowski')
+            if cfg.get('nonempty_sync_bn'):
+                for norm in encoder.modules():
+                    if isinstance(norm, torch.nn.SyncBatchNorm):
+                        norm.nonempty_sparse = True
             encoder.select_tokens_before_slice = cfg['select_tokens_before_slice']
             if cfg['sparse_convolution_mode'] != 'default':
                 from MinkowskiEngineBackend._C import ConvolutionMode
@@ -34,9 +55,16 @@ def configure_keypoint_execution(model, cfg=None, *, extra_encoders=()):
     if cfg['compile_transformer']:
         # Leave dynamic sparse coordinates and input validation outside Dynamo.
         # Module.compile mutates only the call path, preserving state_dict keys.
-        # No CUDA graphs: MinkowskiEngine manages separate dynamic allocations.
-        for block in model.blocks:
-            block.compile(fullgraph=True, dynamic=False)
+        # Capture only fixed-shape Transformer blocks. Sparse topology, prefetch
+        # and distributed collectives keep their normal stream dependencies.
+        for index, block in enumerate(model.blocks):
+            options = {}
+            if index < cfg.get('cudagraph_blocks', 0):
+                options["triton.cudagraphs"] = True
+            if cfg.get('tune_transformer_gemm'):
+                options["max_autotune_gemm"] = True
+                options["max_autotune_gemm_backends"] = "ATEN,TRITON"
+            block.compile(fullgraph=True, dynamic=False, options=options or None)
 
 
 def configure_residual_execution(model, cfg):

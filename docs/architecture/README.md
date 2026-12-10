@@ -36,7 +36,7 @@
 ## 2026-11-27
 
 - [A1 Loop](2026-11-27/A1.md)
-- [A1 Middle Pair](2026-11-27/A1_middle_pair.md)
+- [A1 Middle Pair](2026-11-27/A1_middle_pair.md) · [Floating S10 J2 训练配方](../../config/train/formal/Final_floating.json)
 - [ApproachBC · 接近轨迹模仿](2026-11-27/approach-bc.md)
 - [GripPolicy Direct · 直接握紧策略](2026-11-27/grip-direct.md)
 - [GripPolicy Residual · 握紧残差策略](2026-11-27/grip-residual.md)

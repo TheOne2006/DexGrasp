@@ -1,4 +1,5 @@
 """One-batch lookahead for pinned training tensors on a dedicated copy stream."""
+from concurrent.futures import ThreadPoolExecutor
 import torch
 
 
@@ -16,6 +17,16 @@ def _record_batch(batch, stream):
             _record_batch(value, stream)
     elif torch.is_tensor(batch):
         batch.record_stream(stream)
+
+
+def host_prefetched_batches(loader):
+    """Gather and pin the next CPU batch while the consumer runs the current step."""
+    iterator = iter(loader)
+    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="training-input") as pool:
+        pending = pool.submit(next, iterator, None)
+        while (batch := pending.result()) is not None:
+            pending = pool.submit(next, iterator, None)
+            yield batch
 
 
 def device_batches(loader, device, *, prefetch=True):

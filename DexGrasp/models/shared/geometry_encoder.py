@@ -53,6 +53,7 @@ class GeometryEncoder(nn.Module):
         self.voxel_size = cfg.voxel_size_m / cfg.coord_scale_m
         self.tokens = cfg.tokens
         self.fps_backend = 'torch'
+        self.voxel_backend = 'minkowski'
         self.select_tokens_before_slice = False
         self.project = nn.Linear(cfg.backbone_channels, cfg.width)
         self.position = nn.Sequential(nn.Linear(3, 128), nn.SiLU(), nn.Linear(128, cfg.width))
@@ -60,13 +61,21 @@ class GeometryEncoder(nn.Module):
     def encode_voxels(self, condition):
         centers = condition['token_centers']
         with torch.autocast(device_type=centers.device.type, enabled=False):
-            sparse = self.ME.SparseTensor(features=condition['voxel_features'],
-                coordinates=condition['voxel_coordinates'])
-            output = self.backbone(sparse)
-            if output.coordinate_map_key != sparse.coordinate_map_key:
-                raise ValueError('cached voxel lookup requires a stride-one output on the input map')
-            features = output.F[sparse.inverse_mapping[condition['token_voxel_rows']].long()]
+            if self.voxel_backend != 'minkowski':
+                from ..backends.sparse_unet import selected_features
+                features = selected_features(self.backbone, condition, self.voxel_backend)
+            else:
+                features = self._minkowski_voxel_features(condition)
         return self.project(features) + self.position(centers), centers
+
+    def _minkowski_voxel_features(self, condition):
+        sparse = self.ME.SparseTensor(features=condition['voxel_features'],
+            coordinates=condition['voxel_coordinates'])
+        output = self.backbone(sparse)
+        if output.coordinate_map_key != sparse.coordinate_map_key:
+            raise ValueError('cached voxel lookup requires a stride-one output on the input map')
+        features = output.F[sparse.inverse_mapping[condition['token_voxel_rows']].long()]
+        return features
 
     def sample_indices(self, points, indices):
         if indices is None:

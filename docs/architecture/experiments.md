@@ -101,7 +101,7 @@ Tabletop V3 沿用 A1 Middle Pair 的八个独立 block 与十二次执行，在
 
 ## 2026-12-10 · Floating S10 J2
 
-后续四张 RTX 5090 上的 Floating A1 Middle Pair 三帧 FM 固定使用 J2，每卡 1,200、累积 1、全局 batch 4,800，正式实验固定 20,000 个优化器更新步。J2 启用参考 H₃₂、稀疏体素卷积、异步取数和重复 block 的条件复用，重算前五次 block 前向。12 月 10 日已启动的滚动换版对照采用 300,000 步预算，下表为该批实测。本批使用 F1–F5 合并后的 S10 训练划分，共 18,470,896 条，从 seed 42 随机初始化。AdamW 在前 5,000 步从 4×10⁻⁵ 线性升至 2×10⁻⁴，再按 cosine 衰减至 2×10⁻⁵，每 5,000 步永久保存权重。[20K 正式配方](../../config/train/formal/Final_floating.json) · [300K 对照配置](../../../outputs/2026-12-10/floating_s10_hpc_4gpu_300k/config.json) · [批次协议、数据与评测计划摘要](../../../outputs/2026-12-10/floating_s10_hpc_4gpu_300k/protocol.json)
+后续四张 RTX 5090 上的 Floating A1 Middle Pair 三帧 FM 固定使用 J2，每卡 1,200、累积 1、全局 batch 4,800，正式实验固定 200,000 个优化器更新步。J2 启用参考 H₃₂、稀疏体素卷积、异步取数和重复 block 的条件复用，重算前五次 block 前向。12 月 10 日已启动的滚动换版对照采用 300,000 步预算，下表为该批实测。本批使用 F1–F5 合并后的 S10 训练划分，共 18,470,896 条，从 seed 42 随机初始化。AdamW 在前 5,000 步从 4×10⁻⁵ 线性升至 2×10⁻⁴，再按 cosine 衰减至 2×10⁻⁵，每 5,000 步永久保存权重。[200K 正式配方](../../config/train/formal/Final_floating.json) · [300K 对照配置](../../../outputs/2026-12-10/floating_s10_hpc_4gpu_300k/config.json) · [批次协议、数据与评测计划摘要](../../../outputs/2026-12-10/floating_s10_hpc_4gpu_300k/protocol.json)
 
 | 四卡完整训练步 | raw | J2 |
 | --- | ---: | ---: |

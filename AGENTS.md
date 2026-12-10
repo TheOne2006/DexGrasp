@@ -9,7 +9,7 @@
 
 ## 数据与运行
 
-- 后续四张 RTX 5090 的 Floating A1 Middle Pair 三帧 FM 固定采用 S10 J2，启用参考 H₃₂，每卡 1,200、累积 1、全局 batch 4,800，正式实验固定 20,000 个优化器更新步。学习率前 5,000 步从 4×10⁻⁵ 线性升至 2×10⁻⁴，再按 cosine 衰减至 2×10⁻⁵。新建批次从标准配方复制，填写对应的数据、手型、输出与权重路径。[Floating 标准配方](config/train/formal/Final_floating.json) · [Tabletop 四卡配方](config/train/formal/Final_tabletop.json)
+- 后续四张 RTX 5090 的 Floating A1 Middle Pair 三帧 FM 固定采用 S10 J2，启用参考 H₃₂，每卡 1,200、累积 1、全局 batch 4,800，正式实验固定 200,000 个优化器更新步。学习率前 5,000 步从 4×10⁻⁵ 线性升至 2×10⁻⁴，再按 cosine 衰减至 2×10⁻⁵。新建批次从标准配方复制，填写对应的数据、手型、输出与权重路径。[Floating 标准配方](config/train/formal/Final_floating.json) · [Tabletop 四卡配方](config/train/formal/Final_tabletop.json)
 
 - 通过 `../data/` 和 `../checkpoints/` 软链接访问团队盘 `/mnt/dexsimdata/wangtangxinyu/DexGrasp/`。原始包、工作副本、训练表和缓存写到数据入口。链接失效时先恢复挂载与软链接。
 - 正式数据、权重和结果分别落在 `../data/YYYY-MM-DD/`、`../checkpoints/YYYY-MM-DD/`、`../outputs/YYYY-MM-DD/`。日期取批次启动时的北京时间，续训沿用原目录。三个入口的顶层只按日期组织。

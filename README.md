@@ -11,7 +11,7 @@ scripts/tools/python.sh -m DexGrasp --help
 scripts/tools/python.sh -m DexGrasp plan --config config/train/formal/Final_floating.json
 ```
 
-后续四张 RTX 5090 的 Floating A1 Middle Pair 三帧训练固定使用 S10 J2 配方，每卡 1,200、累积 1、全局 batch 4,800，正式实验训练 20,000 个优化器更新步。实测环境使用 PyTorch 2.11.0+cu128、MinkowskiEngine、Triton、`spconv-cu126==2.3.8` 和 `cumm-cu126==0.8.2`。[四卡默认配方](config/train/formal/Final_floating.json) · [完整训练步与六向抓取对照](docs/architecture/experiments.md#2026-12-10--floating-s10-j2)
+后续四张 RTX 5090 的 Floating A1 Middle Pair 三帧训练固定使用 S10 J2 配方，每卡 1,200、累积 1、全局 batch 4,800，正式实验训练 200,000 个优化器更新步。实测环境使用 PyTorch 2.11.0+cu128、MinkowskiEngine、Triton、`spconv-cu126==2.3.8` 和 `cumm-cu126==0.8.2`。[四卡默认配方](config/train/formal/Final_floating.json) · [完整训练步与六向抓取对照](docs/architecture/experiments.md#2026-12-10--floating-s10-j2)
 
 新开训练时，在同一配置目录复制配方，填写本批数据、手型、输出和权重路径，用 `RUN_CONFIG` 指向副本，并将 `CUDA_VISIBLE_DEVICES` 设置为分配的四张卡。`plan` 可核对数据、手型标定和模型结构。12 月 10 日训练机使用的 NCCL 和线程设置见[该批启动记录](../outputs/2026-12-10/floating_s10_hpc_4gpu_300k/train.sh)。
 

@@ -9,6 +9,26 @@ import numpy as np
 from pathlib import Path
 from DexGrasp.artifacts import sha256
 from DexGrasp.geometry.frames import STAGE_ORDER, world_hand_pose
+from DexGrasp.data.generation.floating.init.stage_admission import FINITE_CONTROLS
+
+
+def finite_pose(pose):
+    if not isinstance(pose, dict):
+        return False
+    try:
+        for key, shape in (('R', (3, 3)), ('t', (3,)), ('q', (22,))):
+            value = np.asarray(pose.get(key))
+            if value.shape != shape or not np.isfinite(value).all():
+                return False
+    except (TypeError, ValueError):
+        return False
+    return True
+
+
+def finite_control(control):
+    if isinstance(control, list):
+        return bool(control) and all(finite_pose(pose) for pose in control)
+    return finite_pose(control)
 
 
 def export_request(decoded, output, *, protocol, hand_xml, joint_names, scenes,
@@ -42,23 +62,24 @@ def export_request(decoded, output, *, protocol, hand_xml, joint_names, scenes,
         seen.add(key)
         item = dict(sample_index=key[0], candidate_index=key[1], scene=scenes[row['scene_id']])
         if staged:
-            decoded_stages = row['stages']
-            finite = all(np.asarray(decoded_stages.get(stage, {}).get(k, [])).shape == shape
-                         and np.isfinite(decoded_stages[stage][k]).all()
-                         for stage in STAGE_ORDER for k, shape in (('R', (3, 3)), ('t', (3,)), ('q', (22,))))
-            if finite:
+            stages = row['stages']
+            if isinstance(stages, dict) and all(finite_pose(stages.get(stage)) for stage in STAGE_ORDER):
                 transform = frame_transforms[row['scene_id']]
-                item.update({stage: world_hand_pose(decoded_stages[stage], **transform) for stage in STAGE_ORDER})
+                item.update({stage: world_hand_pose(stages[stage], **transform) for stage in STAGE_ORDER})
             else:
                 item['invalid_reason'] = 'missing_or_nonfinite_stage'
-        elif row.get('ik_success') is not True or row.get('joint_limits_valid') is not True:
-            item['invalid_reason'] = 'decode_or_joint_limits_failed'
+        elif not finite_pose(row):
+            item['invalid_reason'] = 'missing_or_nonfinite_stage'
         else:
-            supplied = controls[key]
-            item.update(grasp=world_hand_pose(row, **frame_transforms[row['scene_id']]),
-                        pregrasp=supplied['pregrasp'], squeeze=supplied['squeeze'])
+            supplied = controls.get(key, {})
+            if isinstance(supplied, dict) and all(finite_control(supplied.get(stage))
+                                                 for stage in ('pregrasp', 'squeeze')):
+                item.update(grasp=world_hand_pose(row, **frame_transforms[row['scene_id']]),
+                            pregrasp=supplied['pregrasp'], squeeze=supplied['squeeze'])
+            else:
+                item['invalid_reason'] = 'missing_or_nonfinite_stage'
         candidates.append(item)
-    request = dict(schema='dexgrasp-physics/v1', protocol=protocol, frame='world',
+    request = dict(schema='dexgrasp-physics/v1', protocol=protocol, frame='world', admission_policy=FINITE_CONTROLS,
                    units=dict(length='m', angle='rad'), hand_xml=str(hand_xml),
                    hand_pose_frame='official_hand_root', frame_transforms=frame_transforms,
                    joint_names=list(joint_names), control_source=control_source,

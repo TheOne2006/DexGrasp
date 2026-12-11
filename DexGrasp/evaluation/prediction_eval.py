@@ -6,6 +6,8 @@ import json
 from pathlib import Path
 import time
 
+from DexGrasp.data.generation.floating.init.stage_admission import FINITE_CONTROLS
+
 
 def load_request(path):
     import numpy as np
@@ -127,7 +129,8 @@ def evaluate_three_pose_predictions(request, cfg, protocol, world_limit):
     for row in request['candidates']:
         key = f"{row['sample_index']}/{row['candidate_index']}"
         if row.get('invalid_reason'):
-            results[key] = dict(status='INVALID', reason=row['invalid_reason'])
+            status = 'UNKNOWN' if request.get('admission_policy') == FINITE_CONTROLS else 'INVALID'
+            results[key] = dict(status=status, reason=row['invalid_reason'])
             continue
         path = row['scene']
         if path not in hosts.environments:

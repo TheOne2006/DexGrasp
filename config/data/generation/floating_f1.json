@@ -57,7 +57,7 @@
       "sampler_steps": 20,
       "autocast": "bf16",
       "model_family": "keypoint_flow",
-      "admission_policy": "pregrasp-grasp-3mm-squeeze-diagnostic/v1"
+      "admission_policy": "finite-three-controls/v2"
     },
     "refine": {
       "method": "dexonomy_c",

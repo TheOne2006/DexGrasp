@@ -88,9 +88,37 @@ class WarpBatch:
         self.data.qfrc_applied.zero_();self.data.xfrc_applied.zero_()
         wp.launch(k.apply_force,self.n,inputs=[self.bodies,forces,self.data.subtree_com,self.data.xipos,self.data.xfrc_applied])
         mjw.xfrc_accumulate(self.model,self.data,self.data.qfrc_applied);self.data.xfrc_applied.zero_()
+    def force_ramp(self, directions):
+        """Capture five physical steps with an increasing load and contacts at every step."""
+        from DexGrasp.envs.dexonomy.physics.warp_force_ramp import apply_load
+        from DexGrasp.envs.dexonomy.physics.warp_stability_kernels import advance_clock
+        vectors = wp.array(np.asarray([v*h._model.body_subtreemass[h._obj_active_bodyid]*9.8
+                                       for h,v in zip(self.hosts,directions)],np.float32), dtype=wp.vec3)
+        clock = wp.zeros(1,dtype=int)
+        data = self.data
+        def before():
+            wp.launch(advance_clock,1,inputs=[clock])
+            mjw.kinematics(self.model,data)
+            mjw.com_pos(self.model,data)
+            data.qfrc_applied.zero_()
+            data.xfrc_applied.zero_()
+            wp.launch(apply_load,self.n,inputs=[clock,self.active,self.bodies,vectors,data.subtree_com,
+                                               data.xipos,data.xfrc_applied])
+            mjw.xfrc_accumulate(self.model,data,data.qfrc_applied)
+            data.xfrc_applied.zero_()
+        graph = capture_graph(lambda: checked_steps(self.model,data,5,self.active,self.error,
+                              after_step=lambda: self.record_contacts(0.),before_step=before))
+        def advance():
+            launch_graph(graph)
+            check_execution(data,self.error,'tabletop world-axis ramp')
+            if np.any(self.invalid.numpy()):
+                raise ValueError('invalid force-phase contact')
+        return advance
+
     def record_contacts(self,tolerance,data=None):
         d=self.data if data is None else data
         wp.launch(k.table_contacts,d.naconmax,inputs=[d.nacon,d.contact.worldid,d.contact.geom,d.contact.dist,self.categories,float(tolerance),self.flags,self.near,self.minimum,self.invalid])
+    def contact_counts(self):return self.flags.numpy()
     def lift_recontacts(self):
         return self.object_recontact.numpy()
     def step(self,n,contact=False,tolerance=0.,lifting=False):

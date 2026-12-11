@@ -1,7 +1,10 @@
 """Candidate-parallel CPU IK. Spawned children load only the hand and numeric libraries."""
 from concurrent.futures import ProcessPoolExecutor
 from multiprocessing import get_context
+from functools import partial
 import os
+
+from .stage_admission import FINITE_CONTROLS, LEGACY, SQUEEZE_DIAGNOSTIC
 
 
 def _initialize(hand_assets):
@@ -62,7 +65,7 @@ def _decode(job):
     return identity, row, grasp
 
 
-def _decode_admitted(job):
+def _decode_admitted(job, *, policy=FINITE_CONTROLS):
     import numpy as np
     from scipy.spatial.transform import Rotation
     from DexGrasp.geometry.inverse_kinematics import decode_keypoints
@@ -74,6 +77,10 @@ def _decode_admitted(job):
     native = np.full((3, 29), np.nan)
     frame = np.asarray(_hand.spec['official_from_grasp_rotation'])
     grasp = None
+    if policy == FINITE_CONTROLS and np.shape(keypoints) != (3, 21, 3):
+        row.update(status='UNKNOWN', reason='missing_or_malformed_three_frames',
+                   admission_policy=policy, admission_reasons=['native_nonfinite'])
+        return identity, row, None
     for index, (name, generated) in enumerate(zip(('pregrasp', 'grasp', 'squeeze'), keypoints, strict=True)):
         stage = row['stages'][name] = {}
         try:
@@ -91,9 +98,14 @@ def _decode_admitted(job):
         except (ValueError, FloatingPointError, np.linalg.LinAlgError) as error:
             stage['error'] = str(error)
             row.update(status='UNKNOWN', reason=str(error))
-    gate = admit(list(row['stages'].values()), native, _hand.lower, _hand.upper)
+    gate = admit(list(row['stages'].values()), native, _hand.lower, _hand.upper, policy)
     row.update(admission_policy=gate['admission_policy'], admission_reasons=gate['admission_reasons'])
-    if not np.isfinite(keypoints).all():
+    if policy == FINITE_CONTROLS:
+        row['diagnostic_flags'] = gate['diagnostic_flags']
+        if not gate['executable']:
+            row['status'] = 'UNKNOWN'
+            row.setdefault('reason', 'missing_or_nonfinite_controls')
+    elif not np.isfinite(keypoints).all():
         row.update(status='INVALID', reason='nonfinite_keypoints')
     if not gate['executable'] or 'reason' in row:
         row.setdefault('reason', 'ik_or_joint_limits')
@@ -108,10 +120,11 @@ def create_pool(workers, hand_assets):
 
 
 def decode_batch(pool, ids, keypoints, directions, rotation, origin, *, admission_policy=None):
-    from DexGrasp.data.generation.floating.init.stage_admission import LEGACY, SQUEEZE_DIAGNOSTIC
-    if admission_policy not in (None, LEGACY, SQUEEZE_DIAGNOSTIC):
+    if admission_policy is None:
+        admission_policy = FINITE_CONTROLS
+    if admission_policy not in (LEGACY, SQUEEZE_DIAGNOSTIC, FINITE_CONTROLS):
         raise ValueError(f'Unknown IK admission policy: {admission_policy}')
-    decode = _decode_admitted if admission_policy == SQUEEZE_DIAGNOSTIC else _decode
+    decode = _decode if admission_policy == LEGACY else partial(_decode_admitted, policy=admission_policy)
     jobs = ((cid, keys, direction, rotation, origin)
             for cid, keys, direction in zip(ids, keypoints, directions, strict=True))
     # map preserves source order including INVALID/UNKNOWN attempts.

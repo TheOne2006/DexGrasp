@@ -1,5 +1,14 @@
 # 抓姿评测
 
+## Floating 和 Tabletop 的三帧 IK
+
+新版评测使用 `finite-three-controls/v2`。预抓、抓取和挤压三帧的控制完整且数值有限，就进入物理评测。优化器状态、关键点重建误差、掌部配准误差和关节限位标记只用于诊断。IK 求解器原有的约束、执行器和物理判定保持不变。新建的模型引导生产任务默认也用 v2，只有复现旧实验时才显式指定 v1。
+
+`python -m DexGrasp.evaluation.tiny_gpu --help` 列出运行参数。用 `--environment floating` 或 `--environment tabletop` 选择场景，分别使用独立输出目录。两者共用冻结的 36 个条件、随机十抓和 CNF 前十。Tabletop 使用 scale011 的 pose000，保留预抓穿桌检查、提起和世界坐标六向加力。可选深度的模型只输入点云和方向，必须输入深度的模型仍用计划中的 h32。
+
+每个物体目录下的 `inputs.npz` 保存候选编号、三帧控制和诊断，`results.json` 中的 `ik_unknown` 列出无法得到完整有限控制的候选。它们保留在 GSR 分母里，S 留空。用 `python -m DexGrasp.evaluation.tiny_summary OUTPUT --plan PLAN` 分别汇总两种选抓方式的 GSR、OSR@10、未知数、S 中位数和可评分比例。不同协议的结果不能混用。
+
+
 ## Final 的 Dexonomy 官方 Test 方案
 
 Floating 与 Tabletop 分别评测官方 Test 的全部 2,139 个物体（DGN 1,140 个，Objaverse 999 个）。每物体从单位球面独立均匀采样 36 个给定腕轴方向。每个方向配一个参考 H₃₂，每档分配 12 个方向，H₃₂ 在该档的毫米区间内均匀采样。两种场景共用以下固定默认区间。P25、P50、P75 是区间来源的标签。更换数据包时沿用这些毫米端点，另设区间的批次在评测配置中记录实际端点。

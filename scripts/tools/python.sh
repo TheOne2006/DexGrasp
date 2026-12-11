@@ -1,7 +1,14 @@
 #!/usr/bin/env bash
 # One interpreter for project scripts, multiprocessing and installed entrypoints.
 set -euo pipefail
-runtime="${DEXGRASP_PYTHON:-/opt/dexgrasp/bin/python}"
+repo="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
+if [[ -n "${DEXGRASP_PYTHON:-}" ]]; then
+    runtime="$DEXGRASP_PYTHON"
+elif [[ -f "$repo/.local/python" ]]; then
+    IFS= read -r runtime < "$repo/.local/python"
+else
+    runtime="/opt/dexgrasp/bin/python"
+fi
 if [[ ! -x "$runtime" ]]; then
     echo "Missing project interpreter: $runtime" >&2
     exit 1
@@ -14,6 +21,5 @@ for path in "${library_paths[@]}"; do
     [[ "$path" == /kaic/webide/lib ]] || clean_paths+=("$path")
 done
 export LD_LIBRARY_PATH="$(IFS=:; echo "${clean_paths[*]}")"
-repo="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 export PYTHONPATH="$repo${PYTHONPATH:+:$PYTHONPATH}"
 exec "$runtime" "$@"

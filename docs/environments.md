@@ -2,7 +2,7 @@
 
 ## 选择解释器
 
-项目默认解释器为 `/opt/dexgrasp/bin/python`，可用 `DEXGRASP_PYTHON` 覆盖。正式物理回放使用 MuJoCo/MJWarp 4.1.0、NVIDIA Warp 1.20.0+cu12；Floating 和 Tabletop 仍显式使用 `noslip_iterations=0`。RTX 5090 的 R570 驱动使用 CUDA 12 wheel。解释器独立于 Isaac Sim。[环境约束](../config/envs/environments/dexgrasp-cu12.txt) · [精确 wheel 与 SHA-256](../config/envs/environments/physics-cu12-cp312.lock)
+项目默认物理运行栈为 v4（MuJoCo/MJWarp 4.1.0）。`scripts/tools/python.sh` 按 `DEXGRASP_PYTHON`、机器本地文件 `.local/python`、`/opt/dexgrasp/bin/python` 的顺序选择入口。`.local/python` 只写一行可执行的 Python 兼容入口路径，不提交机器路径。正式物理回放使用 MuJoCo/MJWarp 4.1.0、NVIDIA Warp 1.20.0+cu12；Floating 和 Tabletop 仍显式使用 `noslip_iterations=0`。RTX 5090 的 R570 驱动使用 CUDA 12 wheel。解释器独立于 Isaac Sim。[环境约束](../config/envs/environments/dexgrasp-cu12.txt) · [精确 wheel 与 SHA-256](../config/envs/environments/physics-cu12-cp312.lock)
 
 ```bash
 # 已有镜像上的依赖检查，仅查询包元数据
@@ -20,6 +20,16 @@ scripts/tools/setup_image_environment.sh
 | 复算公开 Dexonomy / DexGraspBench 的 CPU 测试 | `scripts/tools/setup_dexonomy_benchmark.sh dexonomy-benchmark` 创建项目内的 `.venv-dexonomy-benchmark`（MuJoCo 3.3.3）。[依赖约束](../config/envs/environments/dexonomy-benchmark.txt) |
 | 复算历史 Sharpa 生产求解 | 同一脚本选择 `sharpa-production-replay`，使用 `.venv-weilun-source` 中的 MuJoCo/MJWarp 3.17.0 和 Warp 1.16.0。[生产回放配置](../config/envs/environments/sharpa-production-replay.txt) · [当时的硬件与有界验证记录](https://github.com/TheOne2006/DexGrasp/blob/8db17f8124e48468efbf8caa8d32032c1b401f2c/DexGrasp/simulation/docs/generation-evaluation-validation.md) |
 | 训练握紧控制器 | `scripts/tools/setup_grip_rl.sh` 使用项目默认物理环境。[RL 运行说明](rl.md) |
+
+## 北京 diversity 项目的默认入口
+
+2026-12-11 起，该部署的 simulation、controls、model 三种角色默认均为 4.1 物理栈；省略 profile 即为 simulation。`/mnt/chenyihan/diversity/scripts/python.sh -- ...` 同时固定 v4 源码并检查依赖，`scripts/python-runtime.sh` 提供普通 Python 参数形式，供生成和预测 GPU 配置的 `python` 字段使用。本机 `.local/python` 已配置为该入口，因此上述仓库命令也默认进入 v4。
+
+Tabletop 使用历史 v1 规则迁移后的 v4；Floating、DexGraspBench 保留自己的协议名称和判定规则。更换环境不会自动更改历史报告、输入 schema 或生成 checkpoint 存储格式。[Tabletop 使用说明](tabletop-replay.md)
+
+每个新 Python worker 都须检查自己的环境。资源守卫保留父进程的检查路径，不能覆盖为只有源码目录的 PYTHONPATH。每批使用新的输出与物理缓存目录；旧运行仅能显式选择部署的 legacy profile 并配套历史源码复现。
+
+生成管线还依赖 `cuda-bindings==12.9.4` 和 `cuda-pathfinder==1.9.1` 完成阶段边界的 CUDA 图内存释放，已列入精确约束及 CPU runtime 预检。只完成预测回放不能替代造数据验收。[v4 原生生成小检查](tabletop-v4-validation.md#默认入口与实际生成检查2026-12-11)
 
 ## 4.1.0 迁移验收
 
@@ -51,4 +61,4 @@ scripts/tools/python.sh -m DexGrasp.data.generation verify "$ATTEMPT_DIR"
 
 中断后在相同的输入、源码和配置上运行 `scripts/tools/python.sh -m DexGrasp.data.generation resume "$RUN_CONFIG" --name attempt-02`。更换来源或实验协议时新建批次。对已生成的抓姿可计算原生多样性，模型输出的三端点则走版本化物理请求。[多样性](diversity.md) · [模型预测回放](evaluation.md)
 
-网络 Tabletop 抓姿使用原 v2 预测入口；最小资源守卫启动脚本与配置见 [Tabletop 原管线回放](tabletop-replay.md)。
+网络 Tabletop 抓姿使用 v4（历史 v1 规则迁移到 4.1）预测入口；最小资源守卫启动脚本与配置见 [Tabletop 原管线回放](tabletop-replay.md)。

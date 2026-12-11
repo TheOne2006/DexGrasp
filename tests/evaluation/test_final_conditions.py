@@ -78,6 +78,13 @@ class FinalConditions(unittest.TestCase):
             self.assertEqual(metrics["top1_gsr"]["rate"], 1.0)
             self.assertEqual(metrics["random10_gsr"]["success"], int((random == 99).sum()))
             self.assertEqual(metrics["random10_osr_at_10"]["total"], 72)
+            # Historical v2 remains readable, but cannot be pooled with v4.
+            report["protocol"] = "tabletop-noslip0/v4"
+            v4 = root / "physics-v4.json"
+            v4.write_text(json.dumps(report))
+            self.assertEqual(summarize_candidates(selected, [v4])["protocol"], "tabletop-noslip0/v4")
+            with self.assertRaisesRegex(ValueError, "one physics protocol"):
+                summarize_candidates(selected, [path, v4])
             rows.pop()  # Top-1 of the final condition has no replay verdict.
             path.write_text(json.dumps(report))
             metrics = summarize_candidates(selected, [path])

@@ -47,7 +47,7 @@ def check_device_build(capability, torch_version, cuda_version, architectures, d
 
 
 def inspect_runtime(*, gpu=False):
-    versions = {n: importlib.metadata.version(n) for n in (*PHYSICS, 'torch', 'numpy')}
+    versions = {n: importlib.metadata.version(n) for n in (*PHYSICS, 'cuda-bindings', 'cuda-pathfinder', 'torch', 'numpy')}
     profile = physics_profile(versions)
     result = dict(versions=versions, environment_profile=profile,
                   mixed_world_gpu_supported=True,

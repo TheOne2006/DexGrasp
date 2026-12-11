@@ -71,6 +71,18 @@ class ImageProfiles(unittest.TestCase):
         with patch('importlib.metadata.version', side_effect=versions.__getitem__):
             self.assertEqual(require_mixed_warp(), 'dexgrasp-4.1')
 
+    def test_cpu_preflight_rejects_missing_generation_dependency(self):
+        from importlib.metadata import PackageNotFoundError
+        from unittest.mock import patch
+        from DexGrasp.envs.runtime import inspect_runtime, PHYSICS
+        def version(name):
+            if name == 'cuda-bindings':
+                raise PackageNotFoundError(name)
+            return PHYSICS.get(name, 'fixture')
+        with patch('importlib.metadata.version', side_effect=version):
+            with self.assertRaises(PackageNotFoundError):
+                inspect_runtime()
+
     def test_snapshot_records_actual_engine(self):
         import mujoco
         from DexGrasp.envs.tabletop.protocol import CpuBatch

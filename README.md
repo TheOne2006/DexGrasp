@@ -1,5 +1,8 @@
 # DexGrasp
 
+物理运行默认使用 MuJoCo/MJWarp 4.1.0；Tabletop 采用保留历史 v1 规则的 v4。普通入口按本机 `.local/python` 选择已检查环境。[环境与调用](docs/environments.md) · [Tabletop v4](docs/tabletop-replay.md)
+
+
 DexGrasp 根据物体点云和指定腕轴方向生成 Sharpa 灵巧手的 21 个关键点。单帧模型输出 grasp，三帧模型联合输出 pregrasp、grasp、squeeze。关键点经掌部刚体配准和手指 IK 转成手姿，再交给物理环境回放。训练过的架构、数据批次与可读权重见[模型索引](docs/architecture/README.md)和[训练台账](docs/architecture/experiments.md)。
 
 ## 运行入口

@@ -8,4 +8,4 @@
 
 [结构配置](../../../config/train/ablations/object_direction_adaln_h_less.json)
 
-[B 的第 200,000 步权重](../../../../checkpoints/2026-11-13/recovery_20261113/B_fixed/step_200000.pt) · [D 的第 200,000 步权重](../../../../checkpoints/2026-11-13/recovery_20261113/D_fixed/step_200000.pt)
+[B 的 200k 训练配置](../../../../outputs/2026-11-13/recovery_20261113/B_fixed.json) · [D 的 200k 训练配置](../../../../outputs/2026-11-13/recovery_20261113/D_fixed.json)

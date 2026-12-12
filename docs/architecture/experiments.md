@@ -2,6 +2,8 @@
 
 日期取批次启动时的北京时间。表中步数以权重内的 `step`、训练指标或完结回执为依据。一次结构可以对应多个优化器、数据集和初始化。C1、C2 等别名沿用原批次的命名。各模型的输入、输出和结构图见[架构索引](README.md)。
 
+2026-12-11 已清理启动日期截至 2026-11-18（含）的四个批次权重。下文保留当时的训练过程和保存步数。可按[原权重路径与步数](../../../outputs/2026-12-11/checkpoint_retirement_through_20261118/index.csv)查找[训练配置和数据标识](../../../outputs/2026-12-11/checkpoint_retirement_through_20261118/recipes/)。这些记录不包含模型参数和优化器状态，无法直接续训。[清理回执](../../../outputs/2026-12-11/checkpoint_retirement_through_20261118/receipt.json)
+
 ## 模型与启动入口
 
 | 日期与模型 | 当前入口 | 历史运行或配方 |
@@ -20,20 +22,20 @@
 | --- | --- | --- |
 | 12 条合成运动学样本，Full | 8 条 train 上先做 800 步 FM，再以新 AdamW 细调 2,400 步。两个独立的 400 步 FlowMap 学生分别使用 Heun32、Euler20 教师轨迹，后者从前者的选中权重启动。 | 当时的 `python -m dexgrasp train --execute`、各 run 的局部步数与选中权重摘要见[原提交的过拟合记录](https://github.com/TheOne2006/DexGrasp/blob/28a2cc2a53f78f9fde5f2376c0ac372faf361c3b/docs/overfit-v1.md)。 |
 | 1,000 条 Dexonomy→Sharpa 重定向样本，Full | 20 个物体按物体划为 800/100/100。记录含随机初始化 FM、从其权重初始化的 FlowMap，以及 32 条训练样本的 FM 和细调对照。小数据诊断使用当时的 train/val/test 划分。 | [历史结果与配置](https://github.com/TheOne2006/DexGrasp/blob/28a2cc2a53f78f9fde5f2376c0ac372faf361c3b/docs/sharpa-1k.md) |
-| 同一批次的八卡 FM | `fm_batch256_continue19k/last.pt` 内为第 1,000 步。`fm_ddp8_batch2048` 从该模型权重开始，新 run 的保存终点为 18,000 步。腕轴标签修订的 `fm_wrist_z_ddp8_10k` 独立随机初始化，保留到 10,000 步。 | [DDP 入口](../../scripts/2026-11-10/train_fm_ddp.py) · [18k 权重](../../../checkpoints/2026-11-10/sharpa_dexonomy_1k_v1/fm_ddp8_batch2048/step_018000.pt) · [腕轴修订的 10k 权重](../../../checkpoints/2026-11-10/sharpa_dexonomy_1k_wrist_z_v2/fm_wrist_z_ddp8_10k/step_010000.pt) |
+| 同一批次的八卡 FM | `fm_batch256_continue19k/last.pt` 记录的是第 1,000 步。`fm_ddp8_batch2048` 从该模型权重开始，新 run 的保存终点为 18,000 步。腕轴标签修订的 `fm_wrist_z_ddp8_10k` 独立随机初始化，训练到 10,000 步。 | [DDP 入口](../../scripts/2026-11-10/train_fm_ddp.py) · [18k 训练配置](../../config/train/sharpa_1k_fm_ddp8_batch2048.json) · [腕轴修订的 10k 训练配置](../../config/train/sharpa_1k_fm_wrist_z_ddp8_10k.json) |
 
 Full 使用独立的物体与场景编码器、方向几何偏置、连续掌距。FM 回归单时刻速度，FlowMap 学生读起止两个时刻并预测区间终点。两种方法均有上述早期训练记录。仓库中的通用训练配置可指定数据、教师和输出目录。[Full](2026-11-10/full.md) · [FlowMap](2026-11-10/flowmap.md) · [现行训练配置](../../config/train/)
 
 ## 2026-11-11 与 11-13 · 单帧 A/B/C/D
 
-四组均为物体单编码器、无掌距输入，输出 grasp 的 21 个关键点。原 A、B 的权重目录分别保留到 90,000、115,000 步。原批次评估策略选用的上限分别为 40,000、90,000 步。11 月 13 日修复把自注意力切为 centered FP32，A、B 分别从上述两个上限接续优化器与采样状态。C、D 从随机初始化训练。每组最终都有可核实的第 200,000 步权重。另有四步的开发环境恢复检查。[原批次筛选记录](../../../checkpoints/2026-11-11/sharpa_formal_20261111/evaluation_policy.json) · [恢复协议](../../../outputs/2026-11-13/recovery_20261113/protocol.json) · [真实启动器](../../../outputs/2026-11-13/recovery_20261113/launch.py) · [开发检查权重](../../../checkpoints/2026-11-11/dev_training_audit_20261111/)
+四组均为物体单编码器、无掌距输入，输出 grasp 的 21 个关键点。原 A、B 的权重分别保存至 90,000、115,000 步。原批次评估策略选用的上限分别为 40,000、90,000 步。11 月 13 日修复把自注意力切为 centered FP32，A、B 分别从上述两个上限接续优化器与采样状态。C、D 从随机初始化训练。四组均训练至第 200,000 步。另有四步的开发环境恢复检查。[原批次筛选记录](../../../checkpoints/2026-11-11/sharpa_formal_20261111/evaluation_policy.json) · [恢复协议](../../../outputs/2026-11-13/recovery_20261113/protocol.json) · [真实启动器](../../../outputs/2026-11-13/recovery_20261113/launch.py) · [开发检查记录](../../../outputs/2026-12-11/checkpoint_retirement_through_20261118/index.csv)
 
-| 训练别名 | 方向条件 | 优化器 | 冻结权重 |
+| 训练别名 | 方向条件 | 优化器 | 训练配置 |
 | --- | --- | --- | --- |
-| A / A_fixed | 方向相对几何生成 cross-attention 偏置 | AdamW | [200k](../../../checkpoints/2026-11-13/recovery_20261113/A_fixed/step_200000.pt) |
-| B / B_fixed | 方向向量调制 AdaLN | AdamW | [200k](../../../checkpoints/2026-11-13/recovery_20261113/B_fixed/step_200000.pt) |
-| C / C_fixed | 同 A | Muon 与配套 AdamW 参数组 | [200k](../../../checkpoints/2026-11-13/recovery_20261113/C_fixed/step_200000.pt) |
-| D / D_fixed | 同 B | Muon 与配套 AdamW 参数组 | [200k](../../../checkpoints/2026-11-13/recovery_20261113/D_fixed/step_200000.pt) |
+| A / A_fixed | 方向相对几何生成 cross-attention 偏置 | AdamW | [200k](../../../outputs/2026-11-13/recovery_20261113/A_fixed.json) |
+| B / B_fixed | 方向向量调制 AdaLN | AdamW | [200k](../../../outputs/2026-11-13/recovery_20261113/B_fixed.json) |
+| C / C_fixed | 同 A | Muon 与配套 AdamW 参数组 | [200k](../../../outputs/2026-11-13/recovery_20261113/C_fixed.json) |
+| D / D_fixed | 同 B | Muon 与配套 AdamW 参数组 | [200k](../../../outputs/2026-11-13/recovery_20261113/D_fixed.json) |
 
 场景分支去掌距 `full_h_less`、目标分支同时用方向 AdaLN 与掌距 `object_direction_adaln` 均有可加载的消融配置。以上四组的训练清单里没有这两种组合。[消融配置](../../config/train/ablations/) · [单帧正式配置](../../config/train/formal/)
 
@@ -56,7 +58,7 @@ Full 使用独立的物体与场景编码器、方向几何偏置、连续掌距
 四个相邻实验目录中的 `200k`、`10k`、`300k` 均是当时的预算标签。实际执行顺序和终点如下。
 
 1. 前缀集 70,624 条的 200k 队列已停止。四个正式运行目录的最后指标分别为 A1 350、B1 470、D2 340、G7 1,600 步。A2、B2、D1 留有独立的预检记录。[前缀协议](../../../outputs/2026-11-18/floating_v2_200k_20261118/protocol.json) · [运行指标目录](../../../outputs/2026-11-18/floating_v2_200k_20261118/runs/) · [停机记录](../../../outputs/2026-11-18/floating_v2_200k_20261118/stop.json)
-2. 全量 10k 健全性计划在启动前被替换，回执登记 0 步。随后的全量 200k 队列中，A1、B1、D2、G7 留有训练指标，G7 保留到 20,000 步的权重；该队列随后转入 300k 批次。[10k 回执](../../../outputs/2026-11-18/floating_v2_full_10k_20261118/superseded.json) · [200k 运行](../../../outputs/2026-11-18/floating_v2_full_200k_20261118/runs/) · [200k 交接](../../../outputs/2026-11-18/floating_v2_full_200k_20261118/superseded.json)
+2. 全量 10k 健全性计划在启动前被替换，回执登记 0 步。随后的全量 200k 队列中，A1、B1、D2、G7 留有训练指标，G7 当时保存了第 20,000 步权重；该队列随后转入 300k 批次。[10k 回执](../../../outputs/2026-11-18/floating_v2_full_10k_20261118/superseded.json) · [200k 运行](../../../outputs/2026-11-18/floating_v2_full_200k_20261118/runs/) · [200k 交接](../../../outputs/2026-11-18/floating_v2_full_200k_20261118/superseded.json)
 3. 全量 300k 批次冻结 3,824,433 条，其中 train 3,091,851、test 732,582。A1、A2、B1、B2、D1、D2 最终每卡 750、四卡、累积 1。G7 从 45,000 步权重恢复，两个可训练分支改用 centered FP32，每卡由 840 改为 1,024，终点共消费 1,008,001,280 条样本。C1 与 B2、C2 与 A2 各共享一套权重。[划分回执](../../../outputs/2026-11-18/floating_v2_full_300k_20261118/full_data_verified.json) · [分队列启动器](../../../outputs/2026-11-18/floating_v2_full_300k_20261118/lane.py) · [七个终点](../../../outputs/2026-11-18/floating_v2_full_300k_20261118/final_verified.json) · [G7 故障和恢复](../../../outputs/2026-11-18/floating_v2_full_300k_20261118/numerical_recovery/Full300_G7_step047794/README.md)
 
 G7 的 `2×256` 有真实优化器更新、恢复及性能验证，`4×256` 是宽深对照配方。正式 G7 采用表中的 `4×320`。D2 跑通过短程 FlowMap 蒸馏与一步采样，七个正式运行配置均选择 FM。其他模型可配置的场景条件也须逐批查证。[合成数据验证入口](../../scripts/2026-11-18/smoke_paired.py) · [历史验证记录](https://github.com/TheOne2006/DexGrasp/blob/95398853e968833f6d4fd3fcde072d7356590477/README.md) · [G7 宽深配置](../../config/models/frozen_residual/)

@@ -253,7 +253,7 @@ def run(cfg, *, resume=None, stop_after=None, encoder_factory=None):
                     batch = next(iterator)
                     with autocast(cfg, device):
                         if cfg['method'] == 'fm':
-                            loss = fm_loss(model, batch)
+                            loss = fm_loss(model, batch, grasp_condition_sampling=cfg.get('grasp_condition_sampling', 'legacy'))
                         else:
                             loss = flowmap_loss(model, teacher, batch, steps=cfg['teacher_steps'],
                                                 solver=cfg['teacher_solver'],

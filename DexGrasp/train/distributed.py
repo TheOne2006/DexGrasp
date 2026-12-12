@@ -276,7 +276,7 @@ def run(cfg, *, resume=None, stop_after=None, fork_from=None, resize_from=None, 
                     batch = (cached_batch(cache, sampler.indices(cursor)) if cache is not None
                              else next(batches))
                     if mode_counts is not None:
-                        modes = draw_grasp_modes(batch['keypoints_gt'])
+                        modes = draw_grasp_modes(batch['keypoints_gt'], cfg.get('grasp_condition_sampling', 'legacy'))
                         batch['condition']['grasp_condition_mode'] = modes
                         mode_counts += (modes[:, None] == torch.arange(4, device=device)).sum(0)
                     sync = nullcontext() if micro == cfg['accumulation']-1 else ddp.no_sync()
@@ -348,6 +348,7 @@ def run(cfg, *, resume=None, stop_after=None, fork_from=None, resize_from=None, 
                             record.update(audit_metrics)
                         if mode_counts is not None:
                             record['grasp_mode_counts'] = mode_counts.tolist()
+                            record['grasp_condition_sampling'] = cfg.get('grasp_condition_sampling', 'legacy')
                         log.write(json.dumps(record, allow_nan=False)+'\n'); log.flush()
                     if mode_counts is not None:
                         mode_counts.zero_()

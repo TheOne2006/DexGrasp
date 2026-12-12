@@ -9,7 +9,8 @@ def learning_rate(cfg, completed_steps, base):
     if completed_steps < warmup:
         return base * (cfg['warmup_start_factor'] +
                        (1-cfg['warmup_start_factor'])*completed_steps/warmup)
-    fraction = min(1., (completed_steps-warmup)/(cfg['max_steps']-warmup))
+    horizon = cfg.get('lr_horizon_steps', cfg['max_steps'])
+    fraction = min(1., (completed_steps-warmup)/(horizon-warmup))
     minimum = base * cfg['lr_min']/cfg['lr']
     return minimum + (base-minimum)*(1+math.cos(math.pi*fraction))/2
 

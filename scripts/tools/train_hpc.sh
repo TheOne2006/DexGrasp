@@ -3,6 +3,9 @@
 # SyncBN, scheduler, optimizer, and checkpoint semantics.
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/../.." && pwd)
+if [[ $# -eq 1 && ( $1 == --help || $1 == -h ) ]]; then
+    exec "$repo/scripts/tools/python.sh" -c 'from DexGrasp.train.distributed import main; main()' "$1"
+fi
 if [[ -z ${CUDA_VISIBLE_DEVICES:-} ]]; then
     echo 'Set CUDA_VISIBLE_DEVICES to the physical GPUs reserved for training.' >&2
     exit 2

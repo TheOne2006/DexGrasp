@@ -21,7 +21,7 @@ def draw_grasp_modes(reference):
     return (torch.randint(6, (len(reference),), device=reference.device) - 2).clamp_min_(0)
 
 
-def fm_loss(model, batch):
+def fm_loss(model, batch, *, failure_frames=None):
     if model.method != 'fm':
         raise ValueError('fm_loss requires an FM model')
     if hasattr(model, 'training_loss'):
@@ -40,6 +40,9 @@ def fm_loss(model, batch):
         # Normalize Final + Mean to the single-exit FM loss scale used by A1.
         return 0.5 * (errors[-1] + torch.stack(errors[:-1]).mean())
     prediction = model(state, time, context)
+    if failure_frames is not None:
+        failure_frames.append(dict(state=state.detach(), time=time.detach(), target=target.detach(),
+                                   prediction=prediction.detach()))
     return (prediction.float()-target.float()).square().mean()
 
 

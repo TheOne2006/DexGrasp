@@ -101,7 +101,7 @@ Tabletop V3 沿用 A1 Middle Pair 的八个独立 block 与十二次执行，在
 
 ## 2026-12-10 · Floating S10 J2
 
-后续四张 RTX 5090 上的 Floating A1 Middle Pair 三帧 FM 固定使用 J2，每卡 1,200、累积 1、全局 batch 4,800，正式实验固定 200,000 个优化器更新步。J2 启用参考 H₃₂、稀疏体素卷积、异步取数和重复 block 的条件复用，重算前五次 block 前向。12 月 10 日已启动的滚动换版对照采用 300,000 步预算，下表为该批实测。本批使用 F1–F5 合并后的 S10 训练划分，共 18,470,896 条，从 seed 42 随机初始化。AdamW 在前 5,000 步从 4×10⁻⁵ 线性升至 2×10⁻⁴，再按 cosine 衰减至 2×10⁻⁵，每 5,000 步永久保存权重。[200K 正式配方](../../config/train/formal/Final_floating.json) · [300K 对照配置](../../../outputs/2026-12-10/floating_s10_hpc_4gpu_300k/config.json) · [批次协议、数据与评测计划摘要](../../../outputs/2026-12-10/floating_s10_hpc_4gpu_300k/protocol.json)
+12 月 10 日的四卡 RTX 5090 Floating A1 Middle Pair 三帧 FM 配方使用 J2，每卡 1,200、累积 1、全局 batch 4,800，正式实验固定 200,000 个优化器更新步。J2 启用参考 H₃₂、稀疏体素卷积、异步取数和重复 block 的条件复用，重算前五次 block 前向。12 月 10 日已启动的滚动换版对照采用 300,000 步预算，下表为该批实测。本批使用 F1–F5 合并后的 S10 训练划分，共 18,470,896 条，从 seed 42 随机初始化。AdamW 在前 5,000 步从 4×10⁻⁵ 线性升至 2×10⁻⁴，再按 cosine 衰减至 2×10⁻⁵，每 5,000 步永久保存权重。[当时的 200K 配方](../../config/train/formal/Final_floating_20261210_s10_j2.json) · [300K 对照配置](../../../outputs/2026-12-10/floating_s10_hpc_4gpu_300k/config.json) · [批次协议、数据与评测计划摘要](../../../outputs/2026-12-10/floating_s10_hpc_4gpu_300k/protocol.json)
 
 | 四卡完整训练步 | raw | J2 |
 | --- | ---: | ---: |
@@ -110,3 +110,25 @@ Tabletop V3 沿用 A1 Middle Pair 的八个独立 block 与十二次执行，在
 | 短测最忙卡峰值，已分配 / 整卡（GiB） | 20.37 / 21.49 | 26.86 / 28.07 |
 
 同窗口用 4,900 × 4,800 条样本除以训练日志的墙钟时间差，加速 **2.27×**。两组的 5K 权重使用同一推理实现，在相同 200 个物体、每物体 36 个条件上各随机取十抓。六向物理 GSR 为 raw 21,473/72,000（29.82%）、J2 22,028/72,000（30.59%），无缺测。按物体配对重采样，差值为 +0.77 个百分点，95% 区间为 [+0.32, +1.21]。[完整步测速和峰值](../../../outputs/2026-12-10/floating_s10_hpc/results.md) · [正式训练与配对汇总](../../../outputs/2026-12-10/floating_s10_hpc_4gpu_300k/paired/comparison.md) · [5K 逐项统计](../../../outputs/2026-12-10/floating_s10_hpc_4gpu_300k/paired/005000.json)
+
+## 2026-12-11 · Floating S12 AL3 200K
+
+**Floating 完整条件预训练冻结在 AL3 第 200,000 步。** [正式配方](../../config/train/formal/Final_floating.json)沿用 [A1 Middle Pair](2026-11-27/A1_middle_pair.md) 三帧 FM，输入点云、方向和参考 H₃₂。训练使用 G7 与 F1–F5 合并的 S12 train 共 14,458,523 条。四张 RTX 5090 每卡 1,200，累积 1，全局 batch 4,800，累计消费 960,000,000 条。每 5,000 步保存独立权重。[永久权重](../../../checkpoints/2026-12-11/floating_s12_kernel_AL3Fresh/step_200000.pt) · [SHA-256](../../config/pretrained/floating_al3_200k.sha256) · [停止与校验记录](../../../outputs/2026-12-11/floating_s12_kernel_AL3Fresh/full_condition_stop.json)
+
+从 seed 42 随机初始化，AdamW 前 5,000 步从 4×10⁻⁵ 线性升至 2×10⁻⁴，随后沿 300K cosine 曲线向 2×10⁻⁵ 衰减。原实验用 300K 预算和 `--stop-after 200000`，发布配方把停止点写入 `max_steps=200000`，单独用 `lr_horizon_steps=300000` 保持曲线。第 200,000 次更新使用 6.639126×10⁻⁵。模型和数据身份、20,000 个日志窗口的学习率均与原运行匹配。新任务加载这份预训练权重时使用 `initialization=pretrained_weights`，`initial_checkpoint` 指向上述永久权重。[原始配置](../../../outputs/2026-12-11/floating_s12_kernel_AL3Fresh/config.json) · [运行环境](../../../outputs/2026-12-11/floating_s12_kernel_AL3Fresh/train/provenance.json)
+
+AL3 使用自适应梯度缩放的 NVFP4 投影，拆分权重梯度归约，最后一层 FFN 保留 BF16。三帧交叉注意力共用 21 行几何偏置。稀疏解码器在最后一个残差块的第一层卷积将权重缩小到 1/16，BN 同步调整 ε 并把运行统计量还原到原尺度。前向使用各卡局部统计量，按体素数汇总全局运行统计量。训练机设置为 `NCCL_P2P_DISABLE=1`、`NCCL_CUMEM_HOST_ENABLE=0`、`NCCL_CUMEM_ENABLE=0`。最后一段训练的单卡最高分配显存为 23.84 GiB，四卡模型和 BN 缓冲区摘要相同。[四卡回执](../../../outputs/2026-12-11/floating_s12_kernel_AL3Fresh/train/rank_consistency.json)
+
+### 完整训练步吞吐
+
+三组使用相同的 S12 数据、初始参数摘要、采样种子、模型、全局 batch 和学习率日程。raw 与 AL3 使用 0–3 卡，J2 使用 4–7 卡。raw 只运行到 240 步。剔除前 100 步后，以 672,000 条样本除以第 240 与第 100 步日志的 `seconds` 差值，覆盖取数、传输、前反向、通信、裁剪和 AdamW 更新。
+
+| 第 101–240 步 | 耗时（秒） | 毫秒/步 | 样本/秒 | 相对 raw |
+| --- | ---: | ---: | ---: | ---: |
+| [raw](../../../outputs/2026-12-11/floating_s12_kernel_RawCal/train/metrics.jsonl) | 115.995 | 828.53 | 5,793 | 1.00× |
+| [J2](../../../outputs/2026-12-10/floating_s12_j2_4gpu_300k/train/metrics.jsonl) | 50.903 | 363.59 | 13,202 | 2.28× |
+| [AL3](../../../outputs/2026-12-11/floating_s12_kernel_AL3Fresh/train/metrics.jsonl) | 37.770 | 269.78 | 17,792 | **3.07×** |
+
+在这批完成 200K 的 S12 版本中，AL3 最快。第 101–200,000 步按两边都有记录的 19,989 个十步窗口，累计样本数除以累计训练步耗时，AL3 为 17,766 条/秒，J2 为 13,129 条/秒，提升 **35.3%**。此统计排除存盘、进程重启间隔及 J2 缺失的第 16,201–16,210 步窗口。已停用的 [Z1](../../../outputs/2026-12-10/floating_s12_z1_4gpu_100k/train/metrics.jsonl) 短测为 17,963 条/秒，未完成 200K。[短测汇总](../../../outputs/2026-12-11/floating_s12_kernel_AL3Fresh/comparison/short_training.json) · [长程对照](../../../outputs/2026-12-11/floating_s12_kernel_AL3Fresh/comparison/summary.json)
+
+速度与抓取质量分开判断。最后 100 步的平均训练 loss 为 AL3 0.03082、J2 0.02894。四卡逐步审计日志均缺第 38,401–38,410 步，另有三卡缺第 151,501–151,510 步。AL3 的十步汇总完整，每个窗口均报告 10 次更新，最终 402 组 AdamW 计数均为 200,000。[训练指标](../../../outputs/2026-12-11/floating_s12_kernel_AL3Fresh/train/metrics.jsonl) · [100K 六向配对记录](../../../outputs/2026-12-11/floating_s12_kernel_AL3Fresh/paired/review_100k.json)

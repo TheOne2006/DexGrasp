@@ -27,9 +27,18 @@ class KeypointModel(nn.Module):
         self.checkpoint_transformer_blocks = 0
         self.reuse_block_condition = 'none'
         self.bf16_residual = False
+        self.pack_saved_activations = False
+        self.device_input_checks = False
+        self.joint_kv_group = 0
         self.repeated_indices = frozenset(i for i in cfg.block_order if cfg.block_order.count(i) > 1)
         heads = [nn.Sequential(nn.LayerNorm(cfg.width), nn.Linear(cfg.width, 3)) for _ in range(cfg.stages)]
         self.head = heads[0] if cfg.stages == 1 else nn.ModuleList(heads)
+
+    def check_values(self, predicate, message):
+        if self.training and self.device_input_checks and predicate.is_cuda:
+            torch._assert_async(predicate,message)
+        elif not predicate:
+            raise ValueError(message)
 
     def feature_encoders(self):
         return (self.object_encoder, self.scene_encoder) if self.scene_encoder is not None else (self.object_encoder,)
@@ -61,9 +70,9 @@ class KeypointModel(nn.Module):
                 raise ValueError('invalid object dimensions')
             if self.cfg.use_scene:
                 scene, mask = scene_inputs(condition, b)
-        if not all(torch.isfinite(condition[k]).all() for k in self.cfg.condition_keys
-                   if k in condition and k not in ('scene_points', 'scene_mask')):
-            raise ValueError('conditions must be finite')
+        for key in self.cfg.condition_keys:
+            if key in condition and key not in ('scene_points','scene_mask'):
+                self.check_values(torch.isfinite(condition[key]).all(), 'conditions must be finite')
         direction_visible = depth_visible = None
         if self.cfg.optional_grasp_conditions:
             reference = condition['token_centers' if cached_voxels else 'object_points']
@@ -87,16 +96,16 @@ class KeypointModel(nn.Module):
                 condition[self.cfg.depth_key] = reference.new_zeros(b, 1)
         if self.cfg.use_gap:
             gap = condition[self.cfg.depth_key]
-            if gap.shape != (b, 1) or (gap < 0).any():
+            if gap.shape != (b, 1):
                 raise ValueError(f'{self.cfg.depth_key} must be nonnegative with shape [B,1]')
+            self.check_values((gap >= 0).all(), f'{self.cfg.depth_key} must be nonnegative with shape [B,1]')
         direction = None
         if self.cfg.geometry_bias or self.cfg.direction_adaln:
             direction = condition['grasp_direction_cmd']
             if direction.shape != (b, 3):
                 raise ValueError('grasp direction must have shape [B,3]')
             norm = torch.linalg.vector_norm(direction, dim=-1, keepdim=True)
-            if (norm <= 1e-8).any():
-                raise ValueError('grasp direction must be nonzero')
+            self.check_values((norm>1e-8).all(),'grasp direction must be nonzero')
             direction = direction / norm
         if cached_voxels:
             geometry, positions = self.object_encoder.encode_voxels(condition)
@@ -131,8 +140,7 @@ class KeypointModel(nn.Module):
             raise ValueError('FM takes one time; FlowMap takes a time pair')
         if self.method == 'flowmap' and (time_end is None or time_end.shape != time_start.shape):
             raise ValueError('FlowMap requires matching start/end times')
-        if not torch.isfinite(time_start).all() or ((time_start < 0) | (time_start > 1)).any():
-            raise ValueError('start time must be in [0,1]')
+        self.check_values(((time_start>=0)&(time_start<=1)).all(),'start time must be in [0,1]')
         if time_end is not None and (not torch.isfinite(time_end).all() or ((time_end < time_start) | (time_end > 1)).any()):
             raise ValueError('FlowMap requires 0 <= start <= end <= 1')
         times = time_embedding(time_start)
@@ -149,10 +157,15 @@ class KeypointModel(nn.Module):
         geometry = (tuple(direction_geometry(positions, c, condition.direction) for c in condition.centers)
                     if self.cfg.geometry_bias else ())
         shared = {}
+        prepared_kv = condition.kv
+        if (self.training and self.joint_kv_group and prepared_kv is None
+                and len(condition.tokens) == 1 and not self.cfg.use_scene):
+            from ..backends.grouped_kv import prepare_object_kv
+            prepared_kv = prepare_object_kv(self.blocks, condition.tokens[0], self.joint_kv_group)
 
         def apply_block(hidden, i, depth):
             block = self.blocks[i]
-            kv = None if condition.kv is None else condition.kv[i]
+            kv = None if prepared_kv is None else prepared_kv[i]
             bias = None
             if (self.training and self.reuse_block_condition != 'none' and i in self.repeated_indices
                     and condition.kv is None):
@@ -160,12 +173,17 @@ class KeypointModel(nn.Module):
                     prepared = (tuple(block.attention_bias(j, geometry, condition.direction_visible)
                                       for j in range(len(block.biases)))
                                 if self.reuse_block_condition == 'kv_bias' and block.biases else None)
-                    shared[i] = block.prepare_kv(condition.tokens), prepared
+                    shared[i] = block.prepare_kv(condition.tokens) if kv is None else kv, prepared
                 kv, bias = shared[i]
             if (depth < self.checkpoint_transformer_blocks and self.training and torch.is_grad_enabled()
                     and condition.kv is None):
                 return recompute_block(block, hidden, global_condition, condition.tokens, geometry,
                                        condition.gap_embedding, condition.direction_embedding, condition.direction_visible, kv, bias)
+            if self.training and self.pack_saved_activations and torch.is_grad_enabled():
+                from ..backends.saved_activation import packed_saved_activations
+                with packed_saved_activations():
+                    return block(hidden, global_condition, condition.tokens, geometry, kv,
+                                 condition.gap_embedding, condition.direction_embedding, condition.direction_visible, bias)
             return block(hidden, global_condition, condition.tokens, geometry,
                          kv, condition.gap_embedding, condition.direction_embedding, condition.direction_visible, bias)
 

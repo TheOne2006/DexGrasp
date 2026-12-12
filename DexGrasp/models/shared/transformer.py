@@ -28,6 +28,13 @@ class ConditionalBlock(nn.Module):
         self.fused_bias_mlp = False
         self.float8_ffn = False
         self.consumer_linear = False
+        self.block_scaled_linear = False
+        self.projection_recipe = 'nvfp4'
+        self.split_weight_gradient = False
+        self.fused_fp4_ffn = False
+        self.fused_ffn_grad_amax = False
+        self.fp4_forward_only_ffn = False
+        self.bf16_ffn = False
         self.checkpoint_ffn = False
         self.bias_scale = cfg.geometry_bias_scale
         self.bias_repeats = cfg.stages if cfg.geometry_source == 'grasp' else 1
@@ -61,7 +68,7 @@ class ConditionalBlock(nn.Module):
             if direction_visible is not None:
                 value = value * direction_visible[:, None, None, None]
             bias = value.permute(0, 3, 1, 2)
-            if self.bias_repeats > 1:
+            if self.bias_repeats > 1 and not (self.training and self.cross[i].compact_cross_attention):
                 bias = bias.repeat(1, 1, self.bias_repeats, 1)
         return bias
 
@@ -87,9 +94,23 @@ class ConditionalBlock(nn.Module):
 
     def feed_forward_residual(self, x, condition):
         u, gate = self.modulate(x, condition, len(self.cross)+1)
+        if self.training and self.bf16_ffn:
+            return x + gate * self.ffn(u)
+        if self.training and self.fp4_forward_only_ffn and u.is_cuda:
+            from ..backends.block_scaled_linear import forward_only_ffn
+            return x + gate * forward_only_ffn(self.ffn,u)
+        if self.training and self.fused_fp4_ffn and u.is_cuda:
+            from ..backends.block_scaled_linear import feed_forward
+            return x + gate * feed_forward(self.ffn,u,self.projection_recipe, self.split_weight_gradient, self.fused_ffn_grad_amax)
         if self.training and self.float8_ffn:
             from ..backends.float8_linear import feed_forward
             return x + gate * feed_forward(self.ffn, u, True)
+        if self.training and self.block_scaled_linear and u.is_cuda:
+            from ..backends.block_scaled_linear import linear
+            first, gelu, last = self.ffn
+            hidden = linear(u, first.weight, first.bias, self.projection_recipe, self.split_weight_gradient)
+            result = linear(gelu(hidden), last.weight, last.bias, self.projection_recipe, self.split_weight_gradient)
+            return x + gate * result
         if self.training and self.consumer_linear and u.is_cuda:
             from ..backends.consumer_linear import linear
             first, gelu, last = self.ffn

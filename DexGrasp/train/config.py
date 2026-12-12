@@ -28,11 +28,14 @@ DEFAULT_RUN = dict(
 BATCH_FIELDS = {'batch_size': 'microbatch_size_per_device', 'accumulation': 'gradient_accumulation_steps'}
 
 
-def load_config(path):
+def load_config(path, *, execution_profile=None, run_dir=None, checkpoint_dir=None):
     path = Path(path).resolve()
     raw = json.loads(path.read_text())
     if not isinstance(raw, dict):
         raise ValueError('expected a training configuration')
+    for key, override in (('run_dir', run_dir), ('checkpoint_dir', checkpoint_dir)):
+        if override is not None:
+            raw[key] = str(Path(override).resolve())
     if 'dataset_config' in raw:
         dataset_path = path.parent / raw.pop('dataset_config')
         dataset = json.loads(dataset_path.read_text())
@@ -67,16 +70,64 @@ def load_config(path):
         if missing:
             names = sorted(BATCH_FIELDS.get(key, key) for key in missing)
             raise ValueError(f'unset V2 training settings: {", ".join(names)}')
+    if execution_profile is not None:
+        from DexGrasp.train.execution_profiles import apply_profile
+        raw = apply_profile(raw, execution_profile)
     if 'model_config' in raw:
         model_path = raw.pop('model_config')
         if not isinstance(model_path, str) or not model_path:
             raise ValueError('model_config must be a model recipe path')
         raw['model'] = read_model_settings(path.parent / model_path)
-    allowed = set(DEFAULT_RUN) | {'consumer_linear', 'pack_spatial_layout', 'tune_transformer_gemm', 'nonempty_sync_bn', 'bf16_gradient_buckets', 'pack_self_qkv', 'checkpoint_ffn', 'bf16_residual', 'float8_ffn', 'cudagraph_blocks', 'fused_bias_mlp', 'fused_centered_attention', 'voxel_backend', 'loss_scale', 'host_prefetch', 'ddp_bucket_mb', 'reuse_block_condition', 'retain_steps', 'observation_geometry', 'cuda_prefetch', 'checkpoint_transformer_blocks', 'model', 'dataset_root', 'hand_spec', 'run_dir',
-                                 'checkpoint_dir', 'teacher_checkpoint', 'initial_checkpoint', 'data_audit', 'official_test_root'}
+    execution_flags = {
+        'bf16_gradient_buckets', 'bf16_residual', 'checkpoint_ffn', 'consumer_linear',
+        'block_scaled_linear', 'compact_cross_attention', 'pack_saved_activations',
+        'deferred_sparse_bn', 'sparse_half_features', 'device_input_checks', 'fused_fp4_ffn',
+        'fp4_forward_only_ffn', 'bf16_last_ffn', 'bf16_last_self_qkv',
+        'split_weight_gradient', 'async_sparse_bn_counts',
+        'float8_ffn', 'fused_bias_mlp', 'fused_centered_attention', 'host_prefetch',
+        'all_rank_update_audit', 'capture_failure_batch', 'fused_ffn_grad_amax',
+        'nonempty_sync_bn', 'pack_self_qkv', 'pack_spatial_layout', 'tune_transformer_gemm',
+    }
+    allowed = set(DEFAULT_RUN) | execution_flags | {
+        'lr_horizon_steps', 'projection_recipe', 'sparse_decoder_output_range', 'joint_kv_group',
+        'activation_memory_budget', 'checkpoint_dir', 'checkpoint_transformer_blocks',
+        'cuda_prefetch', 'cudagraph_blocks',
+        'data_audit', 'dataset_root', 'ddp_bucket_mb', 'hand_spec', 'initial_checkpoint',
+        'loss_scale', 'model', 'observation_geometry', 'official_test_root', 'retain_steps',
+        'reuse_block_condition', 'run_dir', 'teacher_checkpoint', 'voxel_backend',
+    }
     if set(raw) - allowed:
         raise ValueError(f'unknown config keys: {sorted(set(raw) - allowed)}')
     cfg = {**DEFAULT_RUN, **raw}
+    if cfg.get('projection_recipe', 'nvfp4') not in (
+        'nvfp4', 'nvfp4_row', 'nvfp4_row_adaptive', 'nvfp4_rht', 'nvfp4_weight_lsq',
+        'nvfp4_weight_neighbors', 'nvfp4_weight_gain_guard', 'fp8',
+    ):
+        raise ValueError('unknown low precision projection recipe')
+    output_range = cfg.get('sparse_decoder_output_range', 'default')
+    if output_range not in ('default','fp32','scale16','scale16_bn'):
+        raise ValueError('unknown sparse decoder output range')
+    if output_range == 'scale16_bn' and not cfg.get('deferred_sparse_bn'):
+        raise ValueError('scale-compensated BN requires deferred sparse BN')
+    if output_range != 'default' and cfg.get('voxel_backend') != 'spconv_stencil':
+        raise ValueError('sparse decoder range extension requires spconv_stencil')
+    if cfg.get('fused_ffn_grad_amax') and (
+        not cfg.get('fused_fp4_ffn') or cfg.get('projection_recipe') not in
+        ('nvfp4_row_adaptive','nvfp4_rht','nvfp4_weight_lsq','nvfp4_weight_neighbors','nvfp4_weight_gain_guard')
+    ):
+        raise ValueError('fused FFN gradient maximum requires adaptive FP4 FFN training')
+    if cfg.get('async_sparse_bn_counts') and not cfg.get('deferred_sparse_bn'):
+        raise ValueError('async_sparse_bn_counts requires deferred_sparse_bn')
+    if cfg.get('bf16_last_self_qkv') and (not cfg.get('pack_self_qkv') or cfg['precision']!='bfloat16'):
+        raise ValueError('BF16 final self QKV requires packed QKV and bfloat16 training')
+    if cfg.get('split_weight_gradient') and (
+        cfg.get('projection_recipe') == 'fp8' or not (cfg.get('block_scaled_linear') or cfg.get('fused_fp4_ffn'))
+    ):
+        raise ValueError('split_weight_gradient requires NVFP4 training projections')
+    if cfg.get('all_rank_update_audit') and cfg['optimizer'] != 'adamw':
+        raise ValueError('the per-rank update audit requires AdamW counters')
+    if cfg.get('deferred_sparse_bn') and not cfg.get('voxel_backend','').startswith('spconv'):
+        raise ValueError('deferred sparse moments require the indexed voxel backend')
     if cfg.get('pack_spatial_layout') and cfg.get('voxel_backend', 'minkowski') == 'minkowski':
         raise ValueError('packed zyx coordinates require an indexed sparse backend')
     if cfg.get('voxel_backend', 'minkowski') not in ('minkowski', 'spconv_tf32', 'spconv_fp16', 'spconv_stencil'):
@@ -90,10 +141,14 @@ def load_config(path):
         raise ValueError('cudagraph_blocks must fit the transformer depth')
     if count and not cfg['compile_transformer']:
         raise ValueError('CUDA Graph block capture requires compile_transformer')
-    if type(cfg.get('fused_centered_attention', False)) is not bool:
-        raise ValueError('fused_centered_attention must be boolean')
-    if type(cfg.get('host_prefetch', False)) is not bool:
-        raise ValueError('host_prefetch must be boolean')
+    if type(cfg.get('joint_kv_group', 0)) is not int or cfg.get('joint_kv_group', 0) < 0:
+        raise ValueError('joint_kv_group must be a nonnegative integer')
+    budget = cfg.get('activation_memory_budget', 1.0)
+    if isinstance(budget, bool) or not isinstance(budget, (int, float)) or not 0 <= budget <= 1:
+        raise ValueError('activation_memory_budget must be between zero and one')
+    for key in execution_flags:
+        if type(cfg.get(key, False)) is not bool:
+            raise ValueError(f'{key} must be boolean')
     if type(cfg.get('ddp_bucket_mb', 25)) is not int or cfg.get('ddp_bucket_mb', 25) < 1:
         raise ValueError('ddp_bucket_mb must be positive')
     if cfg.get('reuse_block_condition', 'none') not in ('none', 'kv', 'kv_bias'):
@@ -121,6 +176,11 @@ def load_config(path):
                 'prefetch_factor', 'cpu_threads', 'muon_ns_steps'):
         if type(cfg[key]) is not int or cfg[key] < 1:
             raise ValueError(f'{key} must be a positive integer')
+    if 'lr_horizon_steps' in cfg and (
+        cfg['lr_schedule'] != 'warmup_cosine' or type(cfg['lr_horizon_steps']) is not int
+        or cfg['lr_horizon_steps'] < cfg['max_steps']
+    ):
+        raise ValueError('lr_horizon_steps requires warmup_cosine and must cover max_steps')
     if 'retain_steps' in cfg:
         steps = cfg['retain_steps']
         if not isinstance(steps, list) or any(

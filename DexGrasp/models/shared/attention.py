@@ -29,7 +29,12 @@ class Attention(nn.Module):
         self.backend = backend
         self.fused_centered_attention = False
         self.pack_self_qkv = False
+        self.bf16_packed_qkv = False
         self.consumer_linear = False
+        self.block_scaled_linear = False
+        self.compact_cross_attention = False
+        self.projection_recipe = 'nvfp4'
+        self.split_weight_gradient = False
         self.exclusive = exclusive
         self.query = nn.Linear(width, width)
         self.key_value = nn.Linear(width, 2 * width)
@@ -39,6 +44,9 @@ class Attention(nn.Module):
         return x.unflatten(-1, (self.heads, -1)).transpose(1, 2)
 
     def project(self, layer, x):
+        if self.training and self.block_scaled_linear and x.is_cuda:
+            from ..backends.block_scaled_linear import linear
+            return linear(x, layer.weight, layer.bias,self.projection_recipe, self.split_weight_gradient)
         if self.training and self.consumer_linear and x.is_cuda:
             from ..backends.consumer_linear import linear
             return linear(x, layer.weight, layer.bias)
@@ -52,7 +60,12 @@ class Attention(nn.Module):
         if self.training and self.pack_self_qkv and tokens is query and kv is None:
             weights = torch.cat((self.query.weight, self.key_value.weight))
             biases = torch.cat((self.query.bias, self.key_value.bias))
-            if self.training and self.consumer_linear and query.is_cuda:
+            if self.bf16_packed_qkv:
+                projected = F.linear(query, weights, biases)
+            elif self.training and self.block_scaled_linear and query.is_cuda:
+                from ..backends.block_scaled_linear import linear
+                projected = linear(query, weights, biases,self.projection_recipe, self.split_weight_gradient)
+            elif self.training and self.consumer_linear and query.is_cuda:
                 from ..backends.consumer_linear import linear
                 projected = linear(query, weights, biases)
             else:
@@ -73,7 +86,14 @@ class Attention(nn.Module):
                 value = attention(q, k, v)[0]
             else:
                 value = centered_attention(q, k, v)
+        elif (self.training and self.compact_cross_attention and bias is not None and
+              q.is_cuda and q.dtype == torch.bfloat16 and q.shape[-2:] == (63,64)
+              and k.shape[-2:] == (128,64) and bias.shape[-2:] == (21,128)):
+            from ..backends.compact_cross import attention
+            value = attention(q,k,v,bias)[0]
         else:
+            if bias is not None and bias.shape[-2] != q.shape[-2] and bias.shape[-2] != 1:
+                bias = bias.repeat(1,1,q.shape[-2]//bias.shape[-2],1)
             value = F.scaled_dot_product_attention(q, k, v, attn_mask=bias, dropout_p=0.0)
         if self.exclusive:
             # Project each hand token's head output off its own value direction (Looped-DiT, eq. 6).

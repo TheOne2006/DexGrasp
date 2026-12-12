@@ -153,7 +153,7 @@ class GeometryTrainingDataset:
 
     def __getitem__(self, index):
         batch = self.__getitems__([index])
-        condition = {k: (v if k in ('voxel_coordinates', 'voxel_features', 'voxel_stencil') else v[0])
+        condition = {k: (v if k in ('voxel_coordinates', 'voxel_features', 'voxel_stencil', 'spconv_shape') else v[0])
                      for k, v in batch['condition'].items()}
         return dict(condition=condition, keypoints_gt=batch['keypoints_gt'][0])
 

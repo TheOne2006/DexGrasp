@@ -26,6 +26,8 @@ def _conv(sparse, layer, width, level, dtype, *, down=False, up=False):
     cin, cout = layer.in_channels, layer.out_channels
     if width == 1:
         # Kernel size one has no spatial reindexing.
+        if getattr(layer, 'sparse_half_features', False):
+            return sparse.replace_feature(sparse.features.half() @ layer.kernel.reshape(cin, cout).half())
         return sparse.replace_feature(sparse.features.float() @ layer.kernel.reshape(cin, cout))
     key = f'stride_{level}' if down or up else f'subm_{level}_{width}'
     # The original kernel numbers x offsets fastest. Coordinates are supplied
@@ -33,15 +35,26 @@ def _conv(sparse, layer, width, level, dtype, *, down=False, up=False):
     weight = layer.kernel.reshape(width, width, width, cin, cout).permute(4, 0, 1, 2, 3)
     # The first conv has only one channel and kernel volume 125.
     implicit = width <= 3
-    kernel_dtype = dtype if implicit else torch.float32
+    output_range = getattr(layer, 'sparse_output_range', 'default')
+    kernel_dtype = dtype if implicit and output_range != 'fp32' else torch.float32
+    if output_range in ('scale16', 'scale16_bn'):
+        weight = weight * (1. / 16.)
     op = _plan(cin, cout, width, 2 if down else 1, up, key, implicit)
     sparse = sparse.replace_feature(sparse.features.to(kernel_dtype))
-    return op._conv_forward(layer.training, sparse, weight.to(kernel_dtype).contiguous(), None)
+    result = op._conv_forward(layer.training, sparse, weight.to(kernel_dtype).contiguous(), None)
+    if output_range == 'scale16' or (output_range == 'scale16_bn' and not layer.training):
+        # Restore the scale only after widening: real convolution is linear in W.
+        result = result.replace_feature(result.features.float().mul_(16.))
+    return result
 
 
 def _norm(sparse, layer, relu=False):
     from .sparse_sync_bn import apply_sparse_norm
-    features = apply_sparse_norm(layer.bn, sparse.features.float())
+    use_half = getattr(layer.bn, 'sparse_half_features', False) and not getattr(layer.bn, 'keep_sparse_range', False)
+    if not layer.bn.training and getattr(layer.bn, 'preactivation_scale', 1.) != 1.:
+        use_half = False
+    x = sparse.features.half() if use_half else sparse.features.float()
+    features = apply_sparse_norm(layer.bn, x)
     return sparse.replace_feature(features.relu() if relu else features)
 
 
@@ -100,4 +113,4 @@ def selected_features(backbone, condition, mode):
         trunk = _residual(trunk, getattr(backbone, f'block{5+index}'), level, dtype)
     selected = trunk.features[condition['token_voxel_rows']]
     final = backbone.final
-    return selected @ final.kernel.reshape(final.in_channels, final.out_channels) + final.bias.reshape(-1)
+    return selected.float() @ final.kernel.reshape(final.in_channels, final.out_channels) + final.bias.reshape(-1)

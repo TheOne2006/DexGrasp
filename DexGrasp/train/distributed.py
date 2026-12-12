@@ -41,12 +41,29 @@ def local_device_index():
 
 class FMLossModule(nn.Module):
     """Encoding and the velocity network must both execute inside DDP.forward."""
-    def __init__(self, model):
+    def __init__(self, model, failure_frames=None):
         super().__init__()
         self.model = model
+        self.failure_frames = failure_frames
 
     def forward(self, batch):
-        return fm_loss(self.model, batch)
+        return fm_loss(self.model, batch, failure_frames=self.failure_frames)
+
+
+def save_failure_capture(folder, rank, model, frames, step, samples_before_step, seed):
+    """Store the failing forward's tensors and weights separately from resumable checkpoints."""
+    folder.mkdir(parents=True, exist_ok=True)
+    values = [{k: v.cpu() for k, v in frame.items()} for frame in frames]
+    artifacts = [(f'rank_{rank}.pt', dict(step=step, rank=rank, seed=seed, frames=values,
+                                          samples_before_step=samples_before_step))]
+    if rank == 0:
+        artifacts.append(('forward_weights.pt', dict(model=model.state_dict(), step=step,
+            last_applied_update=step-1, normalization_buffers='after failed forward; diagnostic state')))
+    for name, value in artifacts:
+        dest = folder/name
+        temp = dest.with_suffix('.partial')
+        torch.save(value, temp)
+        os.replace(temp, dest)
 
 
 def rng_state():
@@ -66,7 +83,7 @@ def state_digest(model):
     return digest.hexdigest()
 
 
-def run(cfg, *, resume=None, stop_after=None, fork_from=None, resize_from=None):
+def run(cfg, *, resume=None, stop_after=None, fork_from=None, resize_from=None, execution_profile=None):
     if sum(path is not None for path in (resume, fork_from, resize_from)) > 1:
         raise ValueError('choose only one checkpoint continuation mode')
     if cfg.get('dataset_format', 'data_v1') == 'object_corpus':
@@ -176,7 +193,8 @@ def run(cfg, *, resume=None, stop_after=None, fork_from=None, resize_from=None):
         # Fixed recurrent depth uses identical hooks each iteration. Static DDP supports
         # shared parameters reached by both a reentrant backward and ordinary backward.
         static_loop = getattr(mc, 'core_repeats', 1) > 1 and cfg.get('checkpoint_transformer_blocks', 0) > 0
-        ddp = DistributedDataParallel(FMLossModule(model), device_ids=[device_index], output_device=device_index,
+        failure_frames = [] if cfg.get('capture_failure_batch', False) else None
+        ddp = DistributedDataParallel(FMLossModule(model, failure_frames), device_ids=[device_index], output_device=device_index,
                                       broadcast_buffers=False, gradient_as_bucket_view=True,
                                       bucket_cap_mb=cfg.get('ddp_bucket_mb', 25), find_unused_parameters=False, static_graph=static_loop)
         if cfg.get('bf16_gradient_buckets'):
@@ -184,6 +202,19 @@ def run(cfg, *, resume=None, stop_after=None, fork_from=None, resize_from=None):
             ddp.register_comm_hook(dist.group.WORLD, bf16_compress_hook)
         configure_execution(model, cfg)
         model.train()
+        deferred_norms = []
+        if cfg.get('deferred_sparse_bn'):
+            from DexGrasp.models.backends import deferred_sparse_bn
+            for encoder in model.feature_encoders():
+                for norm in encoder.modules():
+                    if isinstance(norm, nn.SyncBatchNorm):
+                        if norm.momentum is None or not norm.track_running_stats:
+                            raise ValueError('deferred sparse BN requires fixed momentum and running buffers')
+                        norm.defer_sparse_moments = True
+                        deferred_norms.append(norm)
+        running_stats_plan = None
+        if deferred_norms and cfg.get('async_sparse_bn_counts'):
+            running_stats_plan = deferred_sparse_bn.RunningStatsPlan(deferred_norms)
         cache, loader, batches = None, None, None
         if cfg['data_loading'] == 'gpu_cache':
             cache = cache_training_data(cfg, model)
@@ -214,20 +245,31 @@ def run(cfg, *, resume=None, stop_after=None, fork_from=None, resize_from=None):
                                                    optimizer=cfg['optimizer'], fused_adamw=True, tf32=torch.backends.cuda.matmul.allow_tf32, precision=cfg['precision'],
                                                    sampler='global shuffled epoch stream; repeats only across epoch boundaries'),
                                   checkpoint_selection_metric='last_optimizer_step; generation evaluation deferred')
+                if execution_profile is not None:
+                    provenance['execution_profile'] = execution_profile
+                provenance['initial_model_state_sha256'] = state_digest(model)
                 (run_dir/'provenance.json').write_text(json.dumps(provenance, indent=2)+'\n')
         dist.barrier()
         torch.cuda.reset_peak_memory_stats(); torch.cuda.synchronize()
         start_clock = time.monotonic(); segment_clock = start_clock; log_every = 10
+        if rank == 0:
+            (run_dir/f'wall_origin_{start:06d}.json').write_text(json.dumps(dict(wall_epoch_s=time.time(),step=start)))
         losses = torch.zeros((), device=device); segment_count = 0
         window_norm_max = torch.zeros((), device=device)
         mode_counts = torch.zeros(4, dtype=torch.long, device=device) if getattr(mc, 'optional_grasp_conditions', False) else None
         log = (run_dir/'metrics.jsonl').open('a') if rank == 0 else None
+        audit = None
+        if cfg.get('all_rank_update_audit'):
+            from DexGrasp.train.update_audit import UpdateAudit
+            audit = UpdateAudit(run_dir, rank, start, log_every, device)
         try:
             for step in range(start+1, cfg['max_steps']+1):
                 if cfg.get('cudagraph_blocks'):
                     torch.compiler.cudagraph_mark_step_begin()
                 learning_rates = apply_learning_rate(optimizer, cfg, step-1)
                 optimizer.zero_grad(set_to_none=True)
+                if failure_frames is not None:
+                    failure_frames.clear()
                 step_loss = torch.zeros((), device=device)
                 for micro in range(cfg['accumulation']):
                     cursor = (step-start-1)*cfg['accumulation']+micro
@@ -241,31 +283,55 @@ def run(cfg, *, resume=None, stop_after=None, fork_from=None, resize_from=None):
                     with sync:
                         with autocast(cfg, device):
                             loss = ddp(batch) / cfg['accumulation']
+                        if deferred_norms:
+                            moments = deferred_sparse_bn.begin(deferred_norms, running_stats_plan)
                         loss_scale = cfg.get('loss_scale', 1)
                         if loss_scale == 1:
                             loss.backward()
                         else:
                             (loss * loss_scale).backward()
+                    if deferred_norms:
+                        deferred_sparse_bn.finish(deferred_norms, moments, running_stats_plan)
                     step_loss += loss.detach().float()
                     # Sparse convolution contexts can still own tensors after backward.
                     del loss
                 if loss_scale != 1:
                     grads = [p.grad for p in model.parameters() if p.grad is not None]
                     torch._foreach_mul_(grads, 1.0 / loss_scale)
-                norm = torch.nn.utils.clip_grad_norm_(model.parameters(), cfg['grad_clip'], error_if_nonfinite=True)
-                if cfg.get('abort_grad_norm', 0) and norm.item() > cfg['abort_grad_norm']:
+                norm = torch.nn.utils.clip_grad_norm_(model.parameters(), cfg['grad_clip'], error_if_nonfinite=False)
+                bad = (~torch.isfinite(norm)) | (~torch.isfinite(step_loss))
+                if cfg.get('abort_grad_norm', 0):
+                    bad = bad | (norm > cfg['abort_grad_norm'])
+                bad = bad.float()
+                dist.all_reduce(bad, op=dist.ReduceOp.MAX)
+                if bad.item():
+                    per_rank = [None]*world
+                    dist.all_gather_object(per_rank, dict(rank=rank, grad_norm=float(norm), loss=float(step_loss)))
+                    failed = dict(step=step, grad_norm=float(norm), loss=float(step_loss), per_rank=per_rank,
+                                optimizer_step_applied=False, threshold=cfg['abort_grad_norm'])
+                    if audit is not None:
+                        audit.publish(segment_count, step-1, optimizer, failed)
                     if rank == 0:
-                        (run_dir/'numerical_failure.json').write_text(json.dumps(dict(
-                            step=step, grad_norm=float(norm), loss=float(step_loss),
-                            threshold=cfg['abort_grad_norm'], optimizer_step_applied=False), indent=2)+'\n')
-                    raise FloatingPointError(f'gradient norm guard at step {step}: {float(norm)}')
+                        (run_dir/'numerical_failure.json').write_text(json.dumps(failed, indent=2)+'\n')
+                    if failure_frames is not None:
+                        try:
+                            save_failure_capture(ckpt_dir/'diagnostics'/f'failed_{step:06d}', rank, model,
+                                failure_frames, step, start_sample+(step-start-1)*global_batch, cfg['seed'])
+                        except (OSError, RuntimeError) as exc:
+                            print(f'rank {rank}: unable to save numerical failure capture: {exc}', flush=True)
+                        dist.barrier()
+                    raise FloatingPointError(f"invalid gradient/loss at {step}; optimizer step blocked")
                 optimizer.step()
+                if audit is not None:
+                    audit.record(segment_count, optimizer, norm, step_loss)
                 window_norm_max = torch.maximum(window_norm_max, norm.detach())
                 losses += step_loss; segment_count += 1
                 checkpoint_due = step % cfg['save_every'] == 0 or step == cfg['max_steps'] or step == stop_after
                 if step % log_every == 0 or checkpoint_due:
                     dist.all_reduce(losses, op=dist.ReduceOp.SUM)
                     torch.cuda.synchronize(); now = time.monotonic()
+                    if audit is not None:
+                        audit_metrics = audit.publish(segment_count, step, optimizer)
                     mean_loss = float(losses)/(world*segment_count)
                     if not np.isfinite(mean_loss):
                         raise FloatingPointError('nonfinite distributed training loss')
@@ -278,6 +344,8 @@ def run(cfg, *, resume=None, stop_after=None, fork_from=None, resize_from=None):
                                       global_batch_size=global_batch, world_size=world,
                                       samples_consumed=start_sample+(step-start)*global_batch,
                                       samples_per_second=global_batch*segment_count/(now-segment_clock))
+                        if audit is not None:
+                            record.update(audit_metrics)
                         if mode_counts is not None:
                             record['grasp_mode_counts'] = mode_counts.tolist()
                         log.write(json.dumps(record, allow_nan=False)+'\n'); log.flush()
@@ -288,7 +356,7 @@ def run(cfg, *, resume=None, stop_after=None, fork_from=None, resize_from=None):
                 if checkpoint_due:
                     states = [None]*world
                     dist.all_gather_object(states, rng_state())
-                    if step == stop_after:
+                    if step == stop_after or (audit is not None and step == cfg['max_steps']):
                         checks = [None]*world
                         dist.all_gather_object(checks, dict(rank=rank, digest=state_digest(model),
                             peak_allocated_GiB=torch.cuda.max_memory_allocated()/2**30,
@@ -316,6 +384,8 @@ def run(cfg, *, resume=None, stop_after=None, fork_from=None, resize_from=None):
                 if step == stop_after:
                     break
         finally:
+            if audit is not None:
+                audit.close()
             if log is not None: log.close()
             if batches is not None:
                 batches.close()
@@ -330,12 +400,18 @@ def run(cfg, *, resume=None, stop_after=None, fork_from=None, resize_from=None):
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__)
+    p = argparse.ArgumentParser(prog='train_hpc.sh', description=__doc__)
     p.add_argument('--config', required=True); p.add_argument('--resume'); p.add_argument('--stop-after', type=int)
     p.add_argument('--fork-from', help='explicit numerical-repair fork retaining optimizer/RNG/cursor')
     p.add_argument('--resize-from', help='change per-rank batch at a checkpoint, preserving sample cursor and optimizer steps')
+    from DexGrasp.train.execution_profiles import PROFILES
+    p.add_argument('--execution-profile', choices=tuple(PROFILES), help='S12 execution settings')
+    p.add_argument('--run-dir', type=Path, help='override the training log directory')
+    p.add_argument('--checkpoint-dir', type=Path, help='override the recoverable weight directory')
     args = p.parse_args()
-    result = run(load_config(args.config), resume=args.resume, stop_after=args.stop_after,
+    cfg = load_config(args.config, execution_profile=args.execution_profile,
+                      run_dir=args.run_dir, checkpoint_dir=args.checkpoint_dir)
+    result = run(cfg, resume=args.resume, stop_after=args.stop_after, execution_profile=args.execution_profile,
                  fork_from=args.fork_from, resize_from=args.resize_from)
     if int(os.environ['RANK']) == 0:
         print(json.dumps(result, allow_nan=False), flush=True)

@@ -5,6 +5,19 @@
 
 DexGrasp 根据物体点云和指定腕轴方向生成 Sharpa 灵巧手的 21 个关键点。单帧模型输出 grasp，三帧模型联合输出 pregrasp、grasp、squeeze。关键点经掌部刚体配准和手指 IK 转成手姿，再交给物理环境回放。训练过的架构、数据批次与可读权重见[模型索引](docs/architecture/README.md)和[训练台账](docs/architecture/experiments.md)。
 
+## Floating 预训练更新 · AL3 200K
+
+Floating 三帧 FM 的最终训练包采用 **S12 AL3**。冻结的 200K 权重接收物体点云、腕轴方向和参考 H₃₂。四张 RTX 5090 上，第 101–240 步的完整训练吞吐为 **17,792 条/秒**，是同数据 raw 的 **3.07 倍**。在覆盖至 200K 的共同训练窗口中，AL3 比 J2 快 35.3%。[测速方法和运行记录](docs/architecture/experiments.md#2026-12-11--floating-s12-al3-200k)
+
+团队盘的 `../checkpoints/2026-12-12/floating_s12_al3_200k_release/floating-s12-al3-200k.tar.gz` 含源码、配方和原始永久权重。解压到空目录后进入其中的 `DexGrasp/`。Git 用户可直接使用团队盘的权重入口。训练数据另从 `../data/` 读取。
+
+```bash
+sha256sum -c config/pretrained/floating_al3_200k.sha256
+export CHECKPOINT=../checkpoints/2026-12-11/floating_s12_kernel_AL3Fresh/step_200000.pt
+```
+
+[下方推理示例](#从点云生成抓姿)使用这个 `CHECKPOINT`。AL3 的 NPZ 需要 `object_points[B,1024,3]`、`grasp_direction_cmd[B,3]`、`h32[B,1]`，长度单位为米。后续掩码续训权重另行管理。
+
 ## 运行入口
 
 以下命令从本仓库根目录执行。`scripts/tools/python.sh` 默认使用 `/opt/dexgrasp/bin/python`，也可通过 `DEXGRASP_PYTHON` 选择项目解释器。生成模型需要与 PyTorch、CUDA 匹配的 MinkowskiEngine。物理评测与 RL 使用同一套物理依赖。[环境与依赖](docs/environments.md)
@@ -14,13 +27,13 @@ scripts/tools/python.sh -m DexGrasp --help
 scripts/tools/python.sh -m DexGrasp plan --config config/train/formal/Final_floating.json
 ```
 
-后续四张 RTX 5090 的 Floating A1 Middle Pair 三帧训练固定使用 S10 J2 配方，每卡 1,200、累积 1、全局 batch 4,800，正式实验训练 200,000 个优化器更新步。实测环境使用 PyTorch 2.11.0+cu128、MinkowskiEngine、Triton、`spconv-cu126==2.3.8` 和 `cumm-cu126==0.8.2`。[四卡默认配方](config/train/formal/Final_floating.json) · [完整训练步与六向抓取对照](docs/architecture/experiments.md#2026-12-10--floating-s10-j2)
+[四卡默认配方](config/train/formal/Final_floating.json)从 seed 42 随机初始化 A1 Middle Pair，每卡 1,200、累积 1、全局 batch 4,800。完整条件预训练在 200,000 次更新时结束，沿用原实验的 300,000 步学习率曲线。实测环境为 RTX 5090、PyTorch 2.11.0+cu128、MinkowskiEngine、Triton 3.6.0、`spconv-cu126==2.3.8` 和 `cumm-cu126==0.8.2`。
 
-新开训练时，在同一配置目录复制配方，填写本批数据、手型、输出和权重路径，用 `RUN_CONFIG` 指向副本，并将 `CUDA_VISIBLE_DEVICES` 设置为分配的四张卡。`plan` 可核对数据、手型标定和模型结构。12 月 10 日训练机使用的 NCCL 和线程设置见[该批启动记录](../outputs/2026-12-10/floating_s10_hpc_4gpu_300k/train.sh)。
+新开训练时，在同一配置目录复制配方，填写本批数据、手型、输出和权重路径，用 `RUN_CONFIG` 指向副本，并将 `CUDA_VISIBLE_DEVICES` 设置为分配的四张卡。`plan` 可核对数据、手型标定和模型结构。原训练机的 NCCL 设置见[训练台账](docs/architecture/experiments.md#2026-12-11--floating-s12-al3-200k)。
 
 ```bash
 # 四卡 Floating FM
-scripts/tools/train_hpc.sh --config "$RUN_CONFIG"
+scripts/tools/train_hpc.sh --config "$RUN_CONFIG" --execution-profile AL3
 
 # 单卡实验使用该实验自己的单卡配方
 scripts/tools/python.sh -m DexGrasp train --config "$SINGLE_GPU_CONFIG" --execute

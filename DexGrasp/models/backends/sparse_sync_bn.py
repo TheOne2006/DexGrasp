@@ -26,6 +26,9 @@ class _NonemptySyncNorm(torch.autograd.Function):
 
 
 def apply_sparse_norm(bn, features):
+    if getattr(bn, 'defer_sparse_moments', False) and bn.training:
+        from .deferred_sparse_bn import normalize
+        return normalize(bn, features)
     if (not getattr(bn,'nonempty_sparse',False) or not bn.training or not features.is_cuda
             or not dist.is_initialized() or bn.momentum is None):
         return bn(features)

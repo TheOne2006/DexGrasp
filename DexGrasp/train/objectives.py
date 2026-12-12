@@ -16,12 +16,17 @@ def fm_pair(clean, *, noise=None, time=None):
     return (1-weight)*noise + weight*clean, time, clean-noise
 
 
-def draw_grasp_modes(reference):
+def draw_grasp_modes(reference, sampling='legacy'):
+    # Bit 0 exposes wrist direction, bit 1 exposes H32. Every row retains its object.
+    if sampling == 'uniform':
+        return torch.randint(4, (len(reference),), device=reference.device)
+    if sampling != 'legacy':
+        raise ValueError('unknown grasp condition sampling policy')
     # Three equally likely draws for object only, one for each other mode.
     return (torch.randint(6, (len(reference),), device=reference.device) - 2).clamp_min_(0)
 
 
-def fm_loss(model, batch, *, failure_frames=None):
+def fm_loss(model, batch, *, grasp_condition_sampling='legacy', failure_frames=None):
     if model.method != 'fm':
         raise ValueError('fm_loss requires an FM model')
     if hasattr(model, 'training_loss'):
@@ -32,7 +37,7 @@ def fm_loss(model, batch, *, failure_frames=None):
     state, time, target = fm_pair(clean)
     condition = batch['condition']
     if model.training and getattr(model.cfg, 'optional_grasp_conditions', False) and 'grasp_condition_mode' not in condition:
-        condition = {**condition, 'grasp_condition_mode': draw_grasp_modes(clean)}
+        condition = {**condition, 'grasp_condition_mode': draw_grasp_modes(clean, grasp_condition_sampling)}
     context = model.encode(condition)
     if getattr(model.cfg, 'loop_deep_supervision', False):
         predictions = model(state, time, context, all_loops=True)

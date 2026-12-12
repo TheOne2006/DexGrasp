@@ -89,7 +89,7 @@ def load_config(path, *, execution_profile=None, run_dir=None, checkpoint_dir=No
         'nonempty_sync_bn', 'pack_self_qkv', 'pack_spatial_layout', 'tune_transformer_gemm',
     }
     allowed = set(DEFAULT_RUN) | execution_flags | {
-        'lr_horizon_steps', 'projection_recipe', 'sparse_decoder_output_range', 'joint_kv_group',
+        'grasp_condition_sampling', 'lr_horizon_steps', 'projection_recipe', 'sparse_decoder_output_range', 'joint_kv_group',
         'activation_memory_budget', 'checkpoint_dir', 'checkpoint_transformer_blocks',
         'cuda_prefetch', 'cudagraph_blocks',
         'data_audit', 'dataset_root', 'ddp_bucket_mb', 'hand_spec', 'initial_checkpoint',
@@ -99,6 +99,11 @@ def load_config(path, *, execution_profile=None, run_dir=None, checkpoint_dir=No
     if set(raw) - allowed:
         raise ValueError(f'unknown config keys: {sorted(set(raw) - allowed)}')
     cfg = {**DEFAULT_RUN, **raw}
+    if 'grasp_condition_sampling' in cfg:
+        if cfg['grasp_condition_sampling'] not in ('legacy', 'uniform'):
+            raise ValueError('unknown grasp condition sampling policy')
+        if cfg['method'] != 'fm' or not cfg.get('model', {}).get('optional_grasp_conditions'):
+            raise ValueError('grasp condition sampling requires optional FM conditions')
     if cfg.get('projection_recipe', 'nvfp4') not in (
         'nvfp4', 'nvfp4_row', 'nvfp4_row_adaptive', 'nvfp4_rht', 'nvfp4_weight_lsq',
         'nvfp4_weight_neighbors', 'nvfp4_weight_gain_guard', 'fp8',

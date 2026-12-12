@@ -59,7 +59,7 @@ print(tuple(keypoints.shape))
 
 ## 生成抓取的默认物理评测
 
-三帧留出集默认采用逐候选无手指角度边界 IK，再用 MuJoCo 4.1.0 执行 DexGraspBench 浮空六向回放。接近和收紧各 0.40 秒。每帧最大关键点误差 ≤5 mm 单独统计，所有三帧有限的候选进入回放。历史 A/B/C/D 单帧模型另用同次求出 pregrasp 与有效 squeeze 的条件指标。[评测协议、分母与运行示例](docs/evaluation.md)
+三帧留出集默认采用方案 C，预抓与抓取使用有界 IK，收紧使用无界 IK，执行器按 Sharpa 官方力矩上限限幅，再用 MuJoCo 4.1.0 执行 DexGraspBench 浮空六向回放。接近和收紧各 0.40 秒。每帧最大关键点误差 ≤5 mm 单独统计，所有三帧有限的候选进入回放。历史 A/B/C/D 单帧模型另用同次求出 pregrasp 与有效 squeeze 的条件指标。[评测协议、分母与运行示例](docs/evaluation.md)
 
 | 任务 | 入口 |
 | --- | --- |

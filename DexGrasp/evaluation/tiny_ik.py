@@ -17,7 +17,7 @@ def solve_finite_candidate(job, hand):
         return endpoints, diagnostics, False
     for frame, points in enumerate(keypoints):
         try:
-            pose = decode_keypoints(points, hand, direction.copy(), enforce_joint_limits=True)
+            pose = decode_keypoints(points, hand, direction.copy(), enforce_joint_limits=frame != 2)
             diagnostics[frame] = [pose['optimizer_success'], pose['joint_limits_valid'],
                                   pose['reconstruction_error_m'], pose['palm_registration_error_m']]
             wrist = Rotation.from_matrix(world @ pose['R'] @ alignment.T).as_quat(scalar_first=True)

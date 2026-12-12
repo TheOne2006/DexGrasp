@@ -10,6 +10,7 @@ import time
 import numpy as np
 from scipy.spatial.transform import Rotation
 
+from DexGrasp.envs.sharpa_control import CONTROL_POLICY
 from DexGrasp.evaluation.generated.decode import install_fk, read
 from DexGrasp.artifacts import recorded_path
 from DexGrasp.geometry.inverse_kinematics import decode_keypoints
@@ -46,7 +47,9 @@ def run_block(job):
     dst=root/'ik-blocks'/g/path.name
     sha=digest(path)
     if dst.exists():
-        with np.load(dst) as q: assert str(q['source'])==sha
+        with np.load(dst) as q:
+            if str(q['source']) != sha or str(q.get('control_policy')) != CONTROL_POLICY:
+                raise ValueError('Incompatible IK block, use a fresh output directory')
         return
     n=hi-lo
     q=np.full((n,10,3,29),np.nan)
@@ -66,7 +69,7 @@ def run_block(job):
                     status[i,j,k]=2
                     continue
                 try:
-                    fit=decode_keypoints(xyz,hand,dirs[lo+i])
+                    fit=decode_keypoints(xyz,hand,dirs[lo+i],enforce_joint_limits=k != 2)
                     quat=Rotation.from_matrix(fit['R']@basis.T).as_quat(scalar_first=True)
                     pose=np.r_[fit['t']+centers[lo+i],quat,fit['q']]
                     err=1000*np.linalg.norm(fit['reconstructed_keypoints']-xyz,axis=1).max()
@@ -79,7 +82,7 @@ def run_block(job):
                     pass
     temp=dst.with_suffix('.partial')
     with temp.open('wb') as f:
-        np.savez(f,source=sha,rows=rows[lo:hi],ids=selected.astype('u1'),
+        np.savez(f,control_policy=CONTROL_POLICY,source=sha,rows=rows[lo:hi],ids=selected.astype('u1'),
                  qpos=q,max_mm=errors,status=status)
     temp.replace(dst)
 
@@ -96,7 +99,7 @@ def assemble():
             chunk=root/'ik-blocks'/g/rank.name
             ik_hashes[str(chunk.relative_to(root))]=digest(chunk)
             with np.load(chunk) as p:
-                assert str(p['source'])==sha
+                assert str(p['source'])==sha and str(p['control_policy'])==CONTROL_POLICY
                 np.testing.assert_array_equal(p['ids'],want)
                 np.testing.assert_array_equal(p['rows'],rows[lo:lo+len(want)])
                 src_hashes[str(rank.relative_to(root))]=sha
@@ -107,7 +110,7 @@ def assemble():
                      qpos=np.concatenate(poses).reshape(-1,3,29),max_mm=np.concatenate(err).reshape(-1,3),
                      status=np.concatenate(state).reshape(-1,3),lower=hand.lower,upper=hand.upper)
         temp.replace(path);hash_outputs[g]=digest(path)
-    save(dest/'ready.json',dict(groups=list(GROUPS),aliases={'C1':'B2','C2':'A2'},topk=10,
+    save(dest/'ready.json',dict(control_policy=CONTROL_POLICY,groups=list(GROUPS),aliases={'C1':'B2','C2':'A2'},topk=10,
          plan_sha256=frozen,output_sha256=hash_outputs,rank_sha256=src_hashes, block_sha256=ik_hashes))
 
 

@@ -38,36 +38,23 @@ def audit(bundle, output, workspace):
     q[:,7:] = q[:,7:][:,[spec['joint_order'].index(n) for n in names]]
     raw = sim._qpos2ctrl(q[2])
     lo, hi = m.actuator_ctrlrange.T
-    limited = m.actuator_ctrllimited.astype(bool)
-    clipped = np.where(limited, np.clip(raw,lo,hi), raw)
-    j = int(np.argmax(abs(raw-clipped)))
-    assert limited[j] and abs(raw[j]-clipped[j]) > .01
+    j = int(np.argmax(abs(raw - np.clip(raw, lo, hi))))
+    assert not m.actuator_ctrllimited.any() and m.actuator_forcelimited.all()
+    assert m.jnt_limited[hand_joints].all()
     sim.reset_pose_qpos(q[0], obj['pose'])
     np.testing.assert_allclose(d.qpos[7:29], q[0,7:], rtol=0, atol=1e-12)
     sim.control_hand_with_interp(q[0],q[1])
     sim.control_hand_with_interp(q[1],q[2])
     np.testing.assert_allclose(d.ctrl, raw, atol=1e-12)
-    def force(ctrl):
-        d.ctrl[:] = ctrl
-        mujoco.mj_fwdActuation(m,d)
-        return d.actuator_force.copy()
-    flags = int(m.opt.disableflags)
-    bit = int(mujoco.mjtDisableBit.mjDSBL_CLAMPCTRL)
-    assert flags & bit == 0
-    a, b = force(raw), force(clipped)
-    np.testing.assert_allclose(a,b,atol=1e-10,rtol=0)
-    try:
-        m.opt.disableflags = flags | bit
-        c = force(raw)
-    finally:
-        m.opt.disableflags = flags
-    assert abs(a[j]-c[j]) > 1e-6
+    mujoco.mj_fwdActuation(m, d)
+    lower, upper = m.actuator_forcerange.T
+    assert np.all((d.actuator_force >= lower) & (d.actuator_force <= upper))
     save(output/'control_audit.json', dict(model='A1', stage='squeeze', candidate_index=idx,
          frozen_row=row, actuator=m.actuator(j).name, raw_target_rad=float(raw[j]),
-         minimum_rad=float(lo[j]), maximum_rad=float(hi[j]), effective_target_rad=float(clipped[j]),
-         force_with_engine_clamp=float(a[j]), force_with_manual_clip=float(b[j]),
-         force_with_clamp_disabled_for_probe_only=float(c[j]), limited_actuators=int(limited.sum()),
-         actuators=m.nu, limited_finger_joints=int(m.jnt_limited[hand_joints].sum()),
+         minimum_rad=float(lo[j]), maximum_rad=float(hi[j]), effective_target_rad=float(d.ctrl[j]),
+         torque_nm=float(d.actuator_force[j]), torque_limit_nm=float(upper[j]),
+         torque_limited_actuators=int(m.actuator_forcelimited.sum()), actuators=m.nu,
+         limited_finger_joints=int(m.jnt_limited[hand_joints].sum()),
          raw_ctrl_preserved=True, mujoco=mujoco.__version__))
 
 

@@ -52,15 +52,14 @@ def load_config(path, objects=None):
     if type(sampling["seed"]) is not int:
         raise ValueError("Expected an integer run seed")
     if init == "model_guided":
-        from DexGrasp.data.generation.floating.init.stage_admission import FINITE_CONTROLS, LEGACY, SQUEEZE_DIAGNOSTIC
+        from DexGrasp.data.generation.floating.init.stage_admission import FINITE_CONTROLS
         model_init = stages["init"]
         family = model_init.get("model_family", "frozen_grasp_residual")
         if family not in ("keypoint_flow", "frozen_grasp_residual"):
             raise ValueError("Unsupported model-guided init family")
         policy = model_init.setdefault("admission_policy", FINITE_CONTROLS)
-        if (policy not in (FINITE_CONTROLS, LEGACY, SQUEEZE_DIAGNOSTIC)
-                or (family == "keypoint_flow" and policy == LEGACY)):
-            raise ValueError("Incompatible model family and IK admission policy")
+        if policy != FINITE_CONTROLS:
+            raise ValueError("Sharpa C requires finite-three-controls/v2. Replay legacy policies at their original revision.")
         if sampling["surface_points"] != 1024 or stages["init"]["autocast"] != "bf16":
             raise ValueError("Model initialization requires 1024 input points and bf16 autocast")
         positive(stages["init"]["sampler_steps"], "sampler_steps")

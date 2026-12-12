@@ -93,7 +93,7 @@ class GeometryTests(unittest.TestCase):
         np.testing.assert_allclose(result['reconstructed_keypoints'], points, atol=1e-9)
         self.assertFalse(result['joint_limits_valid'])
 
-    def test_floating_init_fits_outside_squeeze_targets_within_joint_limits(self):
+    def test_floating_init_allows_outside_squeeze_targets(self):
         from unittest.mock import patch
         from DexGrasp.data.generation.floating.init import candidate_ik
 
@@ -105,7 +105,7 @@ class GeometryTests(unittest.TestCase):
         job = ('candidate', [grasp, grasp, squeeze], [0, 0, 1], np.eye(3), np.zeros(3))
         with patch.object(candidate_ik, '_hand', self.hand, create=True):
             _, row, pose = candidate_ik._decode_admitted(job)
-        self.assertTrue(row['stages']['squeeze']['joint_limits_valid'])
+        self.assertFalse(row['stages']['squeeze']['joint_limits_valid'])
         self.assertEqual(row['admission_reasons'], [])
         self.assertIsNotNone(pose)
 

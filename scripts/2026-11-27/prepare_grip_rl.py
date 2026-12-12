@@ -1,6 +1,7 @@
 """Pack train-only Sharpa scenes, world-space endpoints and approach demonstrations."""
 import argparse
 import json
+import os
 from collections import defaultdict
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -14,7 +15,6 @@ from DexGrasp.artifacts import sha256 as digest
 
 WORK = Path(__file__).resolve().parents[3]
 DATA = WORK / "data/2026-11-18/floating_v2_frozen3824433_20261118"
-SOURCE = Path("/mnt/dexsimdata/chengweilun/dexgrasp/floating/data-v2/v1")
 
 
 def read(path):
@@ -98,7 +98,9 @@ def prepare(args, out):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("output", type=Path)
-    p.add_argument("--source", type=Path, default=SOURCE)
+    source = os.environ.get("DEXGRASP_GRIP_SOURCE") or None
+    p.add_argument("--source", type=Path, default=source, required=source is None,
+                   help="Root containing the source HDF5 shards and scenes (default: DEXGRASP_GRIP_SOURCE)")
     p.add_argument("--dataset", type=Path, default=DATA)
     group = p.add_mutually_exclusive_group()
     group.add_argument("--count", type=int, default=64)

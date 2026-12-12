@@ -85,7 +85,6 @@ def main(args):
         ids=ids[:2]
     (folder/'physics').mkdir(exist_ok=True)
     sys.path.insert(0,str(replay.PUBLIC))
-    sys.path.append('/opt/isaacsim/lib/python3.12/site-packages')
     import mujoco
     if mujoco.__version__!='3.3.3':
         raise RuntimeError('Wrong public benchmark environment')

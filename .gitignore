@@ -48,3 +48,15 @@ htmlcov/
 *.nsys-rep
 *.ncu-rep
 *.qdrep
+
+# Local simulator logs, compiled models and interrupted writes.
+MUJOCO_LOG.TXT
+*.log
+*.mjb
+*.partial
+*.pt.tmp
+/metrics.jsonl
+/update_audit*.jsonl
+/rank_consistency.json
+/numerical_failure.json
+/wall_origin_*.json

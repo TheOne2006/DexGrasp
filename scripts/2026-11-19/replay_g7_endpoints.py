@@ -153,7 +153,6 @@ def main(args):
     groups,suite,native = args.groups,args.suite,args.native
     if not native:
         sys.path.insert(0, str(PUBLIC))
-    sys.path.append('/opt/isaacsim/lib/python3.12/site-packages')
     from omegaconf import OmegaConf
     import mujoco
     expected = '3.17.0' if native else '3.3.3'

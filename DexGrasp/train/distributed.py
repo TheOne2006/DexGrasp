@@ -90,6 +90,11 @@ def run(cfg, *, resume=None, stop_after=None, fork_from=None, resize_from=None, 
         raise ValueError('Formal corpus training requires audited packed tables')
     if cfg.get('dataset_format') in ('packed', 'packed_v2') and cfg['data_loading'] != 'stream':
         raise ValueError('Packed corpus requires streaming input')
+    tabletop_checks = execution_profile == 'TabletopJ2FP32_12' and cfg.get('all_rank_update_audit')
+    if cfg.get('voxel_backend') == 'spconv_fp32' and cfg.get('all_rank_update_audit') and not tabletop_checks:
+        raise ValueError('audited spconv_fp32 requires --execution-profile TabletopJ2FP32_12')
+    if tabletop_checks:
+        from DexGrasp.train.tabletop_checks import missing_gradients, validate_cursor, validate_adamw
     rank, world = int(os.environ['RANK']), int(os.environ['WORLD_SIZE'])
     if world < 1 or not 0 <= rank < world:
         raise ValueError('invalid distributed world/rank')
@@ -184,7 +189,11 @@ def run(cfg, *, resume=None, stop_after=None, fork_from=None, resize_from=None, 
                 raise ValueError('DDP resume requires identical config/data/source/runtime/parent/world size')
             else:
                 recovery = resumed.get('recovery')
+            if tabletop_checks and resume:
+                validate_cursor(saved, start, world, global_batch)
             model.load_state_dict(resumed['model']); optimizer.load_state_dict(resumed['optimizer'])
+            if tabletop_checks and resume:
+                validate_adamw(model, optimizer, start)
         if not start < cfg['max_steps'] or (stop_after is not None and not start < stop_after <= cfg['max_steps']):
             raise ValueError('invalid starting or stopping step')
         run_dir, ckpt_dir = Path(cfg['run_dir']), Path(cfg['checkpoint_dir'])
@@ -268,8 +277,24 @@ def run(cfg, *, resume=None, stop_after=None, fork_from=None, resize_from=None, 
                     torch.compiler.cudagraph_mark_step_begin()
                 learning_rates = apply_learning_rate(optimizer, cfg, step-1)
                 optimizer.zero_grad(set_to_none=True)
+                # Scene sparse topology varies each batch. Release unused CUDA cache
+                # before native kernel-map allocation; live tensors/optimizer/RNG stay intact.
+                if mc.use_scene:
+                    torch.cuda.empty_cache()
                 if failure_frames is not None:
                     failure_frames.clear()
+                def stage_memory(phase):
+                    if step <= start+3:
+                        free, total = torch.cuda.mem_get_info()
+                        value = dict(rank=rank,step=step,phase=phase,
+                            allocated_GiB=torch.cuda.memory_allocated()/2**30,
+                            reserved_GiB=torch.cuda.memory_reserved()/2**30,
+                            peak_allocated_GiB=torch.cuda.max_memory_allocated()/2**30,
+                            peak_reserved_GiB=torch.cuda.max_memory_reserved()/2**30,
+                            device_free_GiB=free/2**30)
+                        with (run_dir/f'memory-stages.rank{rank}.jsonl').open('a') as stream:
+                            stream.write(json.dumps(value)+'\n')
+                stage_memory('before_forward')
                 step_loss = torch.zeros((), device=device)
                 for micro in range(cfg['accumulation']):
                     cursor = (step-start-1)*cfg['accumulation']+micro
@@ -283,6 +308,7 @@ def run(cfg, *, resume=None, stop_after=None, fork_from=None, resize_from=None, 
                     with sync:
                         with autocast(cfg, device):
                             loss = ddp(batch) / cfg['accumulation']
+                        stage_memory('after_forward')
                         if deferred_norms:
                             moments = deferred_sparse_bn.begin(deferred_norms, running_stats_plan)
                         loss_scale = cfg.get('loss_scale', 1)
@@ -292,6 +318,7 @@ def run(cfg, *, resume=None, stop_after=None, fork_from=None, resize_from=None, 
                             (loss * loss_scale).backward()
                     if deferred_norms:
                         deferred_sparse_bn.finish(deferred_norms, moments, running_stats_plan)
+                    stage_memory('after_backward')
                     step_loss += loss.detach().float()
                     # Sparse convolution contexts can still own tensors after backward.
                     del loss
@@ -302,11 +329,14 @@ def run(cfg, *, resume=None, stop_after=None, fork_from=None, resize_from=None, 
                 bad = (~torch.isfinite(norm)) | (~torch.isfinite(step_loss))
                 if cfg.get('abort_grad_norm', 0):
                     bad = bad | (norm > cfg['abort_grad_norm'])
+                missing = missing_gradients(model) if tabletop_checks else []
+                if missing:
+                    bad = torch.ones_like(bad)
                 bad = bad.float()
                 dist.all_reduce(bad, op=dist.ReduceOp.MAX)
                 if bad.item():
                     per_rank = [None]*world
-                    dist.all_gather_object(per_rank, dict(rank=rank, grad_norm=float(norm), loss=float(step_loss)))
+                    dist.all_gather_object(per_rank, dict(rank=rank, missing_gradients=missing, grad_norm=float(norm), loss=float(step_loss)))
                     failed = dict(step=step, grad_norm=float(norm), loss=float(step_loss), per_rank=per_rank,
                                 optimizer_step_applied=False, threshold=cfg['abort_grad_norm'])
                     if audit is not None:
@@ -322,6 +352,27 @@ def run(cfg, *, resume=None, stop_after=None, fork_from=None, resize_from=None, 
                         dist.barrier()
                     raise FloatingPointError(f"invalid gradient/loss at {step}; optimizer step blocked")
                 optimizer.step()
+                if tabletop_checks and step == start + 1:
+                    import spconv.constants
+                    checked = validate_adamw(model, optimizer, step)
+                    norms = [m for m in model.modules() if isinstance(m, nn.SyncBatchNorm)]
+                    if (not norms or not all(getattr(m, 'nonempty_sparse', False) for m in norms)
+                            or model.object_encoder.voxel_backend != 'spconv_fp32'
+                            or spconv.constants.SPCONV_ALLOW_TF32 or torch.backends.cuda.matmul.allow_tf32):
+                        raise RuntimeError('Tabletop sparse backend, TF32 or SyncBN mismatch')
+                    first = [None]*world
+                    dist.all_gather_object(first, dict(rank=rank, step=step, parameters=checked,
+                        start_sample=start_sample, digest=state_digest(model), nonempty_sync_bn=len(norms),
+                        loss_scale=loss_scale, spconv_tf32=spconv.constants.SPCONV_ALLOW_TF32,
+                        matmul_tf32=torch.backends.cuda.matmul.allow_tf32, loss=float(step_loss),
+                        grad_norm=float(norm), gpu=os.environ.get('CUDA_VISIBLE_DEVICES')))
+                    if rank == 0:
+                        (run_dir/f'first_update_{step:06d}.json').write_text(json.dumps(first, indent=2))
+                    if len({item['digest'] for item in first}) != 1:
+                        raise RuntimeError('Tabletop first update disagrees across ranks')
+                if mc.use_scene:
+                    torch.cuda.empty_cache()
+                stage_memory('after_optimizer')
                 if audit is not None:
                     audit.record(segment_count, optimizer, norm, step_loss)
                 window_norm_max = torch.maximum(window_norm_max, norm.detach())
@@ -332,6 +383,11 @@ def run(cfg, *, resume=None, stop_after=None, fork_from=None, resize_from=None, 
                     torch.cuda.synchronize(); now = time.monotonic()
                     if audit is not None:
                         audit_metrics = audit.publish(segment_count, step, optimizer)
+                    rank_memory = dict(rank=rank, step=step,
+                        peak_allocated_GiB=torch.cuda.max_memory_allocated()/2**30,
+                        peak_reserved_GiB=torch.cuda.max_memory_reserved()/2**30)
+                    with (run_dir/f'memory.rank{rank}.jsonl').open('a') as memory_log:
+                        memory_log.write(json.dumps(rank_memory)+'\n')
                     mean_loss = float(losses)/(world*segment_count)
                     if not np.isfinite(mean_loss):
                         raise FloatingPointError('nonfinite distributed training loss')
@@ -357,7 +413,9 @@ def run(cfg, *, resume=None, stop_after=None, fork_from=None, resize_from=None, 
                 if checkpoint_due:
                     states = [None]*world
                     dist.all_gather_object(states, rng_state())
-                    if step == stop_after or (audit is not None and step == cfg['max_steps']):
+                    if tabletop_checks:
+                        validate_adamw(model, optimizer, step)
+                    if tabletop_checks or step == stop_after or (audit is not None and step == cfg['max_steps']):
                         checks = [None]*world
                         dist.all_gather_object(checks, dict(rank=rank, digest=state_digest(model),
                             peak_allocated_GiB=torch.cuda.max_memory_allocated()/2**30,

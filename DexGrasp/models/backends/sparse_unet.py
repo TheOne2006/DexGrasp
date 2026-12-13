@@ -75,7 +75,7 @@ def selected_features(backbone, condition, mode):
     import spconv.constants
     # Only applies to spconv kernels. PyTorch self-attention stays in IEEE FP32.
     spconv.constants.SPCONV_ALLOW_TF32 = mode == 'spconv_tf32'
-    dtype = torch.float32 if mode == 'spconv_tf32' else torch.float16
+    dtype = torch.float32 if mode in ('spconv_fp32', 'spconv_tf32') else torch.float16
     coords = condition['voxel_coordinates']
     if 'spconv_shape' in condition:
         indices, shape = coords, condition['spconv_shape']

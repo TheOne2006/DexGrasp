@@ -26,6 +26,11 @@ def create_receipt(root, scale=.2, *, dataset_format='data_v1', official_test_ro
 
 def verified_identity(root, scale, receipt_path, *, dataset_format='data_v1', official_test_root=None):
     receipt = json.loads(Path(receipt_path).read_text())
+    if receipt.get('schema') == 'tabletop-published-source-controls-v1':
+        if dataset_format != 'data_v2':
+            raise ValueError('Tabletop source controls require Data v2')
+        from .tabletop_publication import verified_tabletop_publication
+        return verified_tabletop_publication(root, scale, receipt)
     if (receipt.get('schema') != 'dexgrasp-deep-audit-v1' or receipt['coord_scale_m'] != scale
             or receipt['auditor_sources'] != auditor_sources()):
         raise ValueError('deep audit receipt schema, scale or auditor code changed')

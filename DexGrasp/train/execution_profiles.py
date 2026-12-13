@@ -29,3 +29,9 @@ def apply_profile(settings, name):
     result = {k: v for k, v in settings.items() if k not in PROFILE_FIELDS}
     result.update(PROFILES[name])
     return result
+
+
+# Reuse J2 through the same resolver as the CLI. Keep its floating stencil unchanged.
+# The scene feature is a fractional occupancy average, even on occupied voxels.
+PROFILES['TabletopJ2FP32_12'] = dict(
+    apply_profile({}, 'J2'), voxel_backend='spconv_fp32', checkpoint_transformer_blocks=12)

@@ -61,6 +61,11 @@ def audit_dataset(root, coord_scale_m=0.2, *, deep=True, dataset_format='data_v1
                     _, grasp = ds.raw(i)
                     source_squeeze = (dataset_format == 'data_v2' and f.attrs.get('source_protocol') == 'floating_fc'
                                       and f.attrs.get('squeeze_target_policy') == 'source_control')
+                    tabletop_source = (dataset_format == 'data_v2'
+                        and f.attrs.get('source_protocol') == 'tabletop-squeeze-relative/v1'
+                        and f.attrs.get('squeeze_target_policy') == 'source_control'
+                        and (root/'PUBLISHED.json').is_file()
+                        and sha256(root/'manifest.json') == '7964404011552f15ec64ede585794e1bc665563a27b1410e2304fd9098d767a8')
                     for stage, (r, t, q, k) in enumerate(zip(grasp['R'].reshape(-1, 3, 3), grasp['t'].reshape(-1, 3),
                                           grasp['q'].reshape(-1, 22), grasp['K'].reshape(-1, 21, 3))):
                         outside = not hand.in_limits(q)
@@ -68,6 +73,11 @@ def audit_dataset(root, coord_scale_m=0.2, *, deep=True, dataset_format='data_v1
                             flags = f['grasps/squeeze_outside_static_limits']
                             if flags.dtype != np.bool_ or flags.shape != (len(f['grasps/q']),) or bool(flags[gi]) != outside:
                                 raise ValueError('squeeze actuator-target limit flag disagrees with calibrated limits')
+                        elif tabletop_source:
+                            flags = f['grasps/outside_joint_limits']
+                            flag_outside = not hand.in_limits(q, tolerance=1e-7)
+                            if flags.dtype != np.bool_ or flags.shape != (len(f['grasps/q']), 3) or bool(flags[gi, stage]) != flag_outside:
+                                raise ValueError('Tabletop source-control limit flag disagrees')
                         elif outside:
                             raise ValueError('joint angles outside calibrated hand limits')
                         if not np.allclose(hand.world_keypoints(r, t, q), k, atol=2e-6, rtol=1e-5):

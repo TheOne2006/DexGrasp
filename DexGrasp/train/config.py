@@ -72,7 +72,10 @@ def load_config(path, *, execution_profile=None, run_dir=None, checkpoint_dir=No
             raise ValueError(f'unset V2 training settings: {", ".join(names)}')
     if execution_profile is not None:
         from DexGrasp.train.execution_profiles import apply_profile
+        requested_backend = raw.get('voxel_backend')
         raw = apply_profile(raw, execution_profile)
+        if requested_backend == 'spconv_fp32' and raw.get('voxel_backend') == 'spconv_stencil':
+            raise ValueError('a floating stencil profile would overwrite spconv_fp32; use a TabletopJ2FP32 profile')
     if 'model_config' in raw:
         model_path = raw.pop('model_config')
         if not isinstance(model_path, str) or not model_path:
@@ -135,7 +138,7 @@ def load_config(path, *, execution_profile=None, run_dir=None, checkpoint_dir=No
         raise ValueError('deferred sparse moments require the indexed voxel backend')
     if cfg.get('pack_spatial_layout') and cfg.get('voxel_backend', 'minkowski') == 'minkowski':
         raise ValueError('packed zyx coordinates require an indexed sparse backend')
-    if cfg.get('voxel_backend', 'minkowski') not in ('minkowski', 'spconv_tf32', 'spconv_fp16', 'spconv_stencil'):
+    if cfg.get('voxel_backend', 'minkowski') not in ('minkowski', 'spconv_fp32', 'spconv_tf32', 'spconv_fp16', 'spconv_stencil'):
         raise ValueError('unsupported voxel backend')
     if cfg.get('voxel_backend', 'minkowski') != 'minkowski' and cfg.get('observation_geometry') != 'voxels':
         raise ValueError('indexed sparse backends require cached voxels')

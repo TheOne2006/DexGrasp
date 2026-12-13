@@ -28,7 +28,12 @@ class TinyTabletopTest(unittest.TestCase):
 
         self.enterContext(patch.object(tiny, 'fixed_axes', fixed))
         self.enterContext(patch.object(tiny.quality, 'ramps', ramps))
-        result = tiny.evaluate_tabletop(inputs, {}, None, 12)
+        measured = []
+        result = tiny.evaluate_tabletop(inputs, {}, None, 12, on_measurements=lambda stage, data: measured.append((stage,data)))
+        self.assertEqual(measured[0], ("lift", lifts))
+        for stage in ("fixed", "ramp"):
+            axes = [item["axis"] for kind, data in measured if kind == stage for item in data]
+            self.assertCountEqual(axes, tiny.AXIS_ORDER)
         self.assertEqual(cpu_worlds, [('good', 4)])
         convert.assert_called_once()
         self.assertFalse(result['good']['fixed']['passes'])

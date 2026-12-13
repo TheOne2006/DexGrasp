@@ -102,7 +102,7 @@ def native_fault(exc):
             str(exc).startswith(('non-finite simulation', 'MuJoCo warning:', 'non-finite snapshot')))
 
 
-def evaluate_tabletop(inputs, cfg, host, limit):
+def evaluate_tabletop(inputs, cfg, host, limit, *, on_measurements=None):
     hosts = [host]
     rows = {key: {'controls': dict(zip(('pregrasp', 'grasp', 'squeeze'), q, strict=True))}
             for key, _, q in inputs}
@@ -125,6 +125,8 @@ def evaluate_tabletop(inputs, cfg, host, limit):
         for key in keys:
             rows[key]['eval'] = {'lift': lifts[key]}
             results[key]['lift'] = lifts[key]
+        if on_measurements is not None:
+            on_measurements('lift', lifts)
 
     def recover_lift(key, reason):
         try:
@@ -150,6 +152,9 @@ def evaluate_tabletop(inputs, cfg, host, limit):
                 for key, axis in group:
                     name = AXIS_ORDER[axis]
                     results[key][protocol]['directions'][name] = dict(answer[key, name], backend=backend)
+                if on_measurements is not None:
+                    on_measurements(protocol, [dict(id=key, axis=AXIS_ORDER[axis],
+                        result=results[key][protocol]['directions'][AXIS_ORDER[axis]]) for key, axis in group])
 
             def recover_axis(world, reason=None):
                 key, axis = world

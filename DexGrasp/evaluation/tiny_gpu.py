@@ -26,11 +26,23 @@ def condition_keys(cfg):
     return keys if getattr(cfg, 'optional_grasp_conditions', False) else (*keys, 'h32')
 
 
-def generate(model, points, plan, index, scene_observation=None):
+def latent_pool(pool_seeds):
+    """Keep the exact frozen per-candidate CPU noise/probe sequence across batching."""
+    import torch
+    noise, probes = [], []
+    for seed in pool_seeds:
+        for candidate in range(100):
+            rng = torch.Generator().manual_seed(int(seed) + candidate)
+            initial = torch.randn((3, 21, 3), generator=rng)
+            noise.append(initial)
+            probes.append((torch.randint(0, 2, initial.shape, generator=rng) * 2 - 1).float())
+    return torch.stack(noise), torch.stack(probes)
+
+
+def generate(model, points, plan, index, scene_observation=None, sample_steps=5, condition_batch=1):
     import torch
     from DexGrasp.inference.sampling import repeat_context
     from DexGrasp.inference.likelihood import integrate
-
     center = points.mean(axis=0, dtype=np.float64).astype(np.float32)
     cloud = torch.as_tensor((points - center) / model.cfg.coord_scale_m, device='cuda')[None]
     geometry = dict(object_points=cloud)
@@ -41,33 +53,24 @@ def generate(model, points, plan, index, scene_observation=None):
     selected, keypoints, ranks, scores = [], [], [], []
     random = plan['random_id'][index]
     use_depth = 'h32' in condition_keys(model.cfg)
-    for condition, pool_seed in enumerate(plan['pool_seed'][index]):
-        noise, probes = [], []
-        for candidate in range(100):
-            rng = torch.Generator().manual_seed(int(pool_seed) + candidate)
-            initial = torch.randn((3, 21, 3), generator=rng)
-            noise.append(initial)
-            probes.append((torch.randint(0, 2, initial.shape, generator=rng) * 2 - 1).float())
-        inputs = dict(geometry, grasp_direction_cmd=torch.as_tensor(plan['dirs'][index, condition], device='cuda')[None])
-        if use_depth:
-            inputs['h32'] = torch.as_tensor(plan['h32'][index, condition], device='cuda').reshape(1, 1)
-        with torch.autocast('cuda', dtype=torch.bfloat16):
-            with torch.no_grad():
-                context = repeat_context(model.encode(inputs, cache_kv=True), 100)
-            state, prior, change = integrate(lambda x, t: model(x, t, context),
-                                            torch.stack(noise).cuda(), torch.stack(probes).cuda(), 5)
-            poses = model.cfg.absolute_state(state).float().detach().cpu().numpy() * model.cfg.coord_scale_m + center
-        score = (prior + change).detach().cpu().numpy()
-        if not np.isfinite(score).all():
-            raise ValueError('CNF produced a nonfinite score')
-        top = np.argsort(-score, kind='stable')[:10]
-        ranks.append(top)
-        scores.append(score)
-        for candidate in np.union1d(random[condition], top):
-            selected.append((index * 36 + condition, candidate))
-            keypoints.append(poses[candidate])
-    return dict(ids=np.asarray(selected), keys=np.asarray(keypoints), random=random,
-                top=np.asarray(ranks), scores=np.asarray(scores))
+    for begin in range(0, len(plan['pool_seed'][index]), condition_batch):
+        end = min(begin+condition_batch, len(plan['pool_seed'][index])); count=end-begin
+        noise, probes = latent_pool(plan['pool_seed'][index, begin:end])
+        inputs = {k:v.expand(count,*v.shape[1:]).contiguous() for k,v in geometry.items()}
+        inputs['grasp_direction_cmd'] = torch.as_tensor(plan['dirs'][index,begin:end],device='cuda')
+        if use_depth:inputs['h32']=torch.as_tensor(plan['h32'][index,begin:end],device='cuda').reshape(count,1)
+        with torch.autocast('cuda',dtype=torch.bfloat16):
+            with torch.no_grad():context=repeat_context(model.encode(inputs,cache_kv=True),100)
+            state,prior,change=integrate(lambda x,t:model(x,t,context),noise.cuda(),probes.cuda(),sample_steps)
+            poses=(model.cfg.absolute_state(state).float().detach().cpu().numpy()*model.cfg.coord_scale_m+center).reshape(count,100,3,21,3)
+        block_scores=(prior+change).detach().cpu().numpy().reshape(count,100)
+        if not np.isfinite(block_scores).all():raise ValueError('CNF produced a nonfinite score')
+        for local,condition in enumerate(range(begin,end)):
+            score=block_scores[local];top=np.argsort(-score,kind='stable')[:10]
+            ranks.append(top);scores.append(score)
+            for candidate in np.union1d(random[condition],top):
+                selected.append((index*36+condition,candidate));keypoints.append(poses[local,candidate])
+    return dict(ids=np.asarray(selected),keys=np.asarray(keypoints),random=random,top=np.asarray(ranks),scores=np.asarray(scores))
 
 
 def initialize_ik(spec_path):
@@ -104,12 +107,27 @@ def run_object(args, model, plan, points, cfg, index, pool, signature):
             host, geometry = prepare_scene(scene, cfg.hand.xml_path, identity['object_id'],
                                            plan['tabletop_pose'][index], int(plan['pool_seed'][index, 0]),
                                            'scene_points' in model.cfg.condition_keys, args.table_half_width)
-            generated = generate(model, points[index], plan, index, geometry)
+            generated = generate(model, points[index], plan, index, geometry, args.sample_steps, args.condition_batch)
             evaluate_object = evaluate_tabletop
         else:
-            generated = generate(model, points[index], plan, index)
+            generated = generate(model, points[index], plan, index, sample_steps=args.sample_steps, condition_batch=args.condition_batch)
             host, *_ = _replay_host('floating', scene, cfg.hand.xml_path)
         native_model = host._model
+        if args.environment == 'tabletop':
+            import mujoco
+            from DexGrasp.envs.sharpa_control import EFFORT
+            actuator_joints = native_model.actuator_trnid[:, 0]
+            actuator_names = [native_model.joint(int(j)).name.removeprefix(host._cfg.hand_prefix) for j in actuator_joints]
+            caps = np.array([EFFORT[name] for name in actuator_names])
+            np.testing.assert_array_equal(native_model.actuator_forcerange, np.column_stack((-caps,caps)))
+            assert native_model.actuator_forcelimited.all() and not native_model.actuator_ctrllimited.any()
+            assert not int(native_model.opt.disableflags) & int(mujoco.mjtDisableBit.mjDSBL_GRAVITY)
+            np.testing.assert_allclose(native_model.opt.gravity, [0,0,-9.8], atol=0,rtol=0)
+            physics_actual = dict(gravity=native_model.opt.gravity.tolist(),disableflags=int(native_model.opt.disableflags),
+                timestep=float(native_model.opt.timestep),actuator_names=actuator_names,
+                actuator_forcerange=native_model.actuator_forcerange.tolist(),
+                all_torque_limited=True,position_control_overdrive=True,control_policy=CONTROL_POLICY)
+            (directory/'physics-actual.json').write_text(json.dumps(physics_actual,indent=2)+'\n')
         names = json.loads(args.hand.read_text())['joint_order']
         order = [names.index(native_model.joint(j).name.removeprefix(host._cfg.hand_prefix))
                  for j in range(native_model.njnt) if 7 <= native_model.jnt_qposadr[j] < 29]
@@ -149,18 +167,20 @@ def main():
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--environment', choices=('floating', 'tabletop'), default='floating')
     parser.add_argument('--table-half-width', type=float, default=.20, help='Scene-conditioned table patch half-width (m)')
+    parser.add_argument('--condition-batch', type=int, choices=(1,2,4), default=1)
+    parser.add_argument('--sample-steps', type=int, default=5)
     parser.add_argument('--shards', type=int, default=1)
     parser.add_argument('--shard', type=int, default=0)
     parser.add_argument('--objects', type=int, nargs='+', help='Optional subset of object indices')
     parser.add_argument('--ik-workers', type=int, default=8)
     parser.add_argument('--worlds', type=int, default=2560)
     args = parser.parse_args()
-    if (not 0 <= args.shard < args.shards or args.ik_workers < 1 or args.worlds < 1
+    if (args.sample_steps < 1 or not 0 <= args.shard < args.shards or args.ik_workers < 1 or args.worlds < 1
             or not 0 < args.table_half_width < float('inf')):
         parser.error('Invalid shard or worker capacity')
     physics_profile = require_mixed_warp()
     signature = {key: sha256(getattr(args, key)) for key in ('checkpoint', 'plan', 'hand', 'recipe')}
-    signature.update(schema='tiny-floating-gpu/v2', control_policy=CONTROL_POLICY, admission_policy=FINITE_CONTROLS,
+    signature.update(schema='tiny-floating-gpu/v2', sample_steps=args.sample_steps, condition_batch=args.condition_batch, control_policy=CONTROL_POLICY, admission_policy=FINITE_CONTROLS,
                      physics_profile=physics_profile, observations=sha256(args.assets/'observations.npz'))
     if args.environment == 'tabletop':
         signature.update(schema='tiny-tabletop-gpu/v2', table_half_width_m=args.table_half_width,

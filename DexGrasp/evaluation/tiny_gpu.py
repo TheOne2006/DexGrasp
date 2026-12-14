@@ -81,6 +81,20 @@ def initialize_ik(spec_path):
     _hand.spec['direction_condition'] = official_wrist_definition(_hand.spec)
 
 
+def solve_grasp_chunk(points, directions, order, pose):
+    """CPU process entry. The initialized hand is private to this pool worker."""
+    import time
+    from scipy.spatial.transform import Rotation
+    from .tiny_ik import solve_frame
+    start = time.monotonic()
+    world = Rotation.from_quat(pose[3:], scalar_first=True).as_matrix()
+    alignment = np.asarray(_hand.spec['official_from_grasp_rotation'])
+    rows = [solve_frame(k, _hand, d, order, pose, world, alignment, bounded=True)
+            for k, d in zip(points, directions, strict=True)]
+    controls, diagnostics = zip(*rows, strict=True)
+    return np.stack(controls), np.stack(diagnostics), start, time.monotonic()
+
+
 def solve_candidate(job):
     return solve_finite_candidate(job, _hand)
 

@@ -30,19 +30,21 @@ def grasp_geometry(direct_controls, pose, order, hand, ik_valid):
     pose = np.asarray(pose, dtype=np.float64)
     passed = np.asarray(ik_valid)
     order = np.asarray(order)
-    if (q.ndim != 3 or q.shape[1:] != (3, 29) or passed.shape != (len(q),)
+    if (q.ndim not in (2, 3) or q.shape[1:] not in ((3, 29), (29,)) or passed.shape != (len(q),)
             or passed.dtype.kind != "b" or order.dtype.kind not in "iu"
             or not np.array_equal(np.sort(order), np.arange(22))):
         raise ValueError("Expected direct [N,3,29], bool IK mask and native-to-spec permutation")
     if (pose.shape != (7,) or not np.isfinite(pose).all()
             or abs(np.linalg.norm(pose[3:])-1) >= 1e-4):
         raise ValueError("Expected world-from-object xyz + unit wxyz")
-    valid = passed & np.isfinite(q).all(axis=(1, 2))
-    valid &= (np.abs(np.linalg.norm(q[..., 3:7], axis=-1)-1) < 1e-4).all(axis=1)
+    # v1 checks all three frames. v2 supplies the actual grasp frame only.
+    frames = q[:, None] if q.ndim == 2 else q
+    valid = passed & np.isfinite(frames).all(axis=(1, 2))
+    valid &= (np.abs(np.linalg.norm(frames[..., 3:7], axis=-1)-1) < 1e-4).all(axis=1)
     fk = np.full((len(q), 21, 3), np.nan, np.float32)
     wrist = np.full((len(q), 3), np.nan, np.float32)
     if valid.any():
-        u = q[valid, 1]
+        u = q[valid] if q.ndim == 2 else q[valid, 1]
         obj = Rotation.from_quat(pose[3:], scalar_first=True).as_matrix()
         rot = Rotation.from_quat(u[:, 3:7], scalar_first=True).as_matrix()
         frame = obj.T @ rot @ np.asarray(hand.spec["official_from_grasp_rotation"])

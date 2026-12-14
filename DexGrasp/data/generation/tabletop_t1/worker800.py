@@ -14,6 +14,13 @@ from .records import checked_field, encode, fingerprint, groups, pose_lock, publ
 TRAIN_SOURCE = "5d53f62f0b7abc837accbf94cb07044938c64da7"
 
 
+T3_TRAIN_SOURCE = "5325ffe7c8b26aee5b024670feb0f9054bd502bd"
+T3_CHECKPOINTS = {
+    "490304d2a378453514405dbfb3b67d011365cc54ad6e769b2ad7d8d692ac7288": (5000, T3_TRAIN_SOURCE),
+    "6204ba97a1db6249b951de7d7b95527dcc48d8e974cf9900bd664315c1241e50": (10000, T3_TRAIN_SOURCE),
+}
+
+
 def read(path):
     return json.loads(Path(path).read_text())
 
@@ -28,10 +35,11 @@ def file_ref(ref):
 def checkpoint(receipt_path, expected_path):
     receipt = read(receipt_path)
     path = Path(expected_path).resolve(strict=True)
-    if (receipt.get("status") != "PASS" or receipt.get("step") != 10000 or
-            receipt.get("source") != TRAIN_SOURCE or path.name != "step_010000.pt" or
+    step, source = T3_CHECKPOINTS.get(receipt.get("sha256"), (10000, TRAIN_SOURCE))
+    if (receipt.get("status") != "PASS" or receipt.get("step") != step or
+            receipt.get("source") != source or path.name != f"step_{step:06d}.pt" or
             Path(receipt["checkpoint"]).resolve(strict=True) != path):
-        raise ValueError("Expected an accepted step 10000 Tabletop checkpoint")
+        raise ValueError("Expected an accepted Tabletop checkpoint")
     return file_ref(dict(path=str(path), sha256=receipt["sha256"])), receipt["sha256"]
 
 
@@ -42,13 +50,13 @@ def init_ik(path):
     initialize_ik(path)
 
 
-def load_t1(path, device):
+def load_t1(path, device, expected=(10000, TRAIN_SOURCE)):
     from DexGrasp.models.checkpoint import load_model
     from DexGrasp.models.registry import configure_execution
     from DexGrasp.evaluation.tiny_gpu import condition_keys
     model, state = load_model(path, device)
     c = model.cfg
-    if (state["step"] != 10000 or state["source"]["git_commit"] != TRAIN_SOURCE or model.method != "fm" or not c.optional_grasp_conditions or
+    if ((state["step"], state["source"]["git_commit"]) != expected or model.method != "fm" or not c.optional_grasp_conditions or
             tuple(c.state_shape) != (3,21,3) or c.coord_scale_m != .2 or
             set(condition_keys(c)) != {"object_points","scene_points","scene_mask","grasp_direction_cmd"}
             or not (c.use_scene and c.shared_scene_backbone and c.alternate_scene_attention)):
@@ -58,10 +66,10 @@ def load_t1(path, device):
 
 
 class Runtime:
-    def __init__(self, config, model_path, stack):
+    def __init__(self, config, model_path, stack, expected=(10000, TRAIN_SOURCE)):
         from omegaconf import OmegaConf
         from DexGrasp.geometry.hand import URDFHand
-        self.model = load_t1(model_path, "cuda")
+        self.model = load_t1(model_path, "cuda", expected)
         spec = file_ref(config["hand_spec"])
         self.hand = URDFHand(spec)
         if sha256(self.hand.urdf_path) != config["urdf_sha256"]:
@@ -119,15 +127,20 @@ def main(argv,control):
     commit = source_identity(config)
     model_path, model_sha = checkpoint(config["checkpoint_receipt"],config["checkpoint"])
     policy = config.get("selection_policy")
+    from .selection import POLICY
+    from .grasp_pipeline import POLICY as FAST_POLICY
+    from DexGrasp.models.tabletop_selector import EVALUATOR_SHA256, T2_SHA256
+    known_generator = model_sha == T2_SHA256 or model_sha in T3_CHECKPOINTS
     if policy is not None or config.get("evaluator") is not None:
-        from .selection import POLICY
-        from DexGrasp.models.tabletop_selector import EVALUATOR_SHA256, T2_SHA256
-        if policy != POLICY or model_sha != T2_SHA256 or config["evaluator"]["sha256"] != EVALUATOR_SHA256:
+        if policy not in (POLICY, FAST_POLICY) or not known_generator or config["evaluator"]["sha256"] != EVALUATOR_SHA256:
             raise ValueError("Invalid five-choice protocol, generator or evaluator")
-    else:
-        from DexGrasp.models.tabletop_selector import T2_SHA256
-        if model_sha == T2_SHA256:
-            raise ValueError("The T2 production checkpoint requires a five-choice policy")
+        parent = config.get("evaluator_parent", dict(path=str(model_path), sha256=model_sha))
+        if parent["sha256"] != T2_SHA256:
+            raise ValueError("Expected T2@10k as the evaluator backbone")
+        parent_path = file_ref(parent)
+    elif known_generator:
+        raise ValueError("This generator requires a five-choice policy")
+    expected = T3_CHECKPOINTS.get(model_sha, (10000, TRAIN_SOURCE))
     from DexGrasp.envs.runtime import inspect_runtime
     guarded = inspect_runtime(gpu=True)
     import torch
@@ -143,18 +156,20 @@ def main(argv,control):
     timing = dict(config_sha256=sha256(args.config), checkpoint_sha256=model_sha, source_commit=commit,
                   checkpoint=str(model_path), hand_spec=config["hand_spec"], hand_xml=config["hand_xml"],
                   urdf_sha256=config["urdf_sha256"], recipe=config["recipe"], plan_sha256=roster["plan_sha256"],
-                  bound_roster_sha256=sha256(plan_path), training_source=TRAIN_SOURCE,
+                  bound_roster_sha256=sha256(plan_path), training_source=expected[1],
                   control_policy="sharpa-squeeze-c/v1", ik_policy="finite-three-controls/v2",
                   physics_profile=guarded["environment_profile"], physics_versions=guarded["versions"],
                   lift_protocol="tabletop-squeeze-relative/v1", fixed_protocol="world-1mg-squeeze-relative/v1",
                   ramp_protocol="tabletop-squeeze-relative/v1")
     failures = 0
     with ExitStack() as stack:
-        runtime = Runtime(config,model_path,stack)
+        runtime = Runtime(config,model_path,stack,expected)
         if policy:
             from DexGrasp.models.tabletop_selector import TabletopSelector
-            runtime.selector = TabletopSelector(model_path, file_ref(config["evaluator"]), "cuda")
+            runtime.selector = TabletopSelector(parent_path, file_ref(config["evaluator"]), "cuda")
             timing.update(selection_policy=policy, evaluator_sha256=config["evaluator"]["sha256"])
+            if policy == FAST_POLICY:
+                timing.update(ik_policy="finite-grasp-control/v1", evaluator_parent_sha256=T2_SHA256)
         lines = stack.enter_context(args.tasks.open())
         for line in lines:
             if (args.config.parent / "DRAIN").exists(): break
@@ -222,7 +237,21 @@ def run800(runtime,task,output,timing,config,uuid,control):
                 cloud, _ = scene_inputs(task, pose, raw, geometry)
                 limit = stage_limits(config["execution"], torch.cuda.mem_get_info()[0])["init_candidates"]
                 return build_pose(runtime, path, raw, slots, cloud, limit)
-        choice, digest = seal_scene(base/"selection", choice_identity, poses, build)
+        from . import grasp_pipeline
+        bulk = None
+        if timing["selection_policy"] == grasp_pipeline.POLICY:
+            from .pipeline import joint_layout
+            from DexGrasp.envs.dexonomy.stages.gen_grasp_warp_resident import _make_refinement_host
+            def prepare(pose):
+                with bound_scene(task, pose) as (path, raw):
+                    cloud, _ = scene_inputs(task, pose, raw, geometry)
+                    host = _make_refinement_host(runtime.refine_config, path, mixed=True)
+                    names, order = joint_layout(runtime.hand, host)
+                    limit = stage_limits(config["execution"], torch.cuda.mem_get_info()[0])["init_candidates"]
+                    return cloud, raw["scene"][task["object_id"]]["pose"], names, order, limit
+            def bulk(missing):
+                return grasp_pipeline.build_many(runtime, missing, prepare)
+        choice, digest = seal_scene(base/"selection", choice_identity, poses, build, build_many=bulk)
         if choice["slots"] != 800 or choice["generated"] != 4000:
             raise ValueError("Incomplete Tabletop selection budget")
         timing = dict(timing, selection_sha256=digest)

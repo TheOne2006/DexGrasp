@@ -10,6 +10,7 @@ import subprocess
 import sys
 import uuid
 
+from DexGrasp.envs.sharpa_control import CONTROL_POLICY
 from .config import load_config, sha256
 from .records import atomic_json, encode, scene_key, scene_path
 from .recovery import SceneInputError
@@ -135,7 +136,7 @@ def generate(path, output=None, objects=None, evaluation_source=None):
     semantic = {k:v for k,v in cfg.items() if k not in ('execution','output','status')}
     checkout = Path(__file__).resolve().parents[4]
     git_sha = subprocess.check_output(['git','-C',str(checkout),'rev-parse','HEAD'],text=True).strip()
-    manifest = dict(git_sha=git_sha, schema='floating-generation/v2', config=semantic, scenes=scenes,
+    manifest = dict(git_sha=git_sha, control_policy=CONTROL_POLICY, schema='floating-generation/v2', config=semantic, scenes=scenes,
                     source_publication=source_index, implementation=package_identity())
     identity = hashlib.sha256(encode(manifest)).hexdigest()
     manifest['identity'] = identity

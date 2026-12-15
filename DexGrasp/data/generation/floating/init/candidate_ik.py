@@ -84,7 +84,8 @@ def _decode_admitted(job, *, policy=FINITE_CONTROLS):
     for index, (name, generated) in enumerate(zip(('pregrasp', 'grasp', 'squeeze'), keypoints, strict=True)):
         stage = row['stages'][name] = {}
         try:
-            pose = decode_keypoints(generated, _hand, direction, enforce_joint_limits=True)
+            pose = decode_keypoints(generated, _hand, direction,
+                                    enforce_joint_limits=name != "squeeze" or policy != FINITE_CONTROLS)
             stage.update({k: bool(pose[k]) for k in ('ik_success', 'optimizer_success', 'joint_limits_valid')})
             for field in ('reconstruction_error_m', 'palm_registration_error_m'):
                 value = float(pose[field])

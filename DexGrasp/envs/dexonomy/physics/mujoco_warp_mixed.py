@@ -84,6 +84,7 @@ def _prepare_carrier(hosts, *, timings=None):
         "body_parentid", "body_rootid", "body_weldid", "body_mocapid", "body_jntnum", "body_jntadr",
         "body_dofnum", "body_dofadr", "body_treeid", "jnt_type", "jnt_qposadr", "jnt_dofadr",
         "jnt_bodyid", "jnt_limited", "dof_bodyid", "dof_jntid", "dof_parentid", "dof_treeid", "dof_Madr",
+        "actuator_ctrllimited", "actuator_forcelimited", "actuator_forcerange",
         "actuator_trntype", "actuator_trnid", "actuator_dyntype", "actuator_gaintype", "actuator_biastype",
         "eq_type", "eq_obj1id", "eq_obj2id", "exclude_signature",
     )

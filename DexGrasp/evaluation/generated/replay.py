@@ -13,6 +13,7 @@ import time
 
 import mujoco
 import numpy as np
+from DexGrasp.envs.sharpa_control import CONTROL_POLICY
 
 from DexGrasp.artifacts import recorded_path, sha256 as digest
 from DexGrasp.envs.dexgraspbench import (
@@ -57,8 +58,7 @@ def replay_scene(job, larger_workspace=False, input_hashes=(), *, force_threads=
     exceptions = np.zeros_like(passed)
     messages = []
     saturated = np.zeros((len(groups), len(indices), 3), dtype=bool)
-    limited = model.actuator_ctrllimited.astype(bool)
-    assert not (model.opt.disableflags & int(mujoco.mjtDisableBit.mjDSBL_CLAMPCTRL))
+    # Report nominal position excursions even with overdrive enabled.
     lo, hi = model.actuator_ctrlrange.T
     for m, g in enumerate(groups):
         for col, idx in enumerate(indices):
@@ -68,7 +68,7 @@ def replay_scene(job, larger_workspace=False, input_hashes=(), *, force_threads=
                 continue
             q[:, 7:] = q[:, 7:][:, order]
             cmd = np.stack([sim._qpos2ctrl(frame) for frame in q])
-            saturated[m, col] = ((cmd[:,limited] < lo[limited]) | (cmd[:,limited] > hi[limited])).any(axis=1)
+            saturated[m, col] = ((cmd < lo) | (cmd > hi)).any(axis=1)
             replay.grasp_data.update(pregrasp_qpos=q[0], grasp_qpos=q[1], squeeze_qpos=q[2])
             try:
                 ok, _, _ = replay._eval_simulate_under_extforce()
@@ -110,6 +110,8 @@ def main():
     bench = workspace / 'reference/DexGraspBench'
     hand_xml = workspace / 'data/2026-11-13/simulation_assets/hand/sharpa_v2/right_kp.xml'
     ready = read(out/'ik/ready.json')
+    if ready.get('control_policy') != CONTROL_POLICY:
+        raise ValueError('Regenerate IK inputs with the current Sharpa control policy')
     protocol = read(bundle/'protocol.json')
     assert ready['plan_sha256'] == digest(bundle/'paired.npz') == protocol['suites']['paired']['sha256']
     from DexGrasp.envs.runtime import check_cpu_runtime
@@ -140,7 +142,7 @@ def main():
              'src/util/rot_util.py', 'config/task/eval.yaml']
     weights = list(map(int,args.weights.split(','))) if args.weights else [1]*args.lanes
     assert len(weights)==args.lanes and min(weights)>0
-    identity_data = dict(ik=digest(out/'ik/ready.json'), scenes=digest(bundle/'scenes.json'),
+    identity_data = dict(control_policy=CONTROL_POLICY, ik=digest(out/'ik/ready.json'), scenes=digest(bundle/'scenes.json'),
                          groups=groups, rows=len(rows), jobs=len(jobs), hand=digest(hand_xml),
                          mujoco=mujoco.__version__, numpy=np.__version__, bench_commit=subprocess.check_output(
                              ['git','-C',str(bench),'rev-parse','HEAD'],text=True).strip(),

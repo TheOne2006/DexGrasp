@@ -1,4 +1,4 @@
-"""Decode a frozen paired keypoint bundle without constraining the fingers."""
+"""Decode a frozen paired keypoint bundle with bounded approach and unconstrained squeeze."""
 import argparse
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor, as_completed
@@ -8,6 +8,7 @@ import multiprocessing as mp
 from pathlib import Path
 
 import numpy as np
+from DexGrasp.envs.sharpa_control import CONTROL_POLICY
 from scipy.spatial.transform import Rotation
 
 from DexGrasp.artifacts import recorded_path, sha256 as digest
@@ -65,7 +66,7 @@ def decode_block(job):
                     rot = Rotation.from_quat(pose[3:7], scalar_first=True).as_matrix() @ basis
                     rebuilt = hand.world_keypoints(rot, pose[:3] - center[idx], pose[7:])
                 else:
-                    result = decode_keypoints(target, hand, directions[idx])
+                    result = decode_keypoints(target, hand, directions[idx], enforce_joint_limits=stage != 2)
                     rebuilt = result['reconstructed_keypoints']
                     quat = Rotation.from_matrix(result['R'] @ basis.T).as_quat(scalar_first=True)
                     poses[i, stage] = np.r_[result['t'] + center[idx], quat, result['q']]
@@ -152,7 +153,7 @@ def main():
             np.savez(f, qpos=target[g], max_mm=errors[g], rows=rows, units=units,
                      lower=hand.lower, upper=hand.upper)
         tmp.replace(path)
-    save(out / 'ready.json', dict(groups=list(MODELS), aliases={'C1':'B2','C2':'A2'},
+    save(out / 'ready.json', dict(control_policy=CONTROL_POLICY, groups=list(MODELS), aliases={'C1':'B2','C2':'A2'},
          keypoint_sha256=source_hashes, plan_sha256=digest(plan_file), raw_gt_sha256=digest(gt_path),
          failures=dict(failures), input_bundle=str(root), output_sha256={g:digest(out/(g+'.npz')) for g in MODELS}))
     print('IK complete', flush=True)

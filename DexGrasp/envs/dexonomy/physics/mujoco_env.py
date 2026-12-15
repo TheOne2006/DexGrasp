@@ -120,6 +120,8 @@ class MuJoCo_BaseEnv:
         from DexGrasp.envs.dexonomy.physics.model_disk_cache import compile_cached
         self._model = (self._spec.compile() if debug_render or debug_view else
                        compile_cached(self._spec, hand_cfg, scene_cfg, sim_cfg))
+        from DexGrasp.envs.sharpa_control import configure_sharpa
+        configure_sharpa(self._model, self._cfg.hand_prefix)
         compile_finished = time.perf_counter()
         restore_upstream_actuator_damping(self._spec, self._model, self._cfg.physics_profile)
         self._data = mujoco.MjData(self._model)

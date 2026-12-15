@@ -7,6 +7,7 @@ from pathlib import Path
 import time
 
 from DexGrasp.data.generation.floating.init.stage_admission import FINITE_CONTROLS
+from DexGrasp.envs.sharpa_control import CONTROL_POLICY
 
 
 def load_request(path):
@@ -293,7 +294,7 @@ def evaluate(request, *, backend='cpu', batch_size=6, cpu_workers=None, result_c
                                  initializer=_cpu_worker_init) as pool:
             collect(pool.map(_evaluate_group, jobs))
     measured = sum(r['physical_success'] is not None for r in rows)
-    return dict(schema='dexgrasp-physics-result/v1', decoded_sha256=request['decoded_sha256'],
+    return dict(schema='dexgrasp-physics-result/v1', control_policy=CONTROL_POLICY, decoded_sha256=request['decoded_sha256'],
                 protocol=('tabletop-noslip0/v4' if request['protocol']=='tabletop' else 'floating-noslip0/v1'), backend=backend,
                 **({'selection_sha256': request['selection_sha256']} if 'selection_sha256' in request else {}),
                 control_source=request['control_source'], results=rows,

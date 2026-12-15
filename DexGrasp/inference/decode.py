@@ -20,7 +20,8 @@ def decode_stages(keypoints, hand, direction, depth_mesh, requested_depth, *, to
     stages = {}
     for name, points in zip(order, keypoints, strict=True):
         try:
-            decoded = decode_keypoints(points, hand, direction, tolerance_m=tolerance_m, max_nfev=max_nfev)
+            decoded = decode_keypoints(points, hand, direction, enforce_joint_limits=name != "squeeze",
+                                       tolerance_m=tolerance_m, max_nfev=max_nfev)
             fit = reconstruction_metrics(points, decoded['reconstructed_keypoints'])
             decoded.update(fit_5mm=fit['fit_success'], max_keypoint_error_mm=fit['max_keypoint_error_mm'])
             stages[name] = {k: v.tolist() if isinstance(v, np.ndarray) else v for k, v in decoded.items()}
@@ -103,7 +104,7 @@ def decode_file(samples, output, *, tolerance_m=0.003, max_nfev=100):
                     else:
                         row['requested_palm_gap_m'] = float(f['h'][i, 0])
                         try:
-                            decoded = decode_keypoints(keypoints, hand, f['d'][i],
+                            decoded = decode_keypoints(keypoints, hand, f['d'][i], enforce_joint_limits=True,
                                                        tolerance_m=tolerance_m, max_nfev=max_nfev)
                             gap = measure_palm_gap(*target, decoded['R'], decoded['t'], hand.spec['palm'])
                             row.update({k: v.tolist() if isinstance(v, np.ndarray) else v for k, v in decoded.items()})

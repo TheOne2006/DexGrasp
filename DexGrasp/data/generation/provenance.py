@@ -9,7 +9,7 @@ def runtime_files(root, *, worker=None):
     paths = {
         root / name for name in (
             "DexGrasp/__init__.py", "DexGrasp/data/__init__.py",
-            "DexGrasp/envs/__init__.py", "DexGrasp/envs/runtime.py", "config/__init__.py",
+            "DexGrasp/envs/__init__.py", "DexGrasp/envs/runtime.py", "DexGrasp/envs/sharpa_control.py", "config/__init__.py",
         )
     }
     for name in ("DexGrasp/data/generation", "DexGrasp/envs/dexonomy", "DexGrasp/envs/tabletop"):

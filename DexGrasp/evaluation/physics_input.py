@@ -6,6 +6,7 @@ require explicit pregrasp and squeeze controls. Object scale belongs to the scen
 import hashlib
 import json
 import numpy as np
+from DexGrasp.envs.sharpa_control import CONTROL_POLICY
 from pathlib import Path
 from DexGrasp.artifacts import sha256
 from DexGrasp.geometry.frames import STAGE_ORDER, world_hand_pose
@@ -79,7 +80,7 @@ def export_request(decoded, output, *, protocol, hand_xml, joint_names, scenes,
             else:
                 item['invalid_reason'] = 'missing_or_nonfinite_stage'
         candidates.append(item)
-    request = dict(schema='dexgrasp-physics/v1', protocol=protocol, frame='world', admission_policy=FINITE_CONTROLS,
+    request = dict(schema='dexgrasp-physics/v1', control_policy=CONTROL_POLICY, protocol=protocol, frame='world', admission_policy=FINITE_CONTROLS,
                    units=dict(length='m', angle='rad'), hand_xml=str(hand_xml),
                    hand_pose_frame='official_hand_root', frame_transforms=frame_transforms,
                    joint_names=list(joint_names), control_source=control_source,

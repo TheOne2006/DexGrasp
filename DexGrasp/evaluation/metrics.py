@@ -25,7 +25,7 @@ def decode_metrics(keypoints, hand, direction, *, threshold_m=0.005, max_nfev=10
     row = dict(finite_output=bool(np.isfinite(keypoints).all()), decoded=False,
                fit_success=False, direction_pass=False, physical_success=None)
     try:
-        decoded = decode_keypoints(keypoints, hand, direction, max_nfev=max_nfev)
+        decoded = decode_keypoints(keypoints, hand, direction, enforce_joint_limits=True, max_nfev=max_nfev)
         row.update(reconstruction_metrics(keypoints, decoded['reconstructed_keypoints'],
                                           threshold_m=threshold_m))
         row.update(decoded=True, q=decoded['q'].tolist(), R=decoded['R'].tolist(),

@@ -25,14 +25,16 @@ class FiniteControlsTest(unittest.TestCase):
                 'DexGrasp.geometry.inverse_kinematics.decode_keypoints', side_effect=poses) as solve:
             result, = candidate_ik.decode_batch(pool, ['one'], [self.keys], [self.d],
                                                 np.eye(3), np.zeros(3), admission_policy=policy)
-        self.assertTrue(all(call.kwargs['enforce_joint_limits'] for call in solve.call_args_list))
+        expected = [True, True, policy not in (None, FINITE_CONTROLS)] if poses else []
+        self.assertEqual([c.kwargs['enforce_joint_limits'] for c in solve.call_args_list], expected)
         return result[1:]
 
     def tiny(self, poses):
         with patch.object(tiny_ik, 'decode_keypoints', side_effect=poses) as solve:
             values = tiny_ik.solve_finite_candidate((self.keys, self.d, list(range(22)),
                                                      np.array([0, 0, 0, 1, 0, 0, 0])), self.hand)
-        self.assertTrue(all(call.kwargs['enforce_joint_limits'] for call in solve.call_args_list))
+        expected = [True, True, False] if poses else []
+        self.assertEqual([c.kwargs['enforce_joint_limits'] for c in solve.call_args_list], expected)
         return values
 
     def test_diagnostics_do_not_prevent_finite_controls(self):

@@ -99,6 +99,8 @@ def build_replay(backend, object_dir, scale, density, hand_xml, config, obj_pose
         friction_coef=config.task.miu_coef,
         has_floor_z0=False,
     )
+    from DexGrasp.envs.sharpa_control import configure_sharpa
+    configure_sharpa(replay.mj_ho.model, replay.mj_ho.hand_prefix)
     replay.configs = config
     replay.grasp_data = {"obj_pose": np.array(obj_pose, dtype=float)}
     return replay

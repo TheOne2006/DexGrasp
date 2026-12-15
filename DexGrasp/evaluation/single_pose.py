@@ -126,6 +126,8 @@ class PoseEvaluator:
         self.model.body_mass[self.object_id] *= ratio
         self.model.body_inertia[self.object_id] *= ratio
         mujoco.mj_setConst(self.model, self.data)
+        from DexGrasp.envs.sharpa_control import configure_sharpa
+        configure_sharpa(self.model)
         self.object_qadr = self.model.jnt_qposadr[self.model.joint('object_free').id]
         self.qadr = np.array([self.model.jnt_qposadr[self.model.joint(n).id] for n in hand.spec['joint_order']])
         self.ctrl = np.array([self.model.actuator(n+'_ctrl').id for n in hand.spec['joint_order']])

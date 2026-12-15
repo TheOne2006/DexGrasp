@@ -42,6 +42,7 @@ class ModelConfig:
     shared_scene_backbone: bool = False
     alternate_scene_attention: bool = False
     optional_grasp_conditions: bool = False
+    optional_environment: bool = False
 
     @property
     def block_order(self):
@@ -112,7 +113,9 @@ class ModelConfig:
         keys = ['object_points']
         if self.direction_adaln or self.geometry_bias:
             keys.append('grasp_direction_cmd')
-        if self.use_scene:
+        if self.optional_environment:
+            keys.append('scene_points')
+        elif self.use_scene:
             keys.extend(('scene_points', 'scene_mask'))
         if self.use_gap:
             keys.append(self.depth_key)
@@ -170,6 +173,8 @@ class ModelConfig:
             raise ValueError('shared_scene_backbone and alternate_scene_attention must be boolean')
         if (self.shared_scene_backbone or self.alternate_scene_attention) and not self.use_scene:
             raise ValueError('scene backbone and attention options require scene inputs')
+        if type(self.optional_environment) is not bool or (self.optional_environment and not self.shared_scene_backbone):
+            raise ValueError('optional_environment requires a shared scene backbone')
         if self.alternate_scene_attention and (
                 self.depth < 2 or any(step % 2 != layer % 2 for step, layer in enumerate(self.block_order))):
             raise ValueError('alternating scene attention requires a consistent even/odd block order')

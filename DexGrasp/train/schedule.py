@@ -24,5 +24,9 @@ def apply_learning_rate(optimizer, cfg, completed_steps):
     for name, branch, base in branches:
         rates[name] = learning_rate(cfg, completed_steps, base)
         for group in branch.param_groups:
-            group['lr'] = rates[name]
+            if group.get('lr_key') == 'scene_lr':
+                rates['scene'] = learning_rate(cfg, completed_steps, cfg['scene_lr'])
+                group['lr'] = rates['scene']
+            else:
+                group['lr'] = rates[name]
     return rates

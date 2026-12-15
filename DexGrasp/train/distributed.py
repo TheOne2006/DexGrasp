@@ -117,7 +117,10 @@ def run(cfg, *, resume=None, stop_after=None, fork_from=None, resize_from=None, 
         if rank == 0:
             try:
                 scale = cfg['model'].get('coord_scale_m', 0.2)
-                if cfg.get('dataset_format') in ('packed', 'packed_v2'):
+                if cfg.get('clutter_cache'):
+                    from DexGrasp.data.clutter_cache import verified_clutter_identity
+                    identity_box[0] = verified_clutter_identity(cfg)
+                elif cfg.get('dataset_format') in ('packed', 'packed_v2'):
                     from DexGrasp.data.formal_corpus import verified_packed_identity
                     identity_box[0] = verified_packed_identity(cfg['dataset_root'], scale,
                         paired=cfg['dataset_format'] == 'packed_v2', official_test_root=cfg.get('official_test_root'))
@@ -257,11 +260,16 @@ def run(cfg, *, resume=None, stop_after=None, fork_from=None, resize_from=None, 
         losses = torch.zeros((), device=device); segment_count = 0
         window_norm_max = torch.zeros((), device=device)
         mode_counts = torch.zeros(4, dtype=torch.long, device=device) if getattr(mc, 'optional_grasp_conditions', False) else None
-        log = (run_dir/'metrics.jsonl').open('a') if rank == 0 else None
+        scene_modes = torch.zeros(8, dtype=torch.long, device=device) if cfg.get('clutter_cache') else None
+        from DexGrasp.train.update_audit import UpdateAudit, VerifiedLog
+        verify_log = bool(cfg.get('clutter_cache'))
+        log = None
+        if rank == 0:
+            path = run_dir/'metrics.jsonl'
+            log = VerifiedLog(path) if verify_log else path.open('a')
         audit = None
         if cfg.get('all_rank_update_audit'):
-            from DexGrasp.train.update_audit import UpdateAudit
-            audit = UpdateAudit(run_dir, rank, start, log_every, device)
+            audit = UpdateAudit(run_dir, rank, start, log_every, device, verify_log=verify_log)
         try:
             for step in range(start+1, cfg['max_steps']+1):
                 if cfg.get('cudagraph_blocks'):
@@ -279,6 +287,9 @@ def run(cfg, *, resume=None, stop_after=None, fork_from=None, resize_from=None, 
                         modes = draw_grasp_modes(batch['keypoints_gt'], cfg.get('grasp_condition_sampling', 'legacy'))
                         batch['condition']['grasp_condition_mode'] = modes
                         mode_counts += (modes[:, None] == torch.arange(4, device=device)).sum(0)
+                        if scene_modes is not None:
+                            combinations = modes + 4*batch['condition']['scene_visible'].long()
+                            scene_modes += (combinations[:, None] == torch.arange(8, device=device)).sum(0)
                     sync = nullcontext() if micro == cfg['accumulation']-1 else ddp.no_sync()
                     with sync:
                         with autocast(cfg, device):
@@ -337,6 +348,8 @@ def run(cfg, *, resume=None, stop_after=None, fork_from=None, resize_from=None, 
                         raise FloatingPointError('nonfinite distributed training loss')
                     if mode_counts is not None:
                         dist.all_reduce(mode_counts)
+                    if scene_modes is not None:
+                        dist.all_reduce(scene_modes)
                     if log is not None:
                         record = dict(step=step, loss=mean_loss, loss_window_steps=segment_count, lr=learning_rates['adamw'], learning_rates=learning_rates,
                                       grad_norm=float(norm), grad_norm_window_max=float(window_norm_max), seconds=now-start_clock,
@@ -349,15 +362,24 @@ def run(cfg, *, resume=None, stop_after=None, fork_from=None, resize_from=None, 
                         if mode_counts is not None:
                             record['grasp_mode_counts'] = mode_counts.tolist()
                             record['grasp_condition_sampling'] = cfg.get('grasp_condition_sampling', 'legacy')
+                        if scene_modes is not None:
+                            record['scene_mode_counts'] = scene_modes.tolist()
                         log.write(json.dumps(record, allow_nan=False)+'\n'); log.flush()
+                    if scene_modes is not None:
+                        scene_modes.zero_()
                     if mode_counts is not None:
                         mode_counts.zero_()
                     losses.zero_(); segment_count = 0; segment_clock = time.monotonic()
                     window_norm_max.zero_()
                 if checkpoint_due:
+                    if verify_log:
+                        if audit is not None:
+                            audit.log.verify()
+                        if log is not None:
+                            log.verify()
                     states = [None]*world
                     dist.all_gather_object(states, rng_state())
-                    if step == stop_after or (audit is not None and step == cfg['max_steps']):
+                    if step == stop_after or (audit is not None and (step == cfg['max_steps'] or cfg.get('clutter_cache'))):
                         checks = [None]*world
                         dist.all_gather_object(checks, dict(rank=rank, digest=state_digest(model),
                             peak_allocated_GiB=torch.cuda.max_memory_allocated()/2**30,
@@ -366,6 +388,8 @@ def run(cfg, *, resume=None, stop_after=None, fork_from=None, resize_from=None, 
                             raise RuntimeError('DDP ranks disagree on trained model or BN buffers')
                         if rank == 0:
                             (run_dir/'rank_consistency.json').write_text(json.dumps(checks, indent=2)+'\n')
+                            if cfg.get('clutter_cache'):
+                                (run_dir/f'ranks_{step:06d}.json').write_text(json.dumps(checks, indent=2)+'\n')
                     if rank == 0:
                         state = dict(schema=mc.checkpoint_schema, method='fm', step=step, config=cfg,
                                      model_config=asdict(mc), model=model.state_dict(), optimizer=optimizer.state_dict(),

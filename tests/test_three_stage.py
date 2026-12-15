@@ -430,6 +430,16 @@ class PairedDataTests(unittest.TestCase):
         sample = ds[0]
         np.testing.assert_allclose(sample['condition']['scene_points'], (scene[0] - center)/.2)
         np.testing.assert_array_equal(sample['condition']['scene_mask'], mask[0])
+        options = dict(condition_keys=('object_points', 'scene_points'), environment_only=True)
+        env = ThreeStageDataset(self.root, 'train', .2, **options)
+        env_fast = ThreeStageDataset(self.root, 'train', .2, **options, training_only=True, batched_tensors=True)
+        expected = (scene[0, mask[0] == 0][:1024] - center) / .2
+        np.testing.assert_array_equal(env[0]['condition']['scene_points'], expected)
+        batch_env = env_fast.__getitems__([1, 0, 1])['condition']
+        self.assertNotIn('scene_mask', batch_env)
+        np.testing.assert_array_equal(batch_env['scene_points'], np.stack([expected] * 3))
+        env.close()
+        env_fast.close()
         fast = ThreeStageDataset(self.root, 'train', .2, condition_keys=keys, training_only=True, batched_tensors=True)
         batch = fast.__getitems__([1, 0, 1])
         for key in keys:

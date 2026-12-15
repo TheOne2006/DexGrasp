@@ -50,7 +50,8 @@ def generate(checkpoint, dataset_root, output, *, split='test', steps=None, cand
     dataset_type = hdf5_dataset(dataset_format)
     # Evaluation also exports direction and depth labels for unconditioned ablations.
     keys = tuple(dict.fromkeys((*dataset_type.default_conditions, *model.cfg.condition_keys)))
-    dataset = dataset_type(dataset_root, split, model.cfg.coord_scale_m, condition_keys=keys)
+    dataset = dataset_type(dataset_root, split, model.cfg.coord_scale_m, condition_keys=keys,
+                           environment_only=getattr(model.cfg, 'optional_environment', False))
     depth_key = dataset.depth_key
     use_depth = depth_key in model.cfg.condition_keys
     loader = DataLoader(dataset, batch_size=batch_size, shuffle=False,

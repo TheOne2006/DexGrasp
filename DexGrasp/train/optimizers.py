@@ -57,5 +57,15 @@ def make_optimizer(model, cfg, *, fused=False):
         return MuonAdamW(model, cfg, fused=fused)
     if cfg['optimizer'] != 'adamw':
         raise ValueError('unknown optimizer')
+    if 'scene_lr' in cfg:
+        fresh = {id(p) for block in model.blocks if len(block.cross)==2
+                 for module in (block.cross[1], block.context_norms[1], block.norms[2],
+                                block.modulations[2], block.biases[1])
+                 for p in module.parameters()}
+        groups = [dict(params=[p for p in model.parameters() if p.requires_grad and (id(p) in fresh)==new],
+                       lr=cfg[key], lr_key=key) for new,key in ((False,'lr'), (True,'scene_lr'))]
+        if not all(group['params'] for group in groups):
+            raise ValueError('expected inherited and new scene parameters')
+        return torch.optim.AdamW(groups, lr=cfg['lr'], weight_decay=cfg['weight_decay'], fused=fused)
     return torch.optim.AdamW((p for p in model.parameters() if p.requires_grad),
                              lr=cfg['lr'], weight_decay=cfg['weight_decay'], fused=fused)

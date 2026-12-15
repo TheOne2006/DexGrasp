@@ -91,7 +91,7 @@ def load_config(path, *, execution_profile=None, run_dir=None, checkpoint_dir=No
     allowed = set(DEFAULT_RUN) | execution_flags | {
         'grasp_condition_sampling', 'lr_horizon_steps', 'projection_recipe', 'sparse_decoder_output_range', 'joint_kv_group',
         'activation_memory_budget', 'checkpoint_dir', 'checkpoint_transformer_blocks',
-        'cuda_prefetch', 'cudagraph_blocks',
+        'cuda_prefetch', 'cudagraph_blocks', 'clutter_cache', 'scene_dropout', 'scene_lr',
         'data_audit', 'dataset_root', 'ddp_bucket_mb', 'hand_spec', 'initial_checkpoint',
         'loss_scale', 'model', 'observation_geometry', 'official_test_root', 'retain_steps',
         'reuse_block_condition', 'run_dir', 'teacher_checkpoint', 'voxel_backend',
@@ -99,6 +99,17 @@ def load_config(path, *, execution_profile=None, run_dir=None, checkpoint_dir=No
     if set(raw) - allowed:
         raise ValueError(f'unknown config keys: {sorted(set(raw) - allowed)}')
     cfg = {**DEFAULT_RUN, **raw}
+    if 'scene_lr' in cfg and not (cfg.get('model', {}).get('optional_environment')
+            and cfg['optimizer'] == 'adamw' and math.isfinite(cfg['scene_lr']) and cfg['scene_lr'] > 0):
+        raise ValueError('scene_lr requires optional environment branches and AdamW')
+    if 'clutter_cache' in cfg or 'scene_dropout' in cfg:
+        if not (cfg.get('clutter_cache') and 0 < cfg.get('scene_dropout', 0) < 1
+                and cfg['dataset_format'] == 'data_v2' and cfg['data_loading'] == 'host_cache'
+                and cfg['model'].get('optional_environment') and cfg['model'].get('optional_grasp_conditions')
+                and cfg['model'].get('tokens') == 128 and cfg['model'].get('voxel_size_m') == 0.005
+                and cfg.get('voxel_backend') == 'spconv_stencil' and cfg.get('pack_spatial_layout')):
+            raise ValueError('Clutter cache requires the joint 5 mm AL3 scene model and scene dropout')
+        cfg['clutter_cache'] = str((path.parent/cfg['clutter_cache']).resolve())
     if 'grasp_condition_sampling' in cfg:
         if cfg['grasp_condition_sampling'] not in ('legacy', 'uniform'):
             raise ValueError('unknown grasp condition sampling policy')

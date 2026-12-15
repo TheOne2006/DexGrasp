@@ -2,6 +2,18 @@
 
 [模型索引](README.md)按设计日期归档，以下记录按训练批次区分。日期取启动时的北京时间。配方保存在 Git，原始指标和权重分别由团队工作区的 `../outputs/`、`../checkpoints/` 提供。下文的相对路径从仓库根目录解析。
 
+## 2026-12-13 · Clutter AL3 八卡场景微调
+
+[Clutter AL3](2026-12-13/clutter-al3.md) 从 Floating S12 AL3 累计 300K 步的永久权重迁移。使用 [100K 配方](../../config/train/formal/Clutter_AL3_8gpu_100k.json)，Clutter 5M train 的 5,140,229 行，八张 RTX 5090，每卡 800，累积 1，全局 6,400。每个微批随机选 160 行关闭环境，方向和参考 H₃₂ 独立各以 50% 概率提供。
+
+正式运行位于 [clutter_al3_8gpu_100k](../../../outputs/2026-12-13/clutter_al3_8gpu_100k/README.md)。[短测对照](../../../outputs/2026-12-13/clutter_al3_8gpu_100k/benchmarks.json)保留批量探索和首轮 720 明细缺失记录。每 5,000 步独立保存[模型与恢复状态](../../../checkpoints/2026-12-13/clutter_al3_8gpu_100k/weights/)。抓取验证以每目标 12 次的原始抽样预算、完整取出与六向加载为准。
+
+## 2026-12-12 · Tabletop J2 1024 初始化
+
+[Tabletop J2 1024](2026-12-12/tabletop-j2.md) 由 Floating S12 J2 完整条件 200K 加掩码 70K 的永久权重迁移。初始化文件为 `../checkpoints/2026-12-12/tabletop_j2_270k_init/step_000000.pt`，见 [SHA-256](../../config/pretrained/tabletop_j2_270k_init.sha256)。尚未训练 Tabletop。
+
+在 8 个训练物体上做 CPU FP32 诊断。原有 498 个状态项全部继承，四种方向与参考 H₃₂ 条件组合关闭环境后，同噪声 20 步 Euler 的最大三维关键点偏差为 0 mm。加入纯环境点后，单步速度相对 L₂ 差异为 5.81%，四个场景输出投影梯度均非零。详见 `../outputs/2026-12-12/tabletop_j2_270k_init/verified.json`。未评测物理抓取。
+
 ## 2026-12-11 · Floating S12 AL3 200K
 
 **Floating 完整条件预训练冻结在 AL3 第 200,000 步。** [正式配方](../../config/train/formal/Final_floating.json)沿用 [A1 Middle Pair](2026-11-27/A1_middle_pair.md) 三帧 FM，输入点云、方向和参考 H₃₂。训练使用 G7 与 F1–F5 合并的 S12 train 共 14,458,523 条。四张 RTX 5090 每卡 1,200，累积 1，全局 batch 4,800，累计消费 960,000,000 条。每 5,000 步保存独立权重。[SHA-256](../../config/pretrained/floating_al3_200k.sha256)

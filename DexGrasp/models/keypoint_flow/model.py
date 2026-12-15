@@ -45,14 +45,19 @@ class KeypointModel(nn.Module):
 
     @torch.no_grad()
     def cache_condition_indices(self, condition):
-        for prefix in (('object', 'scene') if self.cfg.use_scene else ('object',)):
-            cache_fps_indices(condition, prefix, self.cfg.tokens)
+        cache_fps_indices(condition, 'object', self.cfg.tokens)
+        if self.cfg.use_scene and ('scene_points' in condition or not self.cfg.optional_environment):
+            cache_fps_indices(condition, 'scene', self.cfg.tokens)
 
     def encode(self, condition, *, cache_kv=False):
         if cache_kv and (self.training or torch.is_grad_enabled()):
             raise ValueError('K/V caching is inference-only; call eval() under no_grad')
         cached_voxels = 'voxel_coordinates' in condition
         required = set(self.cfg.condition_keys)
+        if self.cfg.optional_environment:
+            required.discard('scene_points')
+            if 'scene_mask' in condition:
+                raise ValueError('optional environment expects pure environment points without a scene_mask')
         if cached_voxels:
             if self.cfg.use_scene and not self.cfg.shared_scene_backbone:
                 raise ValueError('joint cached voxels require a shared scene backbone')
@@ -68,8 +73,8 @@ class KeypointModel(nn.Module):
             obj = condition['object_points']
             if obj.shape != (b, 1024, 3):
                 raise ValueError('invalid object dimensions')
-            if self.cfg.use_scene:
-                scene, mask = scene_inputs(condition, b)
+            if self.cfg.use_scene and 'scene_points' in condition:
+                scene, mask = scene_inputs(condition, b, environment_only=self.cfg.optional_environment)
         for key in self.cfg.condition_keys:
             if key in condition and key not in ('scene_points','scene_mask'):
                 self.check_values(torch.isfinite(condition[key]).all(), 'conditions must be finite')
@@ -108,12 +113,15 @@ class KeypointModel(nn.Module):
             self.check_values((norm>1e-8).all(),'grasp direction must be nonzero')
             direction = direction / norm
         if cached_voxels:
+            counts = (1, 2) if self.cfg.optional_environment else (1 + int(self.cfg.use_scene),)
+            if condition['token_centers'].shape[1] not in {n * self.cfg.tokens for n in counts}:
+                raise ValueError('cached token count does not match the geometry branches')
             geometry, positions = self.object_encoder.encode_voxels(condition)
             tokens, centers = geometry.split(self.cfg.tokens, 1), positions.split(self.cfg.tokens, 1)
         else:
             object_options = {'indices': condition['object_fps_indices']} if 'object_fps_indices' in condition else {}
             object_mask = torch.ones_like(obj[..., 0])
-            if self.cfg.shared_scene_backbone:
+            if self.cfg.shared_scene_backbone and 'scene_points' in condition:
                 combined_tokens, combined_centers = self.object_encoder(
                     obj, object_mask, scene_points=scene, scene_mask=mask,
                     scene_indices=condition.get('scene_fps_indices'), **object_options)
@@ -131,7 +139,12 @@ class KeypointModel(nn.Module):
         direction_embedding = self.direction_embedding(direction) if self.cfg.direction_adaln else None
         if depth_visible is not None:
             gap_embedding = gap_embedding * depth_visible[:, None]
-        return EncodedCondition(tokens, centers, gap_embedding, direction, kv, direction_embedding, direction_visible)
+        scene_visible = condition.get('scene_visible')
+        if scene_visible is not None and not (cached_voxels and self.cfg.optional_environment
+                and len(tokens) == 2 and scene_visible.shape == (b,) and scene_visible.dtype == torch.bool):
+            raise ValueError('per-row scene dropout requires paired cached geometry and a boolean mask')
+        return EncodedCondition(tokens, centers, gap_embedding, direction, kv, direction_embedding,
+                                direction_visible, scene_visible)
 
     def features(self, state, time_start, condition, time_end=None, *, all_loops=False):
         if state.shape != (len(state), *self.cfg.state_shape) or time_start.shape != (len(state),):
@@ -171,21 +184,24 @@ class KeypointModel(nn.Module):
                     and condition.kv is None):
                 if i not in shared:
                     prepared = (tuple(block.attention_bias(j, geometry, condition.direction_visible)
-                                      for j in range(len(block.biases)))
+                                      for j in range(min(len(block.biases), len(geometry))))
                                 if self.reuse_block_condition == 'kv_bias' and block.biases else None)
                     shared[i] = block.prepare_kv(condition.tokens) if kv is None else kv, prepared
                 kv, bias = shared[i]
             if (depth < self.checkpoint_transformer_blocks and self.training and torch.is_grad_enabled()
                     and condition.kv is None):
                 return recompute_block(block, hidden, global_condition, condition.tokens, geometry,
-                                       condition.gap_embedding, condition.direction_embedding, condition.direction_visible, kv, bias)
+                                       condition.gap_embedding, condition.direction_embedding, condition.direction_visible,
+                                       kv, bias, condition.scene_visible)
             if self.training and self.pack_saved_activations and torch.is_grad_enabled():
                 from ..backends.saved_activation import packed_saved_activations
                 with packed_saved_activations():
                     return block(hidden, global_condition, condition.tokens, geometry, kv,
-                                 condition.gap_embedding, condition.direction_embedding, condition.direction_visible, bias)
+                                 condition.gap_embedding, condition.direction_embedding, condition.direction_visible,
+                                 bias, condition.scene_visible)
             return block(hidden, global_condition, condition.tokens, geometry,
-                         kv, condition.gap_embedding, condition.direction_embedding, condition.direction_visible, bias)
+                         kv, condition.gap_embedding, condition.direction_embedding, condition.direction_visible,
+                         bias, condition.scene_visible)
 
         order = self.cfg.block_order
         intermediate = []

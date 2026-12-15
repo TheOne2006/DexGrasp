@@ -39,3 +39,11 @@
 ## 2026-12-09
 
 - [Floating 全量 200k 接续 · 可选腕轴与参考深度](2026-12-09/floating-masked.md)
+
+## 2026-12-12
+
+- [Tabletop J2 1024 · 可选纯环境点云与 Floating 权重迁移](2026-12-12/tabletop-j2.md)
+
+## 2026-12-13
+
+- [Clutter AL3 · 场景逐样本开关与三帧联合微调](2026-12-13/clutter-al3.md)

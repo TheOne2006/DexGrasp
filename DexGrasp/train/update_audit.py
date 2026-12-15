@@ -1,16 +1,61 @@
 """Batch AdamW update checks at logging boundaries without syncing each counter per step."""
 import json
 import math
+import os
 
 import torch
 
 
+class VerifiedLog:
+    """Use explicit write offsets and verify the persisted stream at each checkpoint.
+
+    A shared filesystem can lose an append even after a successful flush. Retain
+    the actual emitted bytes so that recovery never invents a missing observation.
+    """
+    def __init__(self, path):
+        self.path = path
+        self.expected = bytearray(path.read_bytes() if path.exists() else b'')
+        self._open()
+
+    def _open(self):
+        self.file = self.path.open('r+b' if self.path.exists() else 'xb')
+        self.file.seek(len(self.expected))
+
+    def write(self, text):
+        payload = text.encode()
+        self.file.write(payload)
+        self.expected.extend(payload)
+
+    def flush(self):
+        self.file.flush()
+
+    def verify(self):
+        self.file.flush()
+        os.fsync(self.file.fileno())
+        self.file.close()
+        if self.path.read_bytes() != self.expected:
+            tmp = self.path.with_suffix('.repair')
+            with tmp.open('wb') as stream:
+                stream.write(self.expected)
+                stream.flush()
+                os.fsync(stream.fileno())
+            if tmp.read_bytes() != self.expected:
+                raise IOError(f'log verification failed for {self.path}')
+            os.replace(tmp, self.path)
+            print(f'Restored {self.path.name} from original log bytes', flush=True)
+        self._open()
+
+    def close(self):
+        self.file.close()
+
+
 class UpdateAudit:
-    def __init__(self, run_dir, rank, start, window, device):
+    def __init__(self, run_dir, rank, start, window, device, *, verify_log=False):
         self.run_dir = run_dir
         self.rank = rank
         filename = 'update_audit.jsonl' if rank == 0 else f'update_audit.rank{rank}.jsonl'
-        self.log = (run_dir / filename).open('a')
+        path = run_dir / filename
+        self.log = VerifiedLog(path) if verify_log else path.open('a')
         self.values = torch.empty((window, 3), device=device, dtype=torch.float32)
         self.counter = None
         self.previous = start

@@ -18,7 +18,8 @@ class ObservationGeometry:
         coordinates, features, centers, token_rows, sizes = [], [], [], [], []
         observation_ids = (np.arange(len(clouds['object_points'])) if observation_ids is None
                            else observation_ids)
-        prefixes = ('object', 'scene') if cfg.use_scene else ('object',)
+        use_scene = cfg.use_scene and ('scene_points' in clouds or not cfg.optional_environment)
+        prefixes = ('object', 'scene') if use_scene else ('object',)
         fps = farthest_point_indices
         if fps_backend == 'triton':
             from DexGrasp.models.backends.fps_triton import farthest_point_indices_triton
@@ -31,8 +32,8 @@ class ObservationGeometry:
             obj = raw['object_points']
             if obj.shape[1:] != (1024, 3) or not torch.isfinite(obj).all():
                 raise ValueError('invalid object points in observation cache')
-            if cfg.use_scene:
-                scene_inputs(raw, len(obj))
+            if use_scene:
+                _, scene_mask = scene_inputs(raw, len(obj), environment_only=cfg.optional_environment)
             indices = {p: fps(raw[p+'_points'], cfg.tokens) for p in prefixes}
             if mode == 'fps':
                 for p, ids in indices.items():
@@ -41,8 +42,8 @@ class ObservationGeometry:
                 points = torch.cat([raw[p+'_points'] for p in prefixes], dim=1)
                 mask = torch.ones_like(obj[..., 0])
                 selected = indices['object']
-                if cfg.use_scene:
-                    mask = torch.cat((mask, raw['scene_mask']), 1)
+                if use_scene:
+                    mask = torch.cat((mask, scene_mask), 1)
                     selected = torch.cat((selected, indices['scene'] + obj.shape[1]), 1)
                 batch = torch.arange(len(obj), device=device)[:, None].expand_as(mask)
                 coords = torch.cat((batch[..., None], points.float() / (cfg.voxel_size_m/cfg.coord_scale_m)), -1)

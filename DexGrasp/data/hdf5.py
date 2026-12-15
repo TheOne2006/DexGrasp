@@ -30,6 +30,12 @@ def validate_scene_mask(mask):
         raise ValueError('scene_mask must be uint8 with 512 target points per observation')
 
 
+def environment_points(scene, mask):
+    """Select 1024 non-target points in stored order from each legacy Tabletop scene."""
+    validate_scene_mask(mask)
+    return scene[mask == 0].reshape(*mask.shape[:-1], 1536, 3)[..., :1024, :].copy()
+
+
 def validate_observation(obs):
     for key in ('object_points', 'scene_points'):
         x = np.asarray(obs[key])
@@ -70,13 +76,16 @@ class GraspDataset(Dataset):
     default_conditions = ('object_points', 'scene_points', 'scene_mask', 'palm_gap', 'grasp_direction_cmd')
 
     def __init__(self, root, split, coord_scale_m, *, observation_cache_size=64, max_open_shards=8,
-                 condition_keys=None, training_only=False, batched_tensors=False):
+                 condition_keys=None, training_only=False, batched_tensors=False, environment_only=False):
         self.root, self.split = Path(root).resolve(), split
         self.training_only = training_only
         self.batched_tensors = batched_tensors
         if batched_tensors and not training_only:
             raise ValueError('batched_tensors is for training-only rows')
         self.condition_keys = self.default_conditions if condition_keys is None else tuple(condition_keys)
+        self.environment_only = environment_only
+        if environment_only and ('scene_points' not in self.condition_keys or 'scene_mask' in self.condition_keys):
+            raise ValueError('environment-only inputs require scene_points without scene_mask')
         if ('object_points' not in self.condition_keys
                 or set(self.condition_keys) - set(self.default_conditions + self.optional_conditions)):
             raise ValueError('invalid dataset condition keys')
@@ -171,8 +180,12 @@ class GraspDataset(Dataset):
     def __getitem__(self, index):
         obs, grasp = self.raw(index)
         center = obs['object_points'].mean(0, dtype=np.float64).astype(np.float32)
-        condition = {k: torch.from_numpy((obs[k] - center) / self.scale)
-                     for k in ('object_points', 'scene_points') if k in self.condition_keys}
+        condition = {'object_points': torch.from_numpy((obs['object_points'] - center) / self.scale)}
+        if 'scene_points' in self.condition_keys:
+            scene = obs['scene_points']
+            if self.environment_only:
+                scene = environment_points(scene, obs['scene_mask'])
+            condition['scene_points'] = torch.from_numpy((scene - center) / self.scale)
         if 'scene_mask' in self.condition_keys:
             condition['scene_mask'] = torch.from_numpy(obs['scene_mask'].astype(bool))
         if self.depth_key in self.condition_keys:
@@ -211,7 +224,10 @@ class GraspDataset(Dataset):
             centers = points.mean(1, dtype=np.float64).astype(np.float32)
             clouds = {'object_points': (points-centers[:, None])/self.scale}
             if 'scene_points' in self.condition_keys:
-                clouds['scene_points'] = (f['observations/scene_points'][obs_unique]-centers[:, None])/self.scale
+                scene = f['observations/scene_points'][obs_unique]
+                if self.environment_only:
+                    scene = environment_points(scene, f['observations/scene_mask'][obs_unique])
+                clouds['scene_points'] = (scene-centers[:, None])/self.scale
             if 'scene_mask' in self.condition_keys:
                 mask = f['observations/scene_mask'][obs_unique]
                 validate_scene_mask(mask)

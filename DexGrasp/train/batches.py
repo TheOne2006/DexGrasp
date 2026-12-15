@@ -82,22 +82,27 @@ def training_collate(samples):
 
 def streaming_loader(cfg, model, world, rank, start, stop, *, start_sample=None):
     dataset_format = cfg.get('dataset_format', 'data_v1')
-    if dataset_format in ('data_v1', 'data_v2'):
+    if start_sample is None:
+        start_sample = start*cfg['accumulation']*world*cfg['batch_size']
+    if cfg.get('clutter_cache'):
+        from DexGrasp.data.clutter_cache import ClutterTrainingDataset
+        dataset = ClutterTrainingDataset(cfg, rank, world, start_sample)
+    elif dataset_format in ('data_v1', 'data_v2'):
         dataset = hdf5_dataset(dataset_format)(cfg['dataset_root'], 'train', model.cfg.coord_scale_m,
                                observation_cache_size=cfg['observation_cache_size'],
-                               max_open_shards=cfg['max_open_shards'], condition_keys=model.cfg.condition_keys, training_only=True, batched_tensors=True)
+                               max_open_shards=cfg['max_open_shards'], condition_keys=model.cfg.condition_keys,
+                               environment_only=getattr(model.cfg, 'optional_environment', False),
+                               training_only=True, batched_tensors=True)
     else:
         from DexGrasp.data.packed import PackedTrainingDataset
         from DexGrasp.data.object_corpus import ObjectCorpusDataset
         factory = PackedTrainingDataset if cfg['dataset_format'] in ('packed', 'packed_v2') else ObjectCorpusDataset
         dataset = factory(cfg['dataset_root'], 'train', model.cfg.coord_scale_m, condition_keys=model.cfg.condition_keys)
-    if cfg.get('data_loading') == 'host_cache':
+    if cfg.get('data_loading') == 'host_cache' and not cfg.get('clutter_cache'):
         dataset = HostTrainingDataset(dataset)
-    if cfg.get('observation_geometry', 'online') != 'online':
+    if cfg.get('observation_geometry', 'online') != 'online' and not cfg.get('clutter_cache'):
         from DexGrasp.data.observation_geometry import GeometryTrainingDataset
         dataset = GeometryTrainingDataset(dataset, model, cfg)
-    if start_sample is None:
-        start_sample = start*cfg['accumulation']*world*cfg['batch_size']
     stream = GlobalBatchStream(len(dataset), cfg['batch_size'], world, rank, cfg['seed'], start_sample=start_sample)
     sampler = StreamBatchSampler(stream, 0, (stop-start)*cfg['accumulation'])
     options = dict(num_workers=cfg['num_workers'], pin_memory=True, collate_fn=training_collate,
@@ -113,7 +118,9 @@ def cache_training_data(cfg, model):
     device = next(model.parameters()).device
     dataset = hdf5_dataset(cfg.get('dataset_format', 'data_v1'))(cfg['dataset_root'], 'train', model.cfg.coord_scale_m,
                            observation_cache_size=cfg['observation_cache_size'],
-                           max_open_shards=cfg['max_open_shards'], condition_keys=model.cfg.condition_keys, training_only=True, batched_tensors=True)
+                           max_open_shards=cfg['max_open_shards'], condition_keys=model.cfg.condition_keys,
+                           environment_only=getattr(model.cfg, 'optional_environment', False),
+                           training_only=True, batched_tensors=True)
     chunks, targets = {}, []
     try:
         for batch in DataLoader(dataset, batch_size=128, shuffle=False, num_workers=0, collate_fn=training_collate):

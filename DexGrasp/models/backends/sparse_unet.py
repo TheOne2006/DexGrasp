@@ -88,6 +88,9 @@ def selected_features(backbone, condition, mode):
     if mode == 'spconv_stencil':
         from .voxel_stencil import unpack_stencil
         bits = unpack_stencil(condition['voxel_stencil'])
+        if 'stencil_index' in condition:
+            # Joint target/environment voxels may contain fractional averaged features.
+            bits.view(-1).index_copy_(0, condition['stencil_index'].long(), condition['stencil_value'])
         kernel = backbone.conv0p1s1.kernel.reshape(125, -1)
         aligned_kernel = torch.nn.functional.pad(kernel.half(), (0, 0, 0, 3))
         if torch.backends.cuda.matmul.allow_fp16_accumulation:

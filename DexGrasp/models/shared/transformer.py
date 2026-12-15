@@ -72,7 +72,7 @@ class ConditionalBlock(nn.Module):
                 bias = bias.repeat(1, 1, self.bias_repeats, 1)
         return bias
 
-    def forward(self, x, condition, tokens, geometry, kv=None, gap_embedding=None, direction_embedding=None, direction_visible=None, prepared_bias=None):
+    def forward(self, x, condition, tokens, geometry, kv=None, gap_embedding=None, direction_embedding=None, direction_visible=None, prepared_bias=None, scene_visible=None):
         if self.conditions.depth and gap_embedding is not None:
             condition = gap_embedding + condition
         if self.conditions.direction_adaln and direction_embedding is not None:
@@ -82,8 +82,11 @@ class ConditionalBlock(nn.Module):
             x = x + condition[:, None]
         u, gate = self.modulate(x, condition, 0)
         x = x + gate * self.self_attention(u, u)
-        for i in range(len(self.cross)):
+        # An omitted environment skips its residual. FFN modulation keeps its fixed slot.
+        for i in range(min(len(self.cross), len(tokens))):
             u, gate = self.modulate(x, condition, i+1)
+            if i == 1 and scene_visible is not None:
+                gate = gate * scene_visible[:, None, None]
             bias = (prepared_bias[i] if prepared_bias is not None else
                     self.attention_bias(i, geometry, direction_visible))
             memory = self.context_norms[i](tokens[i]) if kv is None else None
@@ -119,7 +122,7 @@ class ConditionalBlock(nn.Module):
         return x + gate * self.ffn(u)
 
 
-def recompute_block(block, x, time, tokens, geometry, gap, direction, direction_visible=None, kv=None, bias=None):
+def recompute_block(block, x, time, tokens, geometry, gap, direction, direction_visible=None, kv=None, bias=None, scene_visible=None):
     # Reentrant checkpointing records gradients for top-level tensor arguments.
     # Keep both encoder memories and any differentiable geometry in that list.
     branches = len(tokens)
@@ -131,7 +134,7 @@ def recompute_block(block, x, time, tokens, geometry, gap, direction, direction_
     def forward(x, time, gap, direction, *memory):
         pairs = tuple(zip(memory[geom_end:kv_end:2], memory[geom_end+1:kv_end:2])) if kv is not None else None
         return block(x, time, memory[:branches], memory[branches:geom_end], pairs,
-                     gap, direction, direction_visible, memory[kv_end:] if bias is not None else None)
+                     gap, direction, direction_visible, memory[kv_end:] if bias is not None else None, scene_visible)
 
     return checkpoint(forward, x, time, gap, direction, *tokens, *geometry, *flat_kv, *flat_bias,
                       use_reentrant=True, preserve_rng_state=False)

@@ -38,6 +38,7 @@ class EncodedCondition:
     kv: tuple | None = None
     direction_embedding: torch.Tensor | None = None
     direction_visible: torch.Tensor | None = None
+    scene_visible: torch.Tensor | None = None
 
 
 def time_embedding(t, width=128):
@@ -55,7 +56,12 @@ def direction_geometry(state, centers, direction):
     return torch.cat((s, rho), -1)
 
 
-def scene_inputs(condition, batch_size):
+def scene_inputs(condition, batch_size, *, environment_only=False):
+    if environment_only:
+        scene = condition['scene_points']
+        if 'scene_mask' in condition or scene.shape != (batch_size, 1024, 3) or not torch.isfinite(scene).all():
+            raise ValueError('expected 1024 finite environment points without a scene_mask')
+        return scene, torch.zeros_like(scene[..., 0])
     if 'scene_points' not in condition or 'scene_mask' not in condition:
         raise ValueError('scene conditioning requires scene_points and scene_mask')
     scene, mask = condition['scene_points'], condition['scene_mask']

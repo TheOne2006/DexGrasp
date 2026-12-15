@@ -196,6 +196,7 @@ def run(cfg, *, resume=None, stop_after=None, encoder_factory=None):
                                observation_cache_size=cfg['observation_cache_size'],
                                max_open_shards=cfg['max_open_shards'],
                                condition_keys=mc.condition_keys, training_only=use_host_cache,
+                               environment_only=getattr(mc, 'optional_environment', False),
                                batched_tensors=use_host_cache) for s in ('train',)}
     if use_host_cache:
         datasets['train'] = HostTrainingDataset(datasets['train'])

@@ -77,6 +77,16 @@ def configure_keypoint_execution(model, cfg=None, *, extra_encoders=()):
                 final_residual.conv1.sparse_output_range = policy
                 final_residual.norm1.bn.keep_sparse_range = policy in ('fp32', 'scale16')
                 final_residual.norm1.bn.preactivation_scale = 16. if policy == 'scale16_bn' else 1.
+                if cfg.get('clutter_cache') and policy == 'scale16_bn':
+                    # Environment-only neighborhoods change the distribution entering
+                    # the decoder. Use the same AL3 scaling and original-unit BN moments
+                    # on both convolutions of each decoder residual.
+                    for stage in (5, 6, 7, 8):
+                        residual = getattr(encoder.backbone, f'block{stage}')[0]
+                        for conv, norm in ((residual.conv1, residual.norm1), (residual.conv2, residual.norm2)):
+                            conv.sparse_output_range = policy
+                            norm.bn.keep_sparse_range = True
+                            norm.bn.preactivation_scale = 16.
             elif policy != 'default':
                 raise ValueError('sparse decoder output range requires MinkUNet block8')
             if cfg.get('sparse_half_features'):

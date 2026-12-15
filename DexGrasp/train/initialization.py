@@ -40,8 +40,12 @@ def initialize_checkpoint(model, path, identity, hand_hash, *, pretrained=False)
     parent_config = config_from_settings(state['model_config'])
     if pretrained and getattr(model.cfg, 'optional_grasp_conditions', False) and type(parent_config) is type(model.cfg):
         parent_config = replace(parent_config, optional_grasp_conditions=True)
+    transfer = state.get('transfer', {})
+    tabletop_init = (pretrained and state.get('step') == 0 and getattr(model.cfg, 'optional_environment', False)
+                     and transfer.get('kind') == 'floating_to_tabletop' and transfer.get('source_step', 0) > 0
+                     and bool(transfer.get('source_sha256')))
     if (state.get('schema') != model.cfg.checkpoint_schema or state.get('method') != model.method
-            or state.get('step', 0) < 1 or parent_config != model.cfg):
+            or (state.get('step', 0) < 1 and not tabletop_init) or parent_config != model.cfg):
         raise ValueError('initial checkpoint method/variant/dimensions mismatch or no training steps')
     if pretrained:
         if (state['hand_spec_sha256'] != hand_hash or not identity.get('hand_urdf_sha256')

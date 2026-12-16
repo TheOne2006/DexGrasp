@@ -57,6 +57,10 @@ print(tuple(keypoints.shape))
 
 已有标注 HDF5 数据集可用 `python -m DexGrasp sample` 按划分生成候选，再用 `decode` 写出逐帧手姿和拟合误差，`test` 汇总运动学指标。[推理实现](DexGrasp/inference/) · [输入与手坐标](docs/data.md)
 
+## Floating evaluator 候选筛选
+
+生产和直出两套 evaluator 可用于新物体的三帧 IK 候选。按同一候选池和方向预算排序，再用原生物理回放统计真实成功率。 [权重、输入格式与运行示例](docs/floating-evaluator.md)
+
 ## 生成抓取的默认物理评测
 
 三帧留出集默认采用方案 C，预抓与抓取使用有界 IK，收紧使用无界 IK，执行器按 Sharpa 官方力矩上限限幅，再用 MuJoCo 4.1.0 执行 DexGraspBench 浮空六向回放。接近和收紧各 0.40 秒。每帧最大关键点误差 ≤5 mm 单独统计，所有三帧有限的候选进入回放。历史 A/B/C/D 单帧模型另用同次求出 pregrasp 与有效 squeeze 的条件指标。[评测协议、分母与运行示例](docs/evaluation.md)

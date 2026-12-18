@@ -57,6 +57,10 @@ print(tuple(keypoints.shape))
 
 已有标注 HDF5 数据集可用 `python -m DexGrasp sample` 按划分生成候选，再用 `decode` 写出逐帧手姿和拟合误差，`test` 汇总运动学指标。[推理实现](DexGrasp/inference/) · [输入与手坐标](docs/data.md)
 
+## Clutter 连续清台评测
+
+Clear60 支持四种候选选择策略、动态点云与连续物理状态，保存逐尝试控制、真实轨迹和原物体槽位。 [Clear60 配置与运行说明](scripts/2026-12-18/clutter_clear/README.md)
+
 ## 生成抓取的默认物理评测
 
 三帧留出集默认采用方案 C，预抓与抓取使用有界 IK，收紧使用无界 IK，执行器按 Sharpa 官方力矩上限限幅，再用 MuJoCo 4.1.0 执行 DexGraspBench 浮空六向回放。接近和收紧各 0.40 秒。每帧最大关键点误差 ≤5 mm 单独统计，所有三帧有限的候选进入回放。历史 A/B/C/D 单帧模型另用同次求出 pregrasp 与有效 squeeze 的条件指标。[评测协议、分母与运行示例](docs/evaluation.md)

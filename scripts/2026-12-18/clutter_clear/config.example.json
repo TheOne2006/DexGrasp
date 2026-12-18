@@ -1,0 +1,24 @@
+{
+  "dataset_root": "clutter-v2",
+  "scenes": "scenes.json",
+  "output": "clear60-results",
+  "runtime_source": "compatible-dexgrasp-runtime",
+  "native_dir": "clear60-native",
+  "gpu_devices": [
+    "0"
+  ],
+  "cpu_workers": 8,
+  "g2": {
+    "path": "weights/step_060000.pt",
+    "sha256": "d2a92f770d273cb07bd4162584aeb757239acfdf39162265e235185880b8e7ad",
+    "step": 60000
+  },
+  "e2": {
+    "api": "e2/infer27.py",
+    "api_sha256": "9bd5c856e8d4bcc3731728076ee0c93d4660e510fbe205d260afa2716c78d86c",
+    "weight": "weights/e2-best.pt",
+    "weight_sha256": "7eaa0be1364b910c43e3329f1be83ed9b01443e7138a18fd9c8a9227d906fa56",
+    "fixture": "e2/epoch16-fixture.npz",
+    "fixture_sha256": "5ed4f76a5ef11f942eaf92b9f3f56639318c5f7baad7981e2142a3e4af5c0201"
+  }
+}

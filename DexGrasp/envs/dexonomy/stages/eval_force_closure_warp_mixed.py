@@ -19,6 +19,8 @@ from typing import Any
 import mujoco
 import numpy as np
 
+from DexGrasp.envs.closed_loop import enabled
+
 from .eval_force_closure_warp import (
     FORCE_DIRECTIONS,
     MuJoCoWarpEvaluationError,
@@ -85,7 +87,8 @@ def _simulate_world_batch(worlds, cfg, allocation_scale=1, model_bank=None):
     retirement = bool(cfg.get("eval_failed_world_retirement", False))
     reuse_graph = model_bank is not None and os.environ.get("DEXONOMY_DATA_REUSE") == "1"
     lengths = [len(candidate.control_qpos) for candidate, _ in worlds]
-    graph_key = (len(worlds), max(lengths), len(set(lengths)) > 1, retirement)
+    feedback = enabled()
+    graph_key = (len(worlds), max(lengths), len(set(lengths)) > 1, retirement, feedback)
     hosts, host_ids, world_host_indices = [], {}, []
     for candidate, _ in worlds:
         if id(candidate.env) not in host_ids:
@@ -185,8 +188,10 @@ def _simulate_world_batch(worlds, cfg, allocation_scale=1, model_bank=None):
     timings["state_upload_and_initial_forward_s"] = time.perf_counter() - upload_started
 
     def round_step():
-        wp.launch(k.prepare_round, nworld, inputs=[clock, preamble_rounds, control_array,
-            position_array, quaternion_array, active, data.ctrl, data.mocap_pos, data.mocap_quat])
+        wp.launch(k.activate_round, nworld, inputs=[clock, preamble_rounds, active])
+        if not feedback:
+            wp.launch(k.prepare_round, nworld, inputs=[clock, preamble_rounds, control_array,
+                position_array, quaternion_array, data.ctrl, data.mocap_pos, data.mocap_quat])
         if retirement:
             wp.launch(k.apply_retirement, nworld, inputs=[retired, active])
         wp.launch(k.start_external_force, nworld, inputs=[clock, preamble_rounds,
@@ -222,6 +227,7 @@ def _simulate_world_batch(worlds, cfg, allocation_scale=1, model_bank=None):
               checkpoint_pos, checkpoint_quat, checkpoint_seen, error_history,
               retired, solver_history, placeholder_errors]
     graph_hit = workspace is not None and workspace["data"] is data
+    grasp = None
     if graph_hit:
         # Graphs retain allocation addresses. Copy inputs into those exact buffers.
         for target, source in zip(workspace["arrays"], arrays):
@@ -245,13 +251,20 @@ def _simulate_world_batch(worlds, cfg, allocation_scale=1, model_bank=None):
          checkpoint_pos, checkpoint_quat, checkpoint_seen, error_history,
          retired, solver_history, placeholder_errors) = workspace["arrays"]
         capture = workspace["capture"]
+        grasp = workspace["grasp"]
+        if grasp is not None:
+            grasp.reset(packed)
         timings["graph_capture_s"] = 0.0
         timings["graph_rebind_s"] = time.perf_counter() - capture_started
     else:
+        if feedback:
+            from DexGrasp.envs.dexonomy.physics.warp_grasp import GraspGraph
+            grasp = GraspGraph(packed, data, preamble_rounds, clock=clock,
+                               tracks=(control_array, position_array, quaternion_array))
         capture = capture_graph(round_step)
         timings["graph_capture_s"] = time.perf_counter() - capture_started
         if reuse_graph:
-            storage["graph"] = {"arrays": arrays, "capture": capture,
+            storage["graph"] = {"arrays": arrays, "capture": capture, "grasp": grasp,
                 "data": data, "model": warp_model, "saved": saved, "safe": safe}
     timings["graph_cache_hit"] = int(graph_hit)
     physics_started = time.perf_counter()
@@ -259,6 +272,8 @@ def _simulate_world_batch(worlds, cfg, allocation_scale=1, model_bank=None):
     wp.record_event(event_start)
     executed_rounds = 0
     for round_index in range(max_rounds + 100):
+        if grasp is not None and round_index < max_rounds:
+            grasp.launch()
         launch_graph(capture)
         executed_rounds += 1
         if retirement:
@@ -295,6 +310,7 @@ def _simulate_world_batch(worlds, cfg, allocation_scale=1, model_bank=None):
     if retirement and np.any(placeholder_errors.numpy()):
         raise MuJoCoWarpEvaluationError("retirement placeholder safety failure: " + str(placeholder_errors.numpy().tolist()))
     diagnostics = check_execution(data, error_history, "V1.3 mixed stability", typed_nonfinite=True)
+    controller_stats = grasp.check() if grasp is not None else None
     seen = checkpoint_seen.numpy()
     if not retirement and not np.all(seen == 1):
         raise MuJoCoWarpEvaluationError("V1.3 stability missed a per-world checkpoint")
@@ -326,6 +342,8 @@ def _simulate_world_batch(worlds, cfg, allocation_scale=1, model_bank=None):
         "preamble_mj_steps": int(np.sum(rounds * 5)),
         "launched_world_mj_steps": int(nworld * executed_rounds * 5),
         "backend_metadata": {
+            "grasp_control": "closed" if feedback else "open",
+            "controller_stats": controller_stats,
             "backend": "mujoco_warp_mixed", "version": "V1.3.1" if model_bank is not None else "V1.3",
             "mujoco_version": mujoco.__version__, "mujoco_warp_version": mjw.__version__,
             "warp_version": wp.__version__, "device": device,

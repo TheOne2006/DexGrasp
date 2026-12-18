@@ -263,15 +263,9 @@ def finish():
     code = NEW / "code"
     from dataset import link
 
-    for name in (
-        "world.py",
-        "containers.py",
-        "build_native.sh",
-        "playback.py",
-        "replay.cpp",
-        "requirements.txt",
-    ):
-        link(V / "code" / name, code / name)
+    from portable import bundle
+
+    bundle(code, requirements=V / "code/requirements.txt")
     for p in (V / "code/pipeline").rglob("*"):
         if p.is_file() and p.suffix in (".py", ".sh", ".cpp", ".md"):
             link(p, code / p.relative_to(V / "code"))

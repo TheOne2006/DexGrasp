@@ -30,6 +30,9 @@ def publish(path, text):
 
 def report(root):
     base=read_metrics(root)
+    protocol=json.loads((root/'replay_protocol.json').read_text())
+    mode=protocol.get('grasp_control', 'open')
+    control={'open': '开环插值', 'closed': '50 Hz 轻量闭环'}[mode]
     common=('pregrasp_fit','grasp_fit','squeeze_fit','all_three_fit')
     outside=('pregrasp_outside','grasp_outside','squeeze_outside')
     stages=['接近拟合','抓取拟合','收紧拟合','三帧均拟合']
@@ -42,10 +45,13 @@ def report(root):
                      ratio(r['objects_pass'],r['objects']),*[ratio(r[x],n) for x in outside],
                      ratio(r['missing_candidates'],n)])
     publish(root/'直接采样.md','\n\n'.join(['# 自有留出集直接采样',
-        '七个生成模型、G7_GT 和原始 GT 共 93,510 个物理判定。每个物体以十条不同原始条件各试一次。GT 不求 IK，拟合列是原始控制经 FK 后的关键点一致率。',
+        f'七个生成模型、G7_GT 和原始 GT 共 93,510 个物理判定。执行方式为{control}。每个物体以十条不同原始条件各试一次。GT 不求 IK，拟合列是原始控制经 FK 后的关键点一致率。',
         table(['配置',*stages,'六向 GSR','物体 OSR@10',*limits,'缺失或非有限'],lines),note]))
     if not (root/'ranked/verified.json').is_file():
         return
+    selected=json.loads((root/'ranked/verified.json').read_text())
+    if selected.get('grasp_control', 'open')!=mode:
+        raise ValueError("Mixed grasp control modes")
     ranked=read_metrics(root/'ranked')
     headers=['配置','直接采样 GSR','似然前十全体 GSR','变化（百分点）','三帧拟合合格时 GSR',
              *stages,'直接采样物体 OSR@10','前十原始条件 OSR@10',*limits,'缺失解','非有限解','回放异常']
@@ -61,8 +67,6 @@ def report(root):
     with (root/'评测总表.csv.partial').open('w',newline='',encoding='utf-8-sig') as f:
         w=csv.writer(f);w.writerow(headers);w.writerows(data)
     (root/'评测总表.csv.partial').replace(root/'评测总表.csv')
-    protocol=json.loads((root/'replay_protocol.json').read_text())
-    selected=json.loads((root/'ranked/verified.json').read_text())
     checks=[]
     audit=root/'ranked/rank_regeneration_membership.json'
     if audit.is_file():
@@ -75,7 +79,7 @@ def report(root):
         table(headers,data),note,
         '直接采样每个物体有十次不同条件的尝试；前十的 OSR@10 统计同一原始条件内十个入选候选至少一次成功。直接采样使用原有 20 步生成，似然前十使用 5 步 Euler 和筛选，GSR 差值同时包含这两项变化。',
         *checks,
-        f"物理回放使用 MuJoCo {protocol['mujoco']}、DexGraspBench {protocol['bench_commit'][:12]}，接近及收紧各 0.40 秒。最终回执核验了 {selected['actual_replays']:,} 个实际送测候选。GT 及 G7_GT 对照见[直接采样总表](直接采样.md)。"]))
+        f"物理回放使用 MuJoCo {protocol['mujoco']}、DexGraspBench {protocol['bench_commit'][:12]} 和{control}，接近及收紧各 0.40 秒。最终回执核验了 {selected['actual_replays']:,} 个实际送测候选。GT 及 G7_GT 对照见[直接采样总表](直接采样.md)。"]))
 
 
 if __name__=='__main__':

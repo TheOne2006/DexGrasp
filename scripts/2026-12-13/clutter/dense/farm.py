@@ -8,12 +8,14 @@ from pathlib import Path
 import engine as e
 from common import read, save
 from engine import W, J
+from playback import require_control
 
 
 def one(start):
     dest = root / f"{start:06d}.npz"
     if dest.exists():
         with e.np.load(dest, allow_pickle=False) as data:
+            require_control(data)
             return json.loads(data["counts"].item())
     if (W / (root.name + ".halt")).exists():
         return {"not_needed": 1}
@@ -53,6 +55,7 @@ def launch(name, phase, workers, role):
         elapsed = time.monotonic() - begin
         stat = dict(
             phase=phase,
+            grasp_control=e.mode(),
             role=role,
             done=done,
             jobs=len(tasks),

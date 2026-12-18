@@ -128,7 +128,7 @@ class Scene:
         return replay_fall(self.root, self.record, self.items, self.motion("fall"))
 
     def replay(self, k, lib):
-        from playback import Replay
+        from playback import Replay, recorded_closed
 
         a = self.attempt(k)
         sim = Replay(
@@ -139,7 +139,8 @@ class Scene:
             lib,
         )
         code, metrics, axes, phase, states = sim.execute(
-            int(a["target"]), a["ctrl"], float(a["entry"]), float(a["lift"])
+            int(a["target"]), a["ctrl"], float(a["entry"]), float(a["lift"]),
+            closed_loop=recorded_closed(a["phase"]),
         )
         if (
             code != a["status"]

@@ -6,6 +6,7 @@ import numpy as np
 import mujoco
 import mujoco_warp as mjw
 import warp as wp
+from DexGrasp.envs.closed_loop import mode
 from DexGrasp.envs.tabletop.protocol import STATE, check_snapshot
 from DexGrasp.envs.dexonomy.physics.mujoco_warp_mixed import MixedModelBank
 from DexGrasp.envs.dexonomy.physics.mujoco_warp_env import check_warp_allocation
@@ -30,7 +31,7 @@ class WarpFactory:
             raise ValueError('factory host inventory changed')
         # Exact scene rows retain parameter buffers captured by graphs. Slide and
         # continuation have separate keys even at identical world capacity.
-        key=(tuple(indices), tuple(sorted(self.capacities.items())),
+        key=(tuple(indices), tuple(sorted(self.capacities.items())), mode(),
              'fc' if kwargs.get('snapshots') is not None else 'slide')
         batch=self.workspace.acquire(key,
             lambda: WarpBatch(self.bank,hosts,indices,capacities=self.capacities,counters=self.counters),
@@ -57,8 +58,11 @@ class WarpBatch:
         self.minimum=wp.array(np.full((self.n,2),np.inf,np.float32),dtype=float)
         self.invalid=wp.zeros(1,dtype=int);self.error=wp.zeros(self.n,dtype=int);self.active=wp.ones(self.n,dtype=int)
         self.graphs={}
+        self._grasp = None
         self.counters=counters if counters is not None else {'graph_hits':0,'graph_builds':0}
     def initialize(self,starts=None,snapshots=None,candidate_ids=None):
+        self._closing_ticks = None
+        self._lift_anchor = None
         self.packed.initialize_data(self.data)
         self.flags.zero_();self.near.zero_();self.invalid.zero_();self.error.zero_()
         self.minimum.fill_(float('inf'))
@@ -75,10 +79,52 @@ class WarpBatch:
                 dest.assign(values)
         self.data.qfrc_applied.zero_();self.data.xfrc_applied.zero_()
         check_warp_allocation(self.data,mjw.OverflowType,context='tabletop batch initialization')
-    def control(self,targets):
+    def begin_grasp(self, ticks):
+        from DexGrasp.envs.dexonomy.physics.warp_grasp import GraspGraph
+        if ticks < 1 or self._closing_ticks is not None:
+            raise ValueError("Expected one nonempty grasp schedule per Slide batch")
+        if self._grasp is None:
+            self._grasp = GraspGraph(self.packed, self.data, wp.full(self.n, ticks, dtype=int))
+        else:
+            self._grasp.lengths.fill_(ticks)
+            self._grasp.reset(self.packed)
+        self._closing_ticks = ticks
+
+    def control(self, targets, *, lift=False):
+        if lift:
+            if self._closing_ticks != 0:
+                raise RuntimeError("Slide lift before completion of grasp")
+            if self._lift_anchor is None:
+                self._grasp.check()
+                self._lift_anchor = wp.clone(self.data.mocap_pos)
+                self._lift_dz = wp.empty(self.n, dtype=float)
+            # Only the prescribed vertical displacement changes after squeeze.
+            # Fingers and wrist orientation keep their last feedback command.
+            self._lift_dz.assign((np.asarray(targets)[:, 2] - self._nominal_z).astype(np.float32))
+            wp.launch(k.lift_from_squeeze, self.n,
+                      inputs=[self._lift_anchor, self._lift_dz, self.data.mocap_pos])
+            return
+        if self._closing_ticks == 0:
+            raise RuntimeError("Unexpected additional grasp command")
         self.data.ctrl.assign(np.stack([h._hand_qpos2ctrl_mat[:,6:]@q[7:] for h,q in zip(self.hosts,targets)]).astype(np.float32))
         self.data.mocap_pos.assign(np.asarray(targets,np.float32)[:,None,:3])
         self.data.mocap_quat.assign(np.asarray(targets,np.float32)[:,None,3:7])
+        if self._closing_ticks is not None:
+            self._grasp.launch()
+            self._closing_ticks -= 1
+            if not self._closing_ticks:
+                self._nominal_z = np.asarray(targets)[:, 2].copy()
+
+    def hold_targets(self):
+        """Convert the final actuator targets back to native Sharpa pose order."""
+        if self._lift_anchor is None:
+            raise RuntimeError("Missing closed-loop lift")
+        ctrl = self.data.ctrl.numpy()
+        joints = np.stack([np.linalg.solve(h._hand_qpos2ctrl_mat[:, 6:], command)
+                           for h, command in zip(self.hosts, ctrl)])
+        return np.concatenate((self.data.mocap_pos.numpy()[:, 0],
+                               self.data.mocap_quat.numpy()[:, 0], joints), axis=1)
+
     def force(self,directions):
         forces=wp.array(np.stack([np.asarray(f)*h._model.body_subtreemass[h._obj_active_bodyid]*9.8 for h,f in zip(self.hosts,directions)]).astype(np.float32),dtype=wp.vec3)
         self.data.qfrc_applied.zero_();self.data.xfrc_applied.zero_()

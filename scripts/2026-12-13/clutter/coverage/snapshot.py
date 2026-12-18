@@ -4,6 +4,7 @@ import os
 import shutil
 from pathlib import Path
 from common import STAGE, OUT, save, sha
+from portable import bundle
 
 
 def copy(src, dest):
@@ -41,6 +42,7 @@ def main():
         if any(p.startswith(".") or p == "__pycache__" for p in sub.parts):
             continue
         copy(file, (code if str(sub) in visible else code / "pipeline") / sub)
+    bundle(code)
     for f in ("clutter_worker.py", "clutter_extra_worker.py"):
         copy(Path("DexGrasp/data/generation/jobs") / f, code / "pipeline/jobs" / f)
     for filename in ("hand.py", "mesh.py", "palm_depth.py", "direction.py"):

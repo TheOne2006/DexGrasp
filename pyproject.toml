@@ -12,7 +12,7 @@ dependencies = ["torch>=2.2", "numpy==2.3.1", "h5py>=3.9", "scipy>=1.10"]
 
 [project.optional-dependencies]
 mesh = ["trimesh>=4"]
-eval = ["mujoco==4.1.0", "trimesh>=4", "rtree", "coacd==1.0.7"]
+eval = ["mujoco==4.1.0", "clarabel==0.11.1", "trimesh>=4", "rtree", "coacd==1.0.7"]
 
 envs = [
     "torch>=2.5.1,<3",
@@ -44,6 +44,7 @@ include = ["DexGrasp", "DexGrasp.*", "config", "config.envs"]
 namespaces = false
 
 [tool.setuptools.package-data]
+"DexGrasp.envs.closed_loop" = ["*.cpp", "*.h", "*.cu"]
 config = ["**/*.json"]
 "config.envs" = ["*.yaml", "*.json", "hand/*.yaml", "op/*.yaml", "environments/*.txt", "environments/*.lock"]
 "DexGrasp.evaluation.diversity" = ["resources/*.json"]

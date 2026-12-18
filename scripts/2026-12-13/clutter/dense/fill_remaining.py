@@ -8,6 +8,7 @@ import time
 import engine as e
 from engine import W, J
 from common import read, save
+from playback import require_control
 import wave_replay as rw
 
 
@@ -16,7 +17,9 @@ def compute(start):
     if dest.exists():
         import json
 
-        return json.loads(e.load(dest)["counts"].item())
+        existing = e.load(dest)
+        require_control(existing)
+        return json.loads(existing["counts"].item())
     return rw.process(start, dest)
 
 
@@ -30,6 +33,7 @@ def main():
         time.sleep(8)
     for p in ranks:
         r = read(p)
+        require_control(r)
         assert r["done"] == r["jobs"] and not r["errors"]
     if not path.exists():
         missing = sorted(set(e.chunks()) - {int(x.stem) for x in (W / "wave0").glob("*.npz")})
@@ -49,6 +53,7 @@ def main():
             done=done,
             jobs=len(jobs),
             phase="wave0",
+            grasp_control=e.mode(),
             role="fill",
             modified=time.time(),
             errors={},

@@ -1,5 +1,6 @@
 """v4 preserves v1 contact decisions and independent continuation on MuJoCo 4.1."""
 import unittest
+import os
 from unittest.mock import patch
 
 import mujoco
@@ -78,6 +79,12 @@ class TabletopContacts(unittest.TestCase):
         np.testing.assert_array_equal(batch.envs[1]._data.qpos, saved["fields"]["qpos"])
         with self.assertRaisesRegex(ValueError, "schema/candidate"):
             check_snapshot(dict(saved, schema="dexonomy-tabletop-slide-state/v1"), host, "candidate", batch.backend)
+        opposite = "open" if saved["grasp_control"] == "closed" else "closed"
+        with patch.dict(os.environ, DEXGRASP_GRASP_CONTROL=opposite):
+            with self.assertRaisesRegex(ValueError, "grasp control mismatch"):
+                check_snapshot(saved, host, "candidate", batch.backend)
+        with self.assertRaisesRegex(ValueError, "one nonempty grasp"):
+            batch.begin_grasp(25)
 
     def test_plan_exposes_lift_boundary_for_quality_diagnostics(self):
         from types import SimpleNamespace
@@ -92,6 +99,9 @@ class TabletopContacts(unittest.TestCase):
         np.testing.assert_allclose(lift[-1][:3] - q[:3], [0., 0., .1])
 
     def test_contact_threshold_and_pose_thresholds_remain_strict(self):
+        for pair in ([-1, 0], [0, -1], [3, 0], [0, 3]):
+            with self.assertRaisesRegex(ValueError, "invalid contact geom"):
+                contact_summary(np.array([1, 2, 3]), [pair], [0.], 0.)
         flags, near, _ = contact_summary(np.array([1, 2, 3]),
                                         np.array([[0, 1], [0, 2]]), [0., 1e-6], 0.)
         np.testing.assert_array_equal(flags, [1, 0])

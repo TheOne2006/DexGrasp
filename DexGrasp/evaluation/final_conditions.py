@@ -86,6 +86,7 @@ def summarize_candidates(selection, reports):
     outcomes = np.full((len(random), 100), -1, dtype=np.int8)
     selection_digest = sha256(selection)
     protocol = None
+    control = None
     for report_path in reports:
         report = json.loads(Path(report_path).read_bytes())
         if report.get("schema") != "dexgrasp-physics-result/v1":
@@ -97,6 +98,10 @@ def summarize_candidates(selection, reports):
         if protocol is not None and report["protocol"] != protocol:
             raise ValueError("Summarize one physics protocol at a time")
         protocol = report["protocol"]
+        current = report.get("grasp_control", "open")  # pre-controller result archives
+        if current not in ("open", "closed") or control is not None and current != control:
+            raise ValueError("Summarize one grasp control mode at a time")
+        control = current
         for row in report["results"]:
             i, j = row["sample_index"], row["candidate_index"]
             if not (0 <= i < len(random) and 0 <= j < 100) or outcomes[i, j] != -1:
@@ -115,7 +120,7 @@ def summarize_candidates(selection, reports):
         return dict(success=success, total=total, missing=missing,
                     rate=None if missing else success / total)
 
-    summary = dict(protocol=protocol, plan_sha256=plan_digest, selection_sha256=selection_digest)
+    summary = dict(protocol=protocol, grasp_control=control, plan_sha256=plan_digest, selection_sha256=selection_digest)
     for name, ids in (("random10", random), ("top10", top), ("top1", top[:, :1])):
         values = np.take_along_axis(outcomes, ids, axis=1)
         wins = values == 1

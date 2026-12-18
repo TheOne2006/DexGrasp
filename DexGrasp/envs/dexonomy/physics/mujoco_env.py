@@ -535,8 +535,19 @@ class MuJoCo_BaseEnv:
         return
 
     def run_trajectory(
-        self, ctrl_qpos, ctrl_type, ext_fdir, step=5, substep=5
+        self, ctrl_qpos, ctrl_type, ext_fdir, step=5, substep=5, *, closed_loop=None
     ) -> tuple[np.ndarray, np.ndarray]:
+        # This generic API also replays arm and non-grasp motions. Only an
+        # evaluated free-hand grasp with a target gets the Sharpa policy.
+        policy = None
+        if (isinstance(self, MuJoCo_EvalEnv) and hasattr(self, "_obj_active_bodyid")
+                and self._model.nu == 22 and self._model.nmocap == 1
+                and len(ctrl_qpos) >= 3 and all(len(q) == 29 for q in ctrl_qpos)
+                and all(t == "ee_pose" for t in ctrl_type[:len(ctrl_qpos)-1])):
+            from DexGrasp.envs.closed_loop.replay import for_host
+            policy = for_host(self, ctrl_qpos[0], step*(len(ctrl_qpos)-1), closed_loop=closed_loop)
+            if policy is not None and abs(substep*self._model.opt.timestep - .02) > 1e-10:
+                raise ValueError("Sharpa feedback requires 20 ms control ticks")
         real_state_qpos = []
         real_ctrl_qpos = []
         for i in range(len(ctrl_qpos) - 1):
@@ -551,7 +562,8 @@ class MuJoCo_BaseEnv:
             if ext_fdir[i] is not None:
                 self.set_active_obj_ext_fdir(ext_fdir[i])
             for j in range(step):
-                real_ctrl = self.set_ctrl(interp_qpos[j], ctrl_type[i])
+                q = interp_qpos[j]
+                real_ctrl = self.set_ctrl(policy.step(q) if policy is not None else q, ctrl_type[i])
                 self.step_sim(substep)
             real_state_qpos.append(self._data.qpos.copy())
             real_ctrl_qpos.append(real_ctrl.copy())

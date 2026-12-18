@@ -8,6 +8,13 @@ def apply_force(body:wp.array[int], forces:wp.array[wp.vec3], com:wp.array2d[wp.
     w=wp.tid();b=body[w];f=forces[w]
     xfrc[w,b]=wp.spatial_vector(f,wp.cross(com[w,b]-xipos[w,b],f))
 
+
+@wp.kernel
+def lift_from_squeeze(anchor: wp.array2d[wp.vec3], dz: wp.array[float], target: wp.array2d[wp.vec3]):
+    w = wp.tid()
+    target[w, 0] = anchor[w, 0] + wp.vec3(0.0, 0.0, dz[w])
+
+
 @wp.kernel
 def table_contacts(nacon:wp.array[int], worldid:wp.array[int], geom:wp.array[wp.vec2i],
                    dist:wp.array[float], categories:wp.array2d[int], tolerance:float,

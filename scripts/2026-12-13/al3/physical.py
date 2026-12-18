@@ -8,10 +8,10 @@ import numpy as np
 import mujoco as mj
 import engine as e
 from candidates import screen
-from common import read,save,sha
+from common import read,save
 from partitions import filename
 from model_report import role
-from playback import LABELS,STRESS,METRICS
+from playback import LABELS,STRESS,METRICS,mode,native
 
 O=Path(os.environ['O'])
 V=e.V
@@ -42,8 +42,12 @@ def one(i):
             trial['axes'][src]=axes.tolist()
             trial['metrics'][src]=metrics.tolist()
     if reference:
-        ref=read(old/f'trial-{i:04d}.json')['clutter']
-        assert trial['passed']==ref['passed'] and trial['status']==ref['status'],i
+        prior=read(old/f'trial-{i:04d}.json')
+        # The reference pack supplies identical inputs for A/B runs. Compare
+        # trajectories only if that pack used the same execution policy.
+        if prior.get('grasp_control', 'open') == mode():
+            ref=prior['clutter']
+            assert trial['passed']==ref['passed'] and trial['status']==ref['status'],i
     return trial
 
 if __name__=='__main__':
@@ -87,8 +91,8 @@ if __name__=='__main__':
     result=dict(tag=tag,checkpoint=meta['checkpoint'],split=split,targets=n,generated=n*12,
                 eligible=meta['eligible'],positive=pos,quiet=quiet,solved=solved,
                 gsr=pos/(12*n),osr12=solved/n,failures_and_success=reasons,
-                mujoco=mj.__version__,native=sha(e.W/'replay.so'),seconds=time.monotonic()-start,
-                metric_names=METRICS)
+                mujoco=mj.__version__,native=native(e.W/'replay.so').fingerprint,seconds=time.monotonic()-start,
+                metric_names=METRICS,grasp_control=mode())
     save(root/'trials.json',records)
     save(root/'summary.json',result)
     print(result)

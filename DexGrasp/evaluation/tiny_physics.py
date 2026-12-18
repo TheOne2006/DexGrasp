@@ -26,7 +26,8 @@ def check_state(data):
         raise FloatingPointError('invalid native MuJoCo state')
 
 
-def native_direction(host, endpoints, protocol, index):
+def native_direction(host, endpoints, protocol, index, *, closed_loop=None):
+    from DexGrasp.envs.closed_loop.replay import for_host
     from DexGrasp.envs.dexonomy.stages.three_pose_control import three_pose_controls
     from DexGrasp.envs.dexonomy.util.np_util import np_get_delta_pose
 
@@ -36,8 +37,10 @@ def native_direction(host, endpoints, protocol, index):
     body = host._obj_active_bodyid
     direction = fixed_force_directions(reference[3:])[index]
     force = direction.astype(float) * model.body_subtreemass[body] * GRAVITY_M_S2
-    for target in three_pose_controls(endpoints):
-        host.set_ctrl(target)
+    targets = three_pose_controls(endpoints)
+    policy = for_host(host, endpoints[0], len(targets), closed_loop=closed_loop)
+    for target in targets:
+        host.set_ctrl(policy.step(target) if policy is not None else target)
         mujoco.mj_step(model, data, nstep=5)
         check_state(data)
     if protocol == FIXED:

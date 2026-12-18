@@ -9,6 +9,7 @@ import time
 
 import numpy as np
 from DexGrasp.envs.sharpa_control import CONTROL_POLICY
+from DexGrasp.envs.closed_loop import mode as grasp_mode
 
 from DexGrasp.artifacts import sha256
 from DexGrasp.evaluation.tiny_ik import FINITE_CONTROLS, solve_finite_candidate
@@ -160,7 +161,7 @@ def main():
         parser.error('Invalid shard or worker capacity')
     physics_profile = require_mixed_warp()
     signature = {key: sha256(getattr(args, key)) for key in ('checkpoint', 'plan', 'hand', 'recipe')}
-    signature.update(schema='tiny-floating-gpu/v2', control_policy=CONTROL_POLICY, admission_policy=FINITE_CONTROLS,
+    signature.update(schema='tiny-floating-gpu/v2', control_policy=CONTROL_POLICY, grasp_control=grasp_mode(), admission_policy=FINITE_CONTROLS,
                      physics_profile=physics_profile, observations=sha256(args.assets/'observations.npz'))
     if args.environment == 'tabletop':
         signature.update(schema='tiny-tabletop-gpu/v2', table_half_width_m=args.table_half_width,

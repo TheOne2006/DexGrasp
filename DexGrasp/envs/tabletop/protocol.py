@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 import mujoco
 import numpy as np
+from DexGrasp.envs.closed_loop import enabled, mode
 from DexGrasp.envs.dexonomy.physics import HandCfg, MuJoCo_EvalCfg, MuJoCo_EvalEnv
 from DexGrasp.envs.dexonomy.physics.mujoco_env import physics_stage_arena_memory_bytes
 from DexGrasp.envs.dexonomy.util.file_util import load_scene_cfg
@@ -121,9 +122,14 @@ def geom_categories(host):
 
 def contact_summary(categories, pairs, distances, tolerance):
     flags=np.zeros(2,np.int32);near=np.zeros(2,np.int32);minimum=np.full(2,np.inf)
+    # Called at every physical substep. Each MuJoCo contact has exactly two
+    # geom IDs. Avoid two temporary arrays and reductions per contact.
+    size = len(categories)
     for pair,dist in zip(pairs,distances):
-        if np.any(np.asarray(pair)<0) or np.any(np.asarray(pair)>=len(categories)):raise ValueError('invalid contact geom')
-        a,b=categories[pair[0]],categories[pair[1]]
+        lhs, rhs = pair[0], pair[1]
+        if not (0 <= lhs < size and 0 <= rhs < size):
+            raise ValueError('invalid contact geom')
+        a,b=categories[lhs],categories[rhs]
         other=b if a==1 else a if b==1 else 0
         if other not in (2,3):continue
         if not np.isfinite(dist):raise ValueError('non-finite contact distance')
@@ -139,6 +145,7 @@ def snapshot(identity,candidate_id,backend,fields,hold_target,table_flags):
     for v in copied.values():
         if not np.isfinite(v).all():raise ValueError('non-finite snapshot')
     result={'schema':SCHEMA,'identity':copy.deepcopy(identity),'candidate_id':candidate_id,'backend':backend,
+            'grasp_control':mode(),
             'fields':copied,'hold_target':np.array(hold_target,copy=True),'initial_table_contacts':np.array(table_flags,copy=True),
             'restore_policy':'restore all STATE fields; clear applied forces; no preamble/reset/forward; next step rebuilds contact and solver workspaces'}
     result['sha256']=digest(result)
@@ -147,6 +154,8 @@ def snapshot(identity,candidate_id,backend,fields,hold_target,table_flags):
 
 
 def check_snapshot(saved,host,candidate_id,backend):
+    if saved.get('grasp_control') != mode():
+        raise ValueError('snapshot grasp control mismatch')
     if saved['schema']!=SCHEMA or saved['candidate_id']!=candidate_id or saved['backend']!=backend or saved['identity']!=host.tabletop_identity:
         raise ValueError('snapshot schema/candidate/backend/scene/model identity mismatch')
     if saved['sha256']!=digest({k:v for k,v in saved.items() if k!='sha256'}):raise ValueError('snapshot content mismatch')
@@ -156,6 +165,9 @@ def check_snapshot(saved,host,candidate_id,backend):
 class CpuBatch:
     backend='mujoco-'+mujoco.__version__
     def __init__(self,hosts,indices,starts=None,snapshots=None,candidate_ids=None):
+        self.controllers = None
+        self._can_start = snapshots is None
+        self.last_targets = None
         self.envs=[];self.hosts=[hosts[i] for i in indices]
         for i,host in enumerate(self.hosts):
             env=copy.copy(host);env._data=mujoco.MjData(host._model)
@@ -172,8 +184,44 @@ class CpuBatch:
             env._data.qfrc_applied[:]=0;env._data.xfrc_applied[:]=0
             self.envs.append(env)
         self.flags=np.zeros((len(indices),2),np.int64);self.near=self.flags.copy();self.minimum=np.full((len(indices),2),np.inf)
-    def control(self,targets):
-        for e,q in zip(self.envs,targets):e.set_ctrl(q)
+    def begin_grasp(self, ticks):
+        """Activate feedback only for the preamble, never on a restored force branch."""
+        from DexGrasp.envs.closed_loop.replay import for_host
+        if ticks < 1 or self.controllers is not None or not self._can_start:
+            raise ValueError("Expected one nonempty grasp schedule per Slide batch")
+        self.controllers = [for_host(e, e._data.qpos[:29].copy(), ticks, closed_loop=True)
+                            for e in self.envs]
+        self.remaining = ticks
+
+    def control(self, targets, *, lift=False):
+        if lift and self.controllers is None:
+            raise RuntimeError("Missing grasp before closed-loop lift")
+        if self.controllers is not None:
+            if lift:
+                if self.remaining:
+                    raise RuntimeError("Lift requested before squeeze completed")
+                # Lift the corrected squeeze by the original vertical displacement.
+                dz = np.asarray(targets)[:, 2] - self.nominal_z
+                targets = self.anchor.copy()
+                targets[:, 2] += dz
+            else:
+                if not self.remaining:
+                    raise RuntimeError("Unexpected feedback tick after squeeze")
+                self.remaining -= 1
+                if not self.remaining:
+                    self.nominal_z = np.asarray(targets)[:, 2].copy()
+                targets = np.stack([c.step(q) for c, q in zip(self.controllers, targets, strict=True)])
+                if not self.remaining:
+                    self.anchor = targets.copy()
+            if lift:
+                self.last_targets = targets
+        for e,q in zip(self.envs,targets,strict=True):e.set_ctrl(q)
+
+    def hold_targets(self):
+        if self.last_targets is None:
+            raise RuntimeError("Missing closed-loop lift")
+        return self.last_targets.copy()
+
     def force(self,directions):
         for e,f in zip(self.envs,directions):e.set_active_obj_ext_fdir(np.asarray(f))
     def step(self,n,contact=False,tolerance=0.):
@@ -230,7 +278,7 @@ def _evaluate(entries,hosts,host_indices,*,batch_size=8,backend='cpu',policy=Pro
     if len(set(ids))!=len(ids):raise ValueError('duplicate candidate ID')
     if any(i<0 or i>=len(hosts) for i in host_indices):raise ValueError('host index out of range')
     if not entries:
-        return {'schema':'dexonomy-tabletop-slide-fc/v4','backend':backend,'slide':[],'directions':[],'combined':[],'snapshots':{},'traces':{},'counts':{'input':0,'slide_pass':0,'direction_tasks':0,'joint_pass':0},'protocol':vars(policy)}
+        return {'schema':'dexonomy-tabletop-slide-fc/v4','backend':backend,'grasp_control':mode(),'slide':[],'directions':[],'combined':[],'snapshots':{},'traces':{},'counts':{'input':0,'slide_pass':0,'direction_tasks':0,'joint_pass':0},'protocol':vars(policy)}
     if backend not in ('cpu','warp'):raise ValueError('unknown backend')
     if factory is not None and backend!='warp':raise ValueError('external factory requires warp backend')
     if backend=='cpu':factory=CpuBatch
@@ -244,12 +292,16 @@ def _evaluate(entries,hosts,host_indices,*,batch_size=8,backend='cpu',policy=Pro
     groups={}
     for i,p in enumerate(plans):groups.setdefault(len(p['segments']),[]).append(i)
     slides={};snapshots={};traces={};directions=[]
-    from DexGrasp.data.generation.provenance import runtime_hashes
-    source_identity = runtime_hashes(Path(__file__).resolve().parents[3])
-    checkpoint_identity={'schema':'tabletop-slide-checkpoint/v4','ids':ids,'backend':backend,'policy':vars(policy),
-                         'models':[hosts[i].tabletop_identity for i in host_indices],'source':source_identity,
-                         'input_sha256':digest(entries),'trace':trace,'trace_candidates':sorted(selected)}
     checkpoint_path=Path(slide_checkpoint_path) if slide_checkpoint_path else None
+    # Per-candidate prediction replay has no continuation file. Avoid hashing
+    # the entire worker source tree once per candidate in that case.
+    if checkpoint_path is not None:
+        from DexGrasp.data.generation.provenance import runtime_hashes
+        source_identity = runtime_hashes(Path(__file__).resolve().parents[3])
+        checkpoint_identity={'schema':'tabletop-slide-checkpoint/v4','ids':ids,'backend':backend,'policy':vars(policy),
+                             'grasp_control':mode(),
+                             'models':[hosts[i].tabletop_identity for i in host_indices],'source':source_identity,
+                             'input_sha256':digest(entries),'trace':trace,'trace_candidates':sorted(selected)}
     phase_started=time.perf_counter()
     resumed=False
     if checkpoint_path is not None and checkpoint_path.exists():
@@ -266,14 +318,23 @@ def _evaluate(entries,hosts,host_indices,*,batch_size=8,backend='cpu',policy=Pro
             indexes=group[off:off+batch_size];pp=[plans[i] for i in indexes]
             if on_worlds:on_worlds([(entries[i]['id'],-1) for i in indexes])
             batch=factory(hosts,[host_indices[i] for i in indexes],starts=[p['start'] for p in pp])
+            feedback = enabled() and len(pp[0]['start']) == 29
+            if feedback:
+                batch.begin_grasp(pp[0]['lift_start'] * 5)
             capture_trace=any(ids[i] in selected for i in indexes)
             frames=[batch.qpos()] if capture_trace else []
             for seg in range(len(pp[0]['segments'])):
                 batch.force([p['forces'][seg] for p in pp])
                 for sub in range(5):
-                    batch.control([p['segments'][seg][sub] for p in pp]);batch.step(5,contact=True)
+                    targets = [p['segments'][seg][sub] for p in pp]
+                    if feedback and seg >= pp[0]['lift_start']:
+                        batch.control(targets, lift=True)
+                    else:
+                        batch.control(targets)
+                    batch.step(5,contact=True)
                     if capture_trace:frames.append(batch.qpos())
             batch.step(50,contact=True);poses=batch.poses();states=batch.states()
+            holds = batch.hold_targets() if feedback else [p['hold_target'] for p in pp]
             slide_flags,slide_near,slide_min=batch.contacts(policy.table_contact_tolerance_m)
             contacts=batch.end_contacts(policy.table_contact_tolerance_m)
             if capture_trace:frames.append(batch.qpos())
@@ -284,7 +345,7 @@ def _evaluate(entries,hosts,host_indices,*,batch_size=8,backend='cpu',policy=Pro
                               'terminal_table_contacts':contacts[j],'reason':None if m['passes'] else 'slide_pose_error'}
                 if name in selected:traces[name]={'slide_qpos':np.stack([f[j] for f in frames])}
                 if m['passes']:
-                    saved=snapshot(hosts[host_indices[i]].tabletop_identity,name,batch.backend,states[j],pp[j]['hold_target'],contacts[j])
+                    saved=snapshot(hosts[host_indices[i]].tabletop_identity,name,batch.backend,states[j],holds[j],contacts[j])
                     snapshots[name]=saved
             del batch
     if checkpoint_path is not None and not resumed:
@@ -329,7 +390,7 @@ def _evaluate(entries,hosts,host_indices,*,batch_size=8,backend='cpu',policy=Pro
             if name in selected:traces[name][f'fc_{d}_qpos']=np.stack([f[j] for f in frames])
         del batch
     combined=aggregate(ids,slides,directions)
-    return {'schema':'dexonomy-tabletop-slide-fc/v4','backend':backend,'slide_checkpoint_reused':resumed,'timing':{'slide_s':slide_wall_s,'fc_s':time.perf_counter()-phase_started},'slide':list(slides.values()),'directions':directions,
+    return {'schema':'dexonomy-tabletop-slide-fc/v4','backend':backend,'grasp_control':mode(),'slide_checkpoint_reused':resumed,'timing':{'slide_s':slide_wall_s,'fc_s':time.perf_counter()-phase_started},'slide':list(slides.values()),'directions':directions,
             'combined':combined,'snapshots':snapshots,'traces':traces,'counts':{'input':len(ids),'slide_pass':len(snapshots),
             'direction_tasks':len(directions),'joint_pass':sum(x['passes'] for x in combined)},'protocol':vars(policy)}
 

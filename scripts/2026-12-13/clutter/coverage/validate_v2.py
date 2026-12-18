@@ -104,7 +104,9 @@ def checks():
     assert [v["blocked"] for v in controls] == [True, True, False, False, False]
     assert controls[2]["candidate_targets"] == controls[3]["candidate_targets"] == 3
     batch = rec("portable-batch")
-    assert batch["batch_workers_1"]["equal_fields"] == batch["batch_workers_4"]["equal_fields"] == 256
+    # New attempt records also carry the control mode and loaded rollout hash.
+    expected_fields = batch.get("individual_fields", 256)
+    assert batch["batch_workers_1"]["equal_fields"] == batch["batch_workers_4"]["equal_fields"] == expected_fields > 0
     readers = rec("reader-v2")
     assert {r["split"]: r["count"] for r in readers["readers"]} == {
         k: m[k]["positive"] for k in ("train", "test")

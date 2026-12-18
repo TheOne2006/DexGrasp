@@ -114,7 +114,8 @@ def summarize(root):
     tmp.replace(root/'metrics.csv')
     np.savez_compressed(root/'outcomes.npz', groups=groups, passed=passed, missing=missing,
                         warnings=warnings, exceptions=abnormal, outside_ctrlrange=clipped)
-    save(root/'verified.json', dict(protocol=ident, distinct_rows=n, scenes=protocol['jobs'],
+    save(root/'verified.json', dict(protocol=ident, grasp_control=protocol.get('grasp_control', 'open'),
+         distinct_rows=n, scenes=protocol['jobs'],
          actual_replays=int((~missing).sum()), larger_arena_scenes=arena_scenes,
          generation_pool=100 if k>1 else 1, retained_per_condition=k, groups=groups, aliases=ik['aliases'],
          metrics_sha256=digest(root/'metrics.csv'), outcomes_sha256=digest(root/'outcomes.npz')))

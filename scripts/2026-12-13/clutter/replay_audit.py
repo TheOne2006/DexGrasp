@@ -58,7 +58,7 @@ def digest(p):
 
 
 def check(tag):
-    from playback import Replay
+    from playback import Replay, recorded_closed
 
     rows = lines(tag)
     counts = Counter()
@@ -105,7 +105,8 @@ def check(tag):
                 j = int(z["target"][k])
                 asset = s["assets"][j]
                 status, metrics, axes, phase, trace = sim.execute(
-                    j, z["ctrl"][k], float(z["entry"][k]), float(z["lift"][k])
+                    j, z["ctrl"][k], float(z["entry"][k]), float(z["lift"][k]),
+                    closed_loop=recorded_closed(z["phase"][k]),
                 )
                 if (
                     status != z["status"][k]

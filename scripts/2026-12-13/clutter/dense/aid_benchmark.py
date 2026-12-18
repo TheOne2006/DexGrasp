@@ -11,7 +11,7 @@ from engine import W, V, J, simulator
 from common import read, save
 from partitions import filename
 from candidates import screen
-from playback import LABELS
+from playback import LABELS, mode, require_control
 
 O = J / "aux"
 labels = ("floating", "unadapted", "clutter")
@@ -25,7 +25,9 @@ def scenes(tag):
 def one(i):
     dest = O / "benchmark" / f"trial-{i:04d}.json"
     if dest.exists():
-        return read(dest)
+        existing = read(dest)
+        require_control(existing)
+        return {name: existing[name] for name in labels}
     sid, j, k = jobs[i]
     s = scenes(filename(sid))[sid % 50]
     assert s["split"] == "internal" and s["id"] == sid
@@ -48,7 +50,7 @@ def one(i):
                 result[int(t)] = int(code)
                 passed[int(t)] = bool(code == 0 and (axes == 500).all())
         output[name] = dict(status=result, passed=passed)
-    save(dest, output)
+    save(dest, dict(output, grasp_control=mode(), native_sha256=sim.lib.fingerprint))
     return output
 
 
@@ -107,6 +109,7 @@ if __name__ == "__main__":
         and b["solved"] >= 0.95 * a["solved"]
     )
     result = dict(
+        grasp_control=mode(),
         scores=scores,
         cross=paired,
         internal_targets=len(jobs),

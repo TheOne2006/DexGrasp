@@ -26,7 +26,9 @@ def token(config, driver):
 
     scheduling = {"stop_after_stage", "stop_after_jobs", "case_limit_s", "hard_deadline_epoch",
                   "stop_new_init_epoch"}
+    from DexGrasp.envs.closed_loop import mode
     identity = {
+        "grasp_control": mode(),
         "config": {key: value for key, value in config.items() if key not in scheduling},
         "runtime_source": sources,
     }

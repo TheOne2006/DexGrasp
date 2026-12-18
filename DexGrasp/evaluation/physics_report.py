@@ -27,7 +27,8 @@ def summarize(decoded, report):
             raise ValueError('inconsistent status/physics result')
         counts[status] += 1
     measured = counts['success'] + counts['failure']
-    return dict(candidates=len(ids), protocol=result['protocol'], backend=result['backend'], counts=counts,
+    return dict(candidates=len(ids), protocol=result['protocol'], grasp_control=result.get('grasp_control', 'open'),
+                backend=result['backend'], counts=counts,
                 missing=len(ids-seen), physics_coverage=measured/len(ids),
                 verified_physical_success_count=counts['success'],
                 physical_success_rate=counts['success']/len(ids) if measured == len(ids) else None,

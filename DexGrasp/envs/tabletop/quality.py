@@ -5,6 +5,7 @@ import mujoco
 import numpy as np
 from scipy.spatial.transform import Rotation
 
+from DexGrasp.envs.closed_loop import enabled
 from DexGrasp.envs.dexonomy.stages.floating_force_ramp import (
     AXIS_ORDER, LAST_STEP, DirectionResult, softmin_score)
 from DexGrasp.envs.dexonomy.stages.three_pose_control import three_pose_controls
@@ -71,6 +72,9 @@ def lift(keys, rows, indices, hosts, factory, threshold):
     if not pending:
         return result, {}
     batch = factory(hosts, [indices[k] for k in pending], starts=starts)
+    feedback = enabled()
+    if feedback:
+        batch.begin_grasp(len(plans[0][0]))
     for targets in zip(*(p[0] for p in plans),strict=True):
         batch.control(targets)
         batch.step(5,contact=True)
@@ -83,7 +87,10 @@ def lift(keys, rows, indices, hosts, factory, threshold):
         np.maximum(peak_d,distance,out=peak_d)
         np.maximum(peak_a,angle,out=peak_a)
     for targets in zip(*(p[1] for p in plans),strict=True):
-        batch.control(targets)
+        if feedback:
+            batch.control(targets, lift=True)
+        else:
+            batch.control(targets)
         batch.step(5,contact=True)
         observe()
     for _ in range(10):  # Original 50-step terminal hold, observed at 20 ms intervals.
@@ -91,6 +98,7 @@ def lift(keys, rows, indices, hosts, factory, threshold):
         observe()
     flags = batch.end_contacts(0.)
     states = batch.states()
+    holds = batch.hold_targets() if feedback else [plan[2] for plan in plans]
     saved = {}
     for i,key in enumerate(pending):
         row = result[key]
@@ -101,7 +109,7 @@ def lift(keys, rows, indices, hosts, factory, threshold):
             row.update(status='FAILED', reason='relative_boundary' if peak_d[i]>=.05 or peak_a[i]>=15. else 'on_table')
         else:
             row.update(status='LIFTED')
-            saved[key] = snapshot(hosts[indices[key]].tabletop_identity,key,batch.backend,states[i],plans[i][2],flags[i])
+            saved[key] = snapshot(hosts[indices[key]].tabletop_identity,key,batch.backend,states[i],holds[i],flags[i])
     return result, saved
 
 

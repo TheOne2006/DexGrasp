@@ -24,6 +24,9 @@ def replay(root, shard, index, library):
     ):
         raise ValueError("Use a delta-train-XXXX.h5 filename")
     with h5py.File(root / "shards" / shard, "r") as h:
+        policy = h.attrs.get("grasp_control", "open")
+        if policy not in ("closed", "open"):
+            raise ValueError(f"Unknown recorded control policy {policy}")
         g = h["grasps"]
         e = h["evidence"]
         if not 0 <= index < len(g["candidate_id"]):
@@ -46,7 +49,9 @@ def replay(root, shard, index, library):
     sim = Replay(
         scene, assets, root / "assets/objects", root / "assets/sharpa/right_kp.xml", library
     )
-    code, metrics, axes, _, _ = sim.execute(slot, controllers(ctrl, sim.obj[slot]), distance, lift)
+    code, metrics, axes, _, _ = sim.execute(
+        slot, controllers(ctrl, sim.obj[slot]), distance, lift, closed_loop=policy == "closed"
+    )
     exact = np.array_equal(metrics.astype("f4"), expected)
     passed = (
         code == 0
@@ -55,6 +60,8 @@ def replay(root, shard, index, library):
     )
     return dict(
         candidate=label,
+        grasp_control=policy,
+        native_sha256=sim.lib.fingerprint,
         source=source,
         object_id=oid,
         success=bool(passed),

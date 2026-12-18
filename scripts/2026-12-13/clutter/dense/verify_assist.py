@@ -15,6 +15,7 @@ from dataset import NEW, link
 from engine import W, J, V
 import labels
 from partitions import filename
+from portable import bundle
 from DexGrasp.data.hdf5 import ThreeStageDataset
 
 
@@ -26,8 +27,7 @@ def main():
         root = Path(scratch)
         for name in ("shards", "splits", "scenes", "code", "assets/objects"):
             (root / name).mkdir(parents=True)
-        for name in ("world.py", "containers.py", "playback.py", "replay.cpp", "build_native.sh"):
-            link(V / "code" / name, root / "code" / name)
+        bundle(root / "code", requirements=V / "code/requirements.txt")
         shutil.copyfile(Path(__file__).with_name("replay_delta.py"), root / "code/replay_delta.py")
         for folder in ("hand", "assets/sharpa"):
             for p in (NEW / folder).rglob("*"):
@@ -74,7 +74,9 @@ def main():
         clean = {
             k: v
             for k, v in os.environ.items()
-            if k in ("HOME", "PATH", "OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS")
+            if k in ("HOME", "PATH", "OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS",
+                     "PYTHONPATH", "PYTHONSAFEPATH", "PYTHONNOUSERSITE", "PYTHONDONTWRITEBYTECODE",
+                     "LD_LIBRARY_PATH") or k.startswith("DEXGRASP_")
         }
         env = dict(clean, SRC=str(root / "code"), WORK=str(root))
         subprocess.run(
@@ -83,6 +85,7 @@ def main():
         with TemporaryDirectory(dir=W / "job") as moved:
             new = Path(moved) / "package"
             root.rename(new)
+            clean["PYTHONPATH"] = os.pathsep.join(filter(None, (str(new / "code"), clean.get("PYTHONPATH"))))
             for r in index[1::2]:
                 command = [
                     sys.executable,

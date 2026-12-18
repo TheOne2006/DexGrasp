@@ -140,10 +140,12 @@ extern "C" int screen(const mjModel *m, mjData *d, const int *cls, int id, const
 // Metrics: bin penetration, hand/neighbor penetration, early hand/target penetration,
 // relative translation and angle, lift clearance, maximum other motion/angle, final contacts,
 // final lift, minimum six-axis clearance, peak post-squeeze target contact depth.
-extern "C" int execute(const mjModel *m, mjData *d, mjData *branch, const int *cls, int id, int body,
+using Feedback = int (*)(int, const double*, double*);
+
+extern "C" int execute_controlled(const mjModel *m, mjData *d, mjData *branch, const int *cls, int id, int body,
                        const double *objects, const double *cmd, int n, int approach, int squeezed,
                        double rim, const double *verts, int nv, double *out, float *trace, int *state,
-                       int *axes, int stress_steps) {
+                       int *axes, int stress_steps, Feedback feedback) {
     const int N = (m->nq - 29) / 7;
     if (id < 1 || id > N || body < 1 || body >= m->nbody || m->nu != 22 || m->nmocap != 1 ||
         n <= squeezed || approach >= squeezed)
@@ -165,8 +167,21 @@ extern "C" int execute(const mjModel *m, mjData *d, mjData *branch, const int *c
         return entry_blocked;
     double ref[7] = {};
     int held = 0;
+    double endpoint[29];
     for (int frame = 1; frame < n; frame++) {
         const double *x = cmd + frame * 29;
+        double corrected[29];
+        if (feedback) {
+            if (frame <= squeezed) {
+                if (feedback(frame - approach, x, corrected)) return bad_state;
+                if (frame == squeezed) mju_copy(endpoint, corrected, 29);
+            } else {
+                // Retain the exact vertical lift relative to the corrected endpoint.
+                mju_copy(corrected, endpoint, 29);
+                corrected[2] += x[2] - cmd[squeezed * 29 + 2];
+            }
+            x = corrected;
+        }
         mju_copy3(d->mocap_pos, x);
         mju_copy4(d->mocap_quat, x + 3);
         mju_copy(d->ctrl, x + 7, 22);
@@ -257,4 +272,14 @@ extern "C" int execute(const mjModel *m, mjData *d, mjData *branch, const int *c
         axes[axis] = survived;
     }
     return pass;
+}
+
+// Retain the original open-loop ABI for comparisons and historical replays.
+extern "C" int execute(const mjModel *m, mjData *d, mjData *branch, const int *cls, int id, int body,
+                       const double *objects, const double *cmd, int n, int approach, int squeezed,
+                       double rim, const double *verts, int nv, double *out, float *trace, int *state,
+                       int *axes, int stress_steps) {
+    return execute_controlled(m, d, branch, cls, id, body, objects, cmd, n, approach,
+                              squeezed, rim, verts, nv, out, trace, state, axes,
+                              stress_steps, nullptr);
 }

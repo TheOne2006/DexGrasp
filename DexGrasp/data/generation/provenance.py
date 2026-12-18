@@ -14,7 +14,10 @@ def runtime_files(root, *, worker=None):
     }
     for name in ("DexGrasp/data/generation", "DexGrasp/envs/dexonomy", "DexGrasp/envs/tabletop"):
         paths.update((root / name).rglob("*.py"))
-    if worker == "floating_worker.py":
+    controller = root / "DexGrasp/envs/closed_loop"
+    for suffix in (".py", ".cpp", ".cu", ".h"):
+        paths.update(controller.glob("*" + suffix))
+    if worker in {"floating_worker.py", "control_benchmark.py"}:
         paths.update((root / "DexGrasp").rglob("*.py"))
     config = root / "config/envs"
     for pattern in ("__init__.py", "*.json", "*.yaml", "hand/*.yaml", "op/*.yaml"):

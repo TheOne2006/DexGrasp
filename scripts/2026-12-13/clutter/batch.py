@@ -14,7 +14,7 @@ from functools import lru_cache
 import numpy as np
 from candidates import attempt, bank
 from common import HAND, OUT, WORK, arrays, save
-from playback import STRESS, Replay
+from playback import STRESS, Replay, mode, require_control
 from partitions import targets
 from scenes import read_scene
 
@@ -91,6 +91,8 @@ def store_scene(sid, scene, sim, pools, results, out):
         return np.array([r[n] for r in rows], dtype=dtype).reshape((len(rows), *shape))
 
     report = dict(
+        grasp_control=mode(),
+        native_sha256=sim.lib.fingerprint,
         id=sid,
         asset=np.array(scene["assets"], dtype="i4"),
         n=scene["n"],
@@ -118,6 +120,7 @@ def store_scene(sid, scene, sim, pools, results, out):
 
 
 def summarize(z):
+    require_control(z)
     valid = z["status"] == 0
     strong = valid & np.all(z["axes"] == STRESS, axis=1)
     clean = strong & (z["metrics"][:, 6] <= 0.02) & (z["metrics"][:, 7] <= 15)

@@ -5,6 +5,7 @@ import numpy as np
 import mujoco_warp as mjw
 import warp as wp
 
+from DexGrasp.envs.closed_loop import enabled
 from DexGrasp.envs.dexonomy.stages.eval_force_closure_warp import _controls_for_worlds
 from DexGrasp.envs.dexonomy.stages.floating_force_ramp import (
     AXIS_ORDER, LAST_STEP, PHYSICS_DT_S, SECONDS_TO_MG, DirectionResult,
@@ -81,9 +82,24 @@ def evaluate_worlds(worlds, batcher):
     clock = wp.zeros(1, dtype=int)
     steps = wp.zeros(count, dtype=int)
     reasons = wp.zeros(count, dtype=int)
+    grasp = None
+    if enabled():
+        from DexGrasp.envs.dexonomy.physics.warp_grasp import GraspGraph
+        # Upload the complete schedule once. Each force direction remains an
+        # independent world with its own pressure integrators and contact state.
+        ctrl, pos, quat = tracks
+        source = (
+            wp.array(np.ascontiguousarray(ctrl[1:].transpose(1, 0, 2)), dtype=float),
+            wp.array(np.ascontiguousarray(pos[1:, :, 0].transpose(1, 0, 2)), dtype=wp.vec3),
+            wp.array(np.ascontiguousarray(quat[1:, :, 0].transpose(1, 0, 2)), dtype=wp.quat),
+        )
+        grasp = GraspGraph(packed, data, wp.full(count, 25, dtype=int), tracks=source)
     preamble = capture_graph(lambda: checked_steps(model, data, 1, active, errors))
     for tick in range(1, 26):
-        set_target(tick)
+        if grasp is None:
+            set_target(tick)
+        else:
+            grasp.launch()
         launch_graph(preamble, 5)
         if tick % 5 == 0:
             flags = errors.numpy()
@@ -92,6 +108,8 @@ def evaluate_worlds(worlds, batcher):
                     "allocation_overflow_flags":flags.tolist()})
             if flags.any():
                 raise InvalidPreamble({i:int(flags[i]) for i in np.flatnonzero(flags)}, count*tick*5)
+    if grasp is not None:
+        grasp.check()
     bodies = wp.array(bodies, dtype=int)
     starts = wp.array(starts, dtype=int)
     refs = wp.array(np.asarray(references, np.float32), dtype=float)

@@ -8,6 +8,7 @@ from multiprocessing import get_context
 from collections import Counter
 from common import read, save, sha
 from engine import W, J, V, load
+from playback import mode, require_control
 from dataset import NEW, write_column
 from pack import A, strings, surface
 from audit_h32 import query
@@ -48,6 +49,7 @@ def source(idx):
 
 
 def checked(data, stage):
+    require_control(data)
     verified = data["strict"]
     assert np.array_equal(verified, (data["status"] == 0) & (data["axes"] == 500).all(1))
     assert len(data["ctrl"]) == verified.sum()
@@ -68,6 +70,7 @@ def checked(data, stage):
         "ctrl": data["ctrl"],
         "stage": np.full(len(y), stage, "u1"),
         "trial": np.flatnonzero(verified).astype("i4"),
+        "native_sha256": np.full(len(y), str(data.get("native_sha256", "")), dtype="S64"),
     }
 
 
@@ -144,6 +147,9 @@ def pack_delta(a, data, limit, target):
     temp = dest.with_suffix(".part")
     with h5py.File(temp, "w", libver="latest", driver="core", backing_store=True) as f:
         f.attrs.update(attributes)
+        f.attrs["grasp_control"] = mode()
+        native_hashes = sorted({x.decode() for x in r["native_sha256"] if x})
+        f.attrs["native_sha256"] = json.dumps(native_hashes)
         f.attrs["physical_replay"] = "full extraction plus 6x500 steps"
         f.attrs["candidate_rule"] = (
             "scene, slot, pass and phase-local trial; absolute source code is in evidence"
@@ -168,6 +174,8 @@ def pack_delta(a, data, limit, target):
     return dict(
         tag=tag,
         rows=len(oid),
+        grasp_control=mode(),
+        native_sha256=native_hashes,
         sources=Counter(source(i) for i in r["source"]),
         quiet=int(r["quiet"].sum()),
         fk_error=err,
@@ -183,6 +191,7 @@ def block(pair):
     proof = W / "cache" / (filename(a) + ".json")
     if proof.exists():
         rec = read(proof)
+        require_control(rec)
         if (
             rec["rows"] == limit
             and sha(NEW / "shards" / ("delta-" + rec["tag"] + ".h5")) == rec["sha256"]

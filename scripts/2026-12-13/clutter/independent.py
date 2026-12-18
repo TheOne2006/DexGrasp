@@ -30,6 +30,17 @@ def commands(a, when, entry, lift):
     ending = np.repeat(a[2:3], out - squeeze + 10, 0)
     u = np.minimum(1.0, np.arange(1, len(ending) + 1) / (out - squeeze))
     ending[:, 2] += lift * u * u * (3.0 - 2 * u)
+    if (grasp - start, squeeze - grasp) == (10, 10):
+        def closed_segment(x, y):
+            refs = np.linspace(x, y, 11)[1:]
+            refs[:, 3:7] = Slerp([0, 1], rotation(np.array([x[3:7], y[3:7]])))(
+                np.linspace(0, 1, 11)
+            )[1:].as_quat(scalar_first=True)
+            return refs
+
+        return np.concatenate([path, closed_segment(P, Q), closed_segment(Q, T), ending])
+    if (grasp - start, squeeze - grasp) != (20, 5):
+        raise ValueError(f"Unknown Clutter schedule {when}")
     return np.concatenate([path, line(P, Q, 20), line(Q, T, 5), ending])
 
 
@@ -76,7 +87,22 @@ def check(record):
             command(traj[0])
             mj.mj_forward(m, d)
             maxerr = float(np.max(abs(q[0] - d.qpos)))
+            approach, grasp, squeeze = z["phase"][:3]
+            policy = None
+            if grasp - approach == 10:
+                from playback import Controller
+                body = m.body(f"obj{active}").id
+                tags = np.select([kind == -2, kind == active + 1], [3, 2], default=0)
+                policy = Controller(m, d, traj[0], tags, m.body_subtreemass[body], ticks=20, body=body)
             for k, start in enumerate(traj[1 : len(q)], 1):
+                if policy is not None:
+                    if k <= approach:
+                        start = policy.entry(start)
+                    elif k <= squeeze:
+                        endpoint = start = policy.step(start)
+                    else:
+                        start = endpoint.copy()
+                        start[2] += traj[k, 2] - traj[squeeze, 2]
                 command(start)
                 mj.mj_step(m, d, nstep=5)
                 maxerr = max(maxerr, float(np.max(abs(q[k] - d.qpos))))

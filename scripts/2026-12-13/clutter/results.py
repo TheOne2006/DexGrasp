@@ -4,7 +4,7 @@ import io
 
 import numpy as np
 from batch import path
-from playback import STRESS
+from playback import STRESS, require_control
 
 
 def trials(sid, pending=False):
@@ -25,6 +25,7 @@ def trials(sid, pending=False):
     if not strong(a).any() and not pending and len(all_parts) == 1:
         raise RuntimeError(f"missing secondary pass for {sid}")
     for z in all_parts:
+        require_control(z)
         assert int(z["id"]) == sid and np.array_equal(a["asset"], z["asset"])
         assert np.all(np.diff(z["ptr"]) > 0) and int(z["ptr"][-1]) == len(z["states"])
         assert z["states"].shape[1] == 29 + 7 * int(z["n"]) and np.isfinite(z["states"]).all()
@@ -66,6 +67,7 @@ def trials(sid, pending=False):
     ).astype("i4")
     assert np.array_equal(z["bank_source"][z["screen_row"]], z["source"])
     assert np.array_equal(z["screen_target"][z["screen_row"]], z["target"])
+    z["native_sha256"] = sorted({str(u["native_sha256"]) for u in all_parts if "native_sha256" in u})
     z["strict"] = strong(z)
     z["quiet"] = z["strict"] & (z["metrics"][:, 6] <= 0.020) & (z["metrics"][:, 7] <= 15)
     return z

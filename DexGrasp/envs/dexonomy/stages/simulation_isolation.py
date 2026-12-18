@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import numpy as np
+from DexGrasp.envs.closed_loop import mode as grasp_mode
 
 
 def implicated_candidates(worlds, diagnostics):
@@ -30,10 +31,10 @@ def record_error(root,candidate,directions,diagnostics,*,reason="EPA_HORIZON",st
     input_hash=hashlib.sha256(json.dumps(candidate.data,sort_keys=True,default=serial).encode()).hexdigest()
     scene=Path(candidate.data.get('scene_path','unknown')).parent.name
     metadata=getattr(candidate,'error_scene_metadata',{})
-    record=dict(candidate_id=candidate.source_name,scene_id=metadata.get('scene_id',scene),object_id=metadata.get('object_id',scene.rsplit('_scale',1)[0]),scale=np.asarray(candidate.data.get('obj_scale',[])).tolist(),family=candidate.data.get('tmpl_name'),input=candidate.data,input_hash=input_hash,directions=directions,invalidated_directions=list(range(6)),error=reason,stage=stage,diagnostics=diagnostics,status='simulation_error',success=False)
+    record=dict(grasp_control=grasp_mode(),candidate_id=candidate.source_name,scene_id=metadata.get('scene_id',scene),object_id=metadata.get('object_id',scene.rsplit('_scale',1)[0]),scale=np.asarray(candidate.data.get('obj_scale',[])).tolist(),family=candidate.data.get('tmpl_name'),input=candidate.data,input_hash=input_hash,directions=directions,invalidated_directions=list(range(6)),error=reason,stage=stage,diagnostics=diagnostics,status='simulation_error',success=False)
     if path.exists():
         old=np.load(path,allow_pickle=True).item()
-        if old['candidate_id']!=candidate.source_name or old['input_hash']!=input_hash or old.get('error','EPA_HORIZON')!=reason or old.get('stage','eval')!=stage:raise RuntimeError('isolation ledger identity mismatch')
+        if old.get('grasp_control', 'open') != grasp_mode() or old['candidate_id']!=candidate.source_name or old['input_hash']!=input_hash or old.get('error','EPA_HORIZON')!=reason or old.get('stage','eval')!=stage:raise RuntimeError('isolation ledger identity mismatch')
     else:
         temp=path.with_suffix('.partial')
         with temp.open('wb') as f:np.save(f,record,allow_pickle=True);f.flush();os.fsync(f.fileno())

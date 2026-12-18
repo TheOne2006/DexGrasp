@@ -20,6 +20,8 @@ def main():
     a=p.parse_args();root=a.output.resolve();bundle=a.bundle.resolve();workspace=Path(__file__).resolve().parents[3]
     direct=ranked.direct
     protocol=direct.read(root/'replay_protocol.json')
+    if any(protocol.get(k)!=v for k,v in direct.controller_identity().items()):
+        raise RuntimeError("Cannot assist a different grasp control mode or version")
     assert digest(Path(direct.__file__))==protocol['core'] and digest(Path(ranked.__file__))==protocol['driver']
     assert (mujoco.__version__,np.__version__)==(protocol['mujoco'],protocol['numpy'])
     assert digest(Path(inspect.getfile(direct.build_replay))) == protocol['adapter']

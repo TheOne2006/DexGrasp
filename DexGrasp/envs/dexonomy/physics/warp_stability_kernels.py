@@ -12,19 +12,23 @@ def prepare_round(
     controls: wp.array3d[float],
     mocap_positions: wp.array2d[wp.vec3],
     mocap_quaternions: wp.array2d[wp.quat],
-    active: wp.array[int],
     ctrl: wp.array2d[float],
     mocap_pos: wp.array2d[wp.vec3],
     mocap_quat: wp.array2d[wp.quat],
 ):
     world = wp.tid()
     step = clock[0]
-    active[world] = int(step < preamble_rounds[world] + 100)
     if step < preamble_rounds[world]:
         for actuator in range(ctrl.shape[1]):
             ctrl[world, actuator] = controls[world, step, actuator]
         mocap_pos[world, 0] = mocap_positions[world, step]
         mocap_quat[world, 0] = mocap_quaternions[world, step]
+
+
+@wp.kernel
+def activate_round(clock: wp.array[int], preamble_rounds: wp.array[int], active: wp.array[int]):
+    world = wp.tid()
+    active[world] = int(clock[0] < preamble_rounds[world] + 100)
 
 
 @wp.kernel

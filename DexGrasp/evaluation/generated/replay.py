@@ -14,6 +14,7 @@ import time
 import mujoco
 import numpy as np
 from DexGrasp.envs.sharpa_control import CONTROL_POLICY
+from DexGrasp.envs.closed_loop import enabled, mode
 
 from DexGrasp.artifacts import recorded_path, sha256 as digest
 from DexGrasp.envs.dexgraspbench import (
@@ -24,6 +25,18 @@ from DexGrasp.evaluation.frozen import save
 
 def read(path):
     return json.loads(path.read_bytes())
+
+
+def controller_identity():
+    """Prepare once before forking and bind replay/resume to the feedback implementation."""
+    if not enabled():
+        return dict(grasp_control=mode(), controller={})
+    from DexGrasp.envs.closed_loop.cpu import prepare
+    prepare()
+    folder = Path(__file__).resolve().parents[2] / 'envs/closed_loop'
+    return dict(grasp_control=mode(),
+                controller={p.name:digest(p) for p in sorted(folder.iterdir())
+                            if p.suffix in ('.py', '.cpp', '.h')})
 
 
 def replay_scene(job, larger_workspace=False, input_hashes=(), *, force_threads=1):
@@ -142,7 +155,8 @@ def main():
              'src/util/rot_util.py', 'config/task/eval.yaml']
     weights = list(map(int,args.weights.split(','))) if args.weights else [1]*args.lanes
     assert len(weights)==args.lanes and min(weights)>0
-    identity_data = dict(control_policy=CONTROL_POLICY, ik=digest(out/'ik/ready.json'), scenes=digest(bundle/'scenes.json'),
+    identity_data = dict(control_policy=CONTROL_POLICY, **controller_identity(),
+                         ik=digest(out/'ik/ready.json'), scenes=digest(bundle/'scenes.json'),
                          groups=groups, rows=len(rows), jobs=len(jobs), hand=digest(hand_xml),
                          mujoco=mujoco.__version__, numpy=np.__version__, bench_commit=subprocess.check_output(
                              ['git','-C',str(bench),'rev-parse','HEAD'],text=True).strip(),

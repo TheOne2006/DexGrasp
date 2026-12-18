@@ -43,8 +43,10 @@ def audit(bundle, output, workspace):
     assert m.jnt_limited[hand_joints].all()
     sim.reset_pose_qpos(q[0], obj['pose'])
     np.testing.assert_allclose(d.qpos[7:29], q[0,7:], rtol=0, atol=1e-12)
-    sim.control_hand_with_interp(q[0],q[1])
-    sim.control_hand_with_interp(q[1],q[2])
+    # Audit scheme C at the actuator boundary with an intentionally raw target.
+    # The policy can alter the command and is tested independently in replay.
+    sim.control_hand_with_interp(q[0],q[1],closed_loop=False)
+    sim.control_hand_with_interp(q[1],q[2],closed_loop=False)
     np.testing.assert_allclose(d.ctrl, raw, atol=1e-12)
     mujoco.mj_fwdActuation(m, d)
     lower, upper = m.actuator_forcerange.T

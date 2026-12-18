@@ -6,7 +6,7 @@ import csv, json
 import numpy as np
 from common import read, save
 from engine import W, V, J
-from playback import LABELS
+from playback import LABELS, mode, require_control
 
 A = J / "aux"
 models = ["floating", "unadapted", "clutter"]
@@ -30,6 +30,7 @@ def main():
         for r in map(json.loads, p.read_text().splitlines())
     }
     decision = read(A / "decision.json")
+    require_control(decision)
     jobs = read(W / "aid-internal.json")
     assert len(set(i for i, j, k in jobs)) == len(set(k for i, j, k in jobs)) == len(jobs) == 384
     assert not set(k for i, j, k in jobs) & {
@@ -41,6 +42,7 @@ def main():
     for i, (sid, j, oid) in enumerate(jobs):
         r = rows[sid]
         rec = read(A / "benchmark" / f"trial-{i:04d}.json")
+        require_control(rec)
         for m in models:
             for code, passed in zip(rec[m]["status"], rec[m]["passed"], strict=True):
                 outcome = (
@@ -91,18 +93,22 @@ def main():
         J / "reports/model-groups.json",
         dict(
             groups=results,
+            grasp_control=mode(),
             order=models,
             counts=reasons,
             delta_pp=d.mean() * 100,
             paired_bootstrap_95=[lo, hi],
         ),
     )
+    both, only_floating, only_clutter, neither = (
+        decision["cross"].get(key, 0) for key in ("both", "only_floating", "only_clutter", "neither")
+    )
     md = [
         "# Clutter J2 辅助生成验证",
         "",
-        f"在 384 个独立的内部留出场景中各选一个不同的目标，每件生成 12 个抓姿。Clutter J2 让至少有一个合格抓姿的目标从 149 个增加到 248 个，提升 {100 * d.mean():.1f} 个百分点。按目标配对重采样 10,000 次，95% 区间为 {lo:.1f} 到 {hi:.1f} 个百分点。",
+        f"在 384 个独立的内部留出场景中各选一个不同的目标，每件生成 12 个抓姿。采用 {mode()} 控制，Floating J2 和 Clutter J2 分别有 {int((n[:, 0] > 0).sum())} 个和 {int((n[:, 2] > 0).sum())} 个目标至少有一个合格抓姿，差值为 {100 * d.mean():+.1f} 个百分点。按目标配对重采样 10,000 次，95% 区间为 {lo:.1f} 到 {hi:.1f} 个百分点。",
         "",
-        "两种模型都通过的目标有 144 个，只有 Clutter J2 通过的有 104 个，只有 Floating 通过的有 5 个，均未通过的有 131 个。生产阶段保留两种来源。",
+        f"两种模型都通过的目标有 {both} 个，只有 Clutter J2 通过的有 {only_clutter} 个，只有 Floating 通过的有 {only_floating} 个，均未通过的有 {neither} 个。",
         "",
         "## 每类至少成功一次的目标数",
         "",

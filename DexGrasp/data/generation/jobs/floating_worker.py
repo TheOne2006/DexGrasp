@@ -38,6 +38,9 @@ def main():
         sys.path.append(config['assets']['minkowski_source'])
     from DexGrasp.data.generation.floating.run import process_scenes, package_identity
     manifest = json.loads((Path(request['root'])/'manifest.json').read_text())
+    from DexGrasp.envs.closed_loop import mode
+    if manifest.get('grasp_control', 'open') != mode():
+        raise RuntimeError("Grasp execution mode differs from the run manifest")
     if manifest['identity'] != request['identity'] or manifest['implementation'] != package_identity():
         raise RuntimeError("Worker source or request differs from the run manifest")
     owner = {name:receipt[name] for name in ('gpu_uuid','local_pid','host_pid','start_ticks')}

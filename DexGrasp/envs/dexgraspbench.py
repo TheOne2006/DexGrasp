@@ -21,6 +21,9 @@ def load_backend(checkout):
         sys.modules["task"] = module_from_spec(package)
     from task.eval_func.fc_mocap import fcMocapEval
     from util.hand_util import MjHO
+    from util.rot_util import interplote_pose, interplote_qpos
+    from DexGrasp.envs.closed_loop import enabled
+    from DexGrasp.envs.closed_loop.replay import controller
 
     class MocapHandModel(MjHO):
         def _add_hand(self, xml_path, mocap_base):
@@ -75,6 +78,34 @@ def load_backend(checkout):
                 return hand_object, hand_hand
             finally:
                 model.geom_margin[geoms] = model.geom_gap[geoms] = 0
+
+        def reset_pose_qpos(self, hand_qpos, obj_pose):
+            self._feedback = None
+            return super().reset_pose_qpos(hand_qpos, obj_pose)
+
+        def control_hand_with_interp(self, hand_qpos1, hand_qpos2, step_outer=10, step_inner=10,
+                                     *, closed_loop=None):
+            """Retain the ten 40 ms reference waypoints. Refresh feedback every 20 ms."""
+            active = enabled() if closed_loop is None else closed_loop
+            if not active or self.model.nu != 22:
+                return super().control_hand_with_interp(hand_qpos1, hand_qpos2, step_outer, step_inner)
+            if (step_outer, step_inner) != (10, 10):
+                raise ValueError("DexGraspBench feedback requires the 400 + 400 ms reference")
+            import mujoco
+            if self._feedback is None:
+                self._feedback = controller(self.model, self.data, hand_qpos1, self.model.nbody - 1,
+                                            ticks=40, closed_loop=True)
+            poses = interplote_pose(hand_qpos1[:7], hand_qpos2[:7], step_outer)
+            joints = interplote_qpos(hand_qpos1[7:], hand_qpos2[7:], step_outer)
+            for ref in np.column_stack((poses, joints)):
+                for half in range(2):
+                    q = self._feedback.step(ref)
+                    self.data.mocap_pos[0] = q[:3]
+                    self.data.mocap_quat[0] = q[3:7]
+                    self.data.ctrl[:] = self._qpos2ctrl(q)
+                    if not half:  # keep the benchmark's forward call at each reference update
+                        mujoco.mj_forward(self.model, self.data)
+                    self.control_hand_step(5)
 
         def control_hand_step(self, step_inner):
             if self.debug_render is not None or self.debug_viewer is not None:

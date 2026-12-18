@@ -85,6 +85,11 @@ class FinalConditions(unittest.TestCase):
             self.assertEqual(summarize_candidates(selected, [v4])["protocol"], "tabletop-noslip0/v4")
             with self.assertRaisesRegex(ValueError, "one physics protocol"):
                 summarize_candidates(selected, [path, v4])
+            closed = root / "closed.json"
+            closed.write_text(json.dumps(dict(report, grasp_control="closed")))
+            self.assertEqual(summarize_candidates(selected, [closed])["grasp_control"], "closed")
+            with self.assertRaisesRegex(ValueError, "one grasp control mode"):
+                summarize_candidates(selected, [v4, closed])
             rows.pop()  # Top-1 of the final condition has no replay verdict.
             path.write_text(json.dumps(report))
             metrics = summarize_candidates(selected, [path])

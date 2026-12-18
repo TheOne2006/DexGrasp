@@ -8,6 +8,7 @@ import time
 
 from DexGrasp.data.generation.floating.init.stage_admission import FINITE_CONTROLS
 from DexGrasp.envs.sharpa_control import CONTROL_POLICY
+from DexGrasp.envs.closed_loop import mode
 
 
 def load_request(path):
@@ -87,6 +88,7 @@ def floating_cpu(host, scene, data):
     import numpy as np
     from DexGrasp.envs.dexonomy.stages.eval_force_closure_warp import FORCE_DIRECTIONS, _candidate_trajectory, _interpolate_segment
     from DexGrasp.envs.dexonomy.util.np_util import np_get_delta_pose
+    from DexGrasp.envs.closed_loop.replay import for_host
     # A cached host can still contain the preceding candidate's final object pose.
     host.reset_qpos(data["pregrasp_qpos"][0])
     controls, types, target = _candidate_trajectory(host, scene, data, False)
@@ -97,9 +99,10 @@ def floating_cpu(host, scene, data):
             if not np.isfinite(host._data.qpos).all() or not np.isfinite(host._data.qvel).all() or host._data.warning.number.any():
                 raise RuntimeError('MuJoCo nonfinite state or warning')
     host.reset_qpos(controls[0])
+    policy = for_host(host, controls[0], 5 * (len(controls) - 1))
     for i, (a, b) in enumerate(zip(controls[:-1], controls[1:])):
         for q in _interpolate_segment(a, b, types[i], 5):
-            host.set_ctrl(q, types[i])
+            host.set_ctrl(policy.step(q) if policy is not None else q, types[i])
             step(5)
     terminal = mujoco.MjData(host._model)
     mujoco.mj_copyData(terminal, host._model, host._data)
@@ -143,7 +146,7 @@ def evaluate_three_pose_predictions(request, cfg, protocol, world_limit):
         inputs.append((key,path,np.concatenate(targets)))
     rows, work = evaluate_endpoints(inputs, cfg, protocol, world_limit)
     results.update(rows)
-    return dict(protocol=protocol, control='model_eval_three_endpoints_v1', results=results,
+    return dict(protocol=protocol, control='model_eval_three_endpoints_v1', grasp_control=mode(), results=results,
                 launched_eval_world_steps=work)
 
 
@@ -272,7 +275,7 @@ def evaluate(request, *, backend='cpu', batch_size=6, cpu_workers=None, result_c
     scope = None
     if result_cache is not None:
         from DexGrasp.evaluation.replay_cache import fingerprint
-        scope = fingerprint([sources, versions, importlib.metadata.version('scipy'),
+        scope = fingerprint([sources, versions, mode(), importlib.metadata.version('scipy'),
                              request['joint_names'], request['protocol'], batch_size])
     jobs = [(metadata, group[start:start+size], backend, batch_size, result_cache, scope)
             for group in groups.values() for start in range(0, len(group), size)]
@@ -294,7 +297,8 @@ def evaluate(request, *, backend='cpu', batch_size=6, cpu_workers=None, result_c
                                  initializer=_cpu_worker_init) as pool:
             collect(pool.map(_evaluate_group, jobs))
     measured = sum(r['physical_success'] is not None for r in rows)
-    return dict(schema='dexgrasp-physics-result/v1', control_policy=CONTROL_POLICY, decoded_sha256=request['decoded_sha256'],
+    return dict(schema='dexgrasp-physics-result/v1', control_policy=CONTROL_POLICY, grasp_control=mode(),
+                decoded_sha256=request['decoded_sha256'],
                 protocol=('tabletop-noslip0/v4' if request['protocol']=='tabletop' else 'floating-noslip0/v1'), backend=backend,
                 **({'selection_sha256': request['selection_sha256']} if 'selection_sha256' in request else {}),
                 control_source=request['control_source'], results=rows,

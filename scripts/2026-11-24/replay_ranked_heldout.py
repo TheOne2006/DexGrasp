@@ -81,7 +81,10 @@ def main():
     assert digest(direct.hand_xml)==protocol['hand']
     assert {f:digest(bench/f) for f in protocol['source']}==protocol['source']
     assert subprocess.check_output(['git','-C',str(bench),'rev-parse','HEAD'],text=True).strip()==protocol['bench_commit']
-    receipt=dict(baseline=verified['protocol'],plan_sha256=plan_hash,groups=list(GROUPS),
+    identity=direct.controller_identity()
+    if any(protocol.get(k)!=v for k,v in identity.items()):
+        raise RuntimeError("Direct and ranked replays require the same grasp control")
+    receipt=dict(baseline=verified['protocol'],plan_sha256=plan_hash,groups=list(GROUPS),**identity,
                  rows=10*len(rows),jobs=len(rows),mujoco=mujoco.__version__,numpy=np.__version__,
                  seconds_per_segment=.4,force_threads=args.force_threads,weights=weights,core=digest(Path(direct.__file__)),
                  driver=digest(Path(__file__)),adapter=digest(Path(inspect.getfile(direct.build_replay))),replay_input='ik-blocks sha256 per group per condition')

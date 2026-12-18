@@ -44,7 +44,8 @@ def main(argv=None):
      for path,expected in c.get('group_index_sha256',{}).items():
       assert hashlib.sha256(Path(path).read_bytes()).hexdigest()==expected, 'Rank bank index changed'
 
-    env=os.environ.copy();env.update(PYTHONPATH=os.pathsep.join(filter(None,[str(Path(c['source']).resolve()),env.get('PYTHONPATH','')])),PYTHONDONTWRITEBYTECODE='1',PYTHONUNBUFFERED='1',CUDA_VISIBLE_DEVICES=UUID,OMP_NUM_THREADS='1',OPENBLAS_NUM_THREADS='1',MKL_NUM_THREADS='1',NUMEXPR_NUM_THREADS='1',MUJOCO_GL='egl',XDG_CACHE_HOME=str(BASE/'cache'),CUDA_CACHE_PATH=str(BASE/'cache/cuda'),WARP_CACHE_PATH=str(BASE/'cache/warp'),MPLCONFIGDIR=str(BASE/'cache/mpl'),DEXONOMY_AUDIT_ROOT=str(audit))
+    from DexGrasp.envs.closed_loop import mode
+    env=os.environ.copy();env.update(DEXGRASP_GRASP_CONTROL=mode(),PYTHONPATH=os.pathsep.join(filter(None,[str(Path(c['source']).resolve()),env.get('PYTHONPATH','')])),PYTHONDONTWRITEBYTECODE='1',PYTHONUNBUFFERED='1',CUDA_VISIBLE_DEVICES=UUID,OMP_NUM_THREADS='1',OPENBLAS_NUM_THREADS='1',MKL_NUM_THREADS='1',NUMEXPR_NUM_THREADS='1',MUJOCO_GL='egl',XDG_CACHE_HOME=str(BASE/'cache'),CUDA_CACHE_PATH=str(BASE/'cache/cuda'),WARP_CACHE_PATH=str(BASE/'cache/warp'),MPLCONFIGDIR=str(BASE/'cache/mpl'),DEXONOMY_AUDIT_ROOT=str(audit))
     env.update(OMP_NUM_THREADS=str(blas_threads),OPENBLAS_NUM_THREADS=str(blas_threads),MKL_NUM_THREADS=str(blas_threads),NUMEXPR_NUM_THREADS=str(blas_threads),DEXONOMY_STOP_REQUEST=str(out/'stop-request.json'))
     env['DEXONOMY_HAND_SPEC_CACHE']='1' if c.get('hand_spec_cache',False) else '0'
     env.pop('DEXONOMY_QP_CAPTURE',None)
@@ -63,7 +64,7 @@ def main(argv=None):
 
     assert c.get('execution_mode', 'sequential') == 'sequential', 'Use the local sequential generation entry'
     git_sha = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip() if (ROOT / '.git').exists() else None
-    receipt={'argv':cmd,'config':c,'git_sha':git_sha,'gpu_before':info,'cpu_affinity':cpus,'environment':{k:env[k] for k in ['PYTHONPATH','CUDA_VISIBLE_DEVICES','OMP_NUM_THREADS','WARP_CACHE_PATH','DEXONOMY_AUDIT_ROOT','DEXONOMY_ENGINEERING_VALIDATION','DEXONOMY_VALIDATE_WORLD_ROWS']},'source_hashes':source,'script_hashes':{str(x.relative_to(INSTALLED_ROOT)):hashlib.sha256(x.read_bytes()).hexdigest() for x in Path(__file__).parent.glob('*') if x.is_file()},'config_sha256':hashlib.sha256(a.config.read_bytes()).hexdigest(),'start_epoch':time.time(),'idle_limit_s':a.idle_seconds,'no_total_time_limit':not bool(c.get('case_limit_s')),'case_limit_s':c.get('case_limit_s'),'profile':False}
+    receipt={'argv':cmd,'config':c,'git_sha':git_sha,'gpu_before':info,'cpu_affinity':cpus,'environment':{k:env[k] for k in ['DEXGRASP_GRASP_CONTROL','PYTHONPATH','CUDA_VISIBLE_DEVICES','OMP_NUM_THREADS','WARP_CACHE_PATH','DEXONOMY_AUDIT_ROOT','DEXONOMY_ENGINEERING_VALIDATION','DEXONOMY_VALIDATE_WORLD_ROWS']},'source_hashes':source,'script_hashes':{str(x.relative_to(INSTALLED_ROOT)):hashlib.sha256(x.read_bytes()).hexdigest() for x in Path(__file__).parent.glob('*') if x.is_file()},'config_sha256':hashlib.sha256(a.config.read_bytes()).hexdigest(),'start_epoch':time.time(),'idle_limit_s':a.idle_seconds,'no_total_time_limit':not bool(c.get('case_limit_s')),'case_limit_s':c.get('case_limit_s'),'profile':False}
     if c.get('archive_runtime',False):
      archive_started=time.monotonic()
      (out/'source-snapshot').mkdir()

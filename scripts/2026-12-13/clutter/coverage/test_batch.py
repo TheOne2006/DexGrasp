@@ -52,8 +52,14 @@ def launch(path, seed, count, workers):
             "OPENBLAS_NUM_THREADS",
             "MKL_NUM_THREADS",
             "OMP_NUM_THREADS",
-        )
+            "PYTHONPATH",
+            "PYTHONSAFEPATH",
+            "PYTHONNOUSERSITE",
+            "PYTHONDONTWRITEBYTECODE",
+            "LD_LIBRARY_PATH",
+        ) or k.startswith("DEXGRASP_")
     }
+    env["PYTHONPATH"] = os.pathsep.join(filter(None, (str(STAGE / "code"), env.get("PYTHONPATH"))))
     start = time.perf_counter()
     result = subprocess.run(cmd, cwd=path.parent, capture_output=True, text=True, env=env)
     if result.returncode:
@@ -82,17 +88,22 @@ def test(root):
     dur = []
     n = 0
     positive = 0
+    fields = 0
     for i in range(count):
         dt, r = launch(root / str(i), start + i, 1, 1)
         n += r["counts"]["trials"]
         positive += r["counts"]["strong"]
         dur.append(dt)
+        for f in (root / str(i)).glob("*.npz"):
+            with np.load(f) as values:
+                fields += len(values.files)
         print("individual", i, round(dt, 2), flush=True)
     results.update(
         seeds=list(range(start, start + count)),
         count=count,
         individual_s=round(sum(dur), 3),
         trials=n,
+        individual_fields=fields,
         strict=positive,
         budget=3,
     )

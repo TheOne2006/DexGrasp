@@ -6,6 +6,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from common import read, save, sha
 from engine import V, W, J
+from playback import mode, require_control
 
 roles = ["train", "eval", "dev"]
 GEN = Path(__file__).resolve().parent
@@ -29,6 +30,7 @@ def count_phase(phase):
         record = marker if marker.exists() else filename.with_suffix(".json")
         if record.exists():
             v = read(record)
+            require_control(v)
             totals.update(v["totals"])
             progress[role] = [v["done"], v["jobs"], v["totals"].get("positive", 0), v["modified"]]
             if record == marker:
@@ -183,6 +185,7 @@ def all_rows(ordered):
             if not p.is_file():
                 raise FileNotFoundError(p)
             with np.load(p, allow_pickle=False) as x:
+                require_control(x)
                 stats = json.loads(x["counts"].item())
                 assert int(x["strict"].sum()) == stats.get("positive", 0)
                 total += stats.get("positive", 0)
@@ -215,6 +218,7 @@ def main():
             W / "sealed-plan.json",
             dict(
                 phases=phases,
+                grasp_control=mode(),
                 rows=rows,
                 total=total,
                 selection="all_verified",
@@ -223,6 +227,7 @@ def main():
             ),
         )
     bundle = read(W / "sealed-plan.json")
+    require_control(bundle)
     phases = bundle["phases"]
     total = bundle["total"]
     assert bundle["selection"] == "all_verified" and sum(bundle["rows"].values()) == total

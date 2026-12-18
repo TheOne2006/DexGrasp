@@ -12,7 +12,7 @@ import h5py
 import numpy as np
 from candidates import bank
 from common import STAGE, WORK, read, save, sha
-from playback import LABELS, METRICS, STRESS
+from playback import LABELS, METRICS, STRESS, mode, require_control
 from results import origin, stats, trials
 from partitions import filename, part, targets
 from scenes import read_scene
@@ -90,6 +90,7 @@ def package(a):
     report = WORK / "packed" / (tag + ".json")
     if report.exists():
         old = read(report)
+        require_control(old)
         if all((STAGE / p).is_file() for p in old["hashes"]):
             return old["totals"]
     tmp = [
@@ -103,12 +104,14 @@ def package(a):
     counts = Counter()
     by_kind = Counter()
     verified = Counter()
+    native_hashes = set()
     with (
         tmp[0].open("w") as sf,
         h5py.File(tmp[1], "w", libver="latest", driver="core", backing_store=True) as ff,
     ):
         ff.attrs.update(
             schema="clutter-motion/v1",
+            grasp_control=mode(),
             status=json.dumps(LABELS),
             metrics=json.dumps(METRICS),
             step_s=0.004,
@@ -120,6 +123,7 @@ def package(a):
         for i in range(a, a + WIDTH):
             s, fall = read_scene(i, True)
             z = trials(i)
+            native_hashes.update(z.pop("native_sha256"))
             if "focus" in s:
                 s["focus_instance"] = s["targets"][0]
                 s["targets"] = targets(s)
@@ -176,16 +180,19 @@ def package(a):
                 opts = {"shuffle": True, "compression": "lzf"} if v.nbytes > 20000 else {}
                 g.create_dataset(k, data=v, **opts)
             sf.write(json.dumps(s, ensure_ascii=False, separators=(",", ":"), allow_nan=False) + "\n")
+        ff.attrs["native_sha256"] = json.dumps(sorted(native_hashes))
     assert len(positives) == totals["positive"] and len(obs) == totals["instances"]
     if not positives:
         raise RuntimeError(f"no passing motions in {tag}")
     with h5py.File(tmp[2], "w", libver="latest", driver="core", backing_store=True) as f:
         f.attrs.update(
             schema_version=2,
+            native_sha256=json.dumps(sorted(native_hashes)),
             stage_order=json.dumps(POSES),
             hand_spec_sha256=HAND_HASH,
             coordinate_frame="scaled object, metres",
             source_protocol="clutter-extraction/v1",
+            grasp_control=mode(),
             squeeze_target_policy="bounded_control",
             point_sampling="full_mesh_area_uniform",
         )
@@ -207,6 +214,8 @@ def package(a):
         report,
         dict(
             tag=tag,
+            grasp_control=mode(),
+            native_sha256=sorted(native_hashes),
             totals=totals,
             hashes=hashes,
             sources=sources,

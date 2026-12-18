@@ -59,6 +59,8 @@ print(tuple(keypoints.shape))
 
 ## 生成抓取的默认物理评测
 
+生产和评估的 Sharpa 三帧抓握默认使用 50 Hz 轻量闭环，CPU 使用原生控制器，MJWarp 在 GPU 上并行计算反馈。收紧后的抬升、六向判定和递增加载沿用各自协议。设置 `DEXGRASP_GRASP_CONTROL=open` 可执行开环对照。详见[接入方式、时序、编译和吞吐复验](docs/grasp-control.md)。
+
 三帧留出集默认采用方案 C，预抓与抓取使用有界 IK，收紧使用无界 IK，执行器按 Sharpa 官方力矩上限限幅，再用 MuJoCo 4.1.0 执行 DexGraspBench 浮空六向回放。接近和收紧各 0.40 秒。每帧最大关键点误差 ≤5 mm 单独统计，所有三帧有限的候选进入回放。历史 A/B/C/D 单帧模型另用同次求出 pregrasp 与有效 squeeze 的条件指标。[评测协议、分母与运行示例](docs/evaluation.md)
 
 | 任务 | 入口 |

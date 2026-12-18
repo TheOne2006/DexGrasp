@@ -1,5 +1,13 @@
 # 抓姿评测
 
+## 抓握执行方式
+
+Sharpa 三帧物理回放默认使用 50 Hz 轻量闭环。每 5 个 4 ms 物理步，根据当前腕位姿和接触负载更新一次控制目标。已有 IK 输出作为参考轨迹，仍由方案 C 限制执行器力矩。收紧结束后保留最后一条修正指令。Tabletop 从该指令起按原轨迹竖直提起 10 cm，六向加载与 S 测试不再调整手部指令。
+
+不同入口保留各自的参考轨迹与总时长。Tiny 和生产三端点回放使用 20 拍抓握、5 拍收紧。常规预测请求的每两个相邻轨迹点之间插入 5 拍。DexGraspBench 采用下文的两段 0.40 秒协议。只有一帧、固定手腕的历史保持力测试没有抓握阶段，仍按原协议执行。
+
+在启动进程前设置 `DEXGRASP_GRASP_CONTROL=open` 可用同一批 IK 复测开环。默认值为 `closed`。切换模式时使用独立的输出目录。报告或运行标识中的 `grasp_control` 记录执行方式，`control_policy` 仍标记方案 C。预测结果缓存和提起快照按执行方式隔离。汇总 Final 条件时禁止混合开闭环报告。
+
 ## Tiny GPU 的三帧 IK
 
 [Tiny GPU](../DexGrasp/evaluation/tiny_gpu.py) 使用 `finite-three-controls/v2`。预抓、抓取和挤压三帧的控制完整且数值有限，就进入物理评测。优化器状态、关键点重建误差、掌部配准误差和关节限位标记只用于诊断。Floating 和 Tabletop 的生产与评测使用 `sharpa-squeeze-c/v1`。预抓和抓取在 URDF 范围内求解，收紧允许无界 IK。Refine 使用抓取帧重新生成的收紧目标也允许越界。仿真保留机械关节限位，取消手指执行器的位置目标裁剪，所有阶段按关节名施加对称力矩上限。详见[参数表与实现](../DexGrasp/envs/sharpa_control.py)和 [Sharpa 官方资产](https://github.com/sharpa-robotics/sharpa-urdf-usd-xml/tree/87de65dc893569ea638a69853ef6340008898eb1/wave_01/right_sharpa_wave)。历史协议使用原提交与原配置复现。切换方案时重新解码，使用新输出目录。
@@ -48,7 +56,7 @@ scripts/tools/python.sh -m DexGrasp test-final-plan --official-root ../data/2026
 
 输入是冻结的观测、候选和三帧关键点。解码先用刚性掌部锚点配准手根，再用解析 Jacobian 最小二乘求 22 个手指角。默认留出集仅收紧帧允许无界 IK，按帧另报越限数。每帧 21 点的**最大欧氏误差 ≤5 mm**，以及三帧同时达标的比例，是 IK 诊断。所有三帧有限的控制目标进入物理回放。真值组使用源控制目标并校验 FK。[解码与执行实现](../DexGrasp/evaluation/generated/)
 
-回放使用 MuJoCo **4.1.0** 和 DexGraspBench 的 `fc_mocap`。pregrasp→grasp、grasp→squeeze 各有 10 个等分指令，每指令 10 个 4 ms 子步，各段 **0.40 秒**。位置和执行器目标线性插值，腕旋转使用 SLERP。MuJoCo 保留原始位置目标，按 `forcerange` 限制电机力矩。逐候选记录初始穿透、六向判定、越界、警告与异常。六向均通过才记一次成功，缺失、非有限或异常候选留在原抽样分母。[DexGraspBench 适配器](../DexGrasp/envs/dexgraspbench.py)
+回放使用 MuJoCo **4.1.0** 和 DexGraspBench 的 `fc_mocap`。pregrasp→grasp、grasp→squeeze 各有 10 个等分参考点，每个参考点占 10 个 4 ms 子步，各段 **0.40 秒**。位置和关节参考线性插值，腕旋转使用 SLERP。闭环在每个参考点的起始和中间各更新一次指令，全程 40 拍。开环直接执行插值参考。MuJoCo 按 `forcerange` 限制电机力矩。逐候选记录初始穿透、六向判定、越界、警告与异常。六向均通过才记一次成功，缺失、非有限或异常候选留在原抽样分母。[DexGraspBench 适配器](../DexGrasp/envs/dexgraspbench.py)
 
 将 `bundle` 指向已归档的留出集预测包。首次回放使用新的输出目录，恢复时复用同一目录及已核验的分片。
 

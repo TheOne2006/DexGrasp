@@ -8,6 +8,7 @@ import numpy as np
 import engine as e
 from engine import W, V, J
 from common import read
+from playback import require_control
 from candidates import screen
 from world import rotation, controllers
 
@@ -169,6 +170,7 @@ def prior(start):
     out = {}
     for phase in ["reuse"] + [f"wave{k}" for k in range(wave)]:
         v = e.load(W / phase / f"{start:06d}.npz")
+        require_control(v)
         slots = v["slot"][v["strict"]]
         scenes = v["scene"][v["strict"]]
         for sid, j, c in zip(scenes, slots, v["ctrl"]):

@@ -7,7 +7,7 @@ from functools import lru_cache
 import numpy as np
 from common import read, save, arrays
 from world import rotation, controllers
-from playback import Replay, STRESS
+from playback import Replay, STRESS, mode, native
 from partitions import filename
 from DexGrasp.geometry.hand import URDFHand
 
@@ -162,6 +162,8 @@ class Record:
             return np.array([r[k] for r in self.rows], tp).reshape((len(self.rows), *extra))
 
         arr = dict(
+            grasp_control=mode(),
+            native_sha256=native(W / "replay.so").fingerprint,
             scene=col(0, "i4"),
             slot=col(1, "u1"),
             source=col(2, "i4"),

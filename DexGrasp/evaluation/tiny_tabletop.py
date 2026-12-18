@@ -9,7 +9,7 @@ from DexGrasp.data.generation.floating.recovery import isolate_batches, simulati
 from DexGrasp.data.generation.floating.worker import clear_device
 from DexGrasp.envs.dexonomy.stages.floating_force_ramp import AXIS_ORDER, DirectionResult
 from DexGrasp.envs.tabletop import quality
-from DexGrasp.envs.tabletop.protocol import CpuBatch, DIRECTIONS, STATE, snapshot
+from DexGrasp.envs.tabletop.protocol import CpuBatch, DIRECTIONS, STATE, check_snapshot, snapshot
 from DexGrasp.envs.tabletop.warp import WarpFactory
 from DexGrasp.geometry.mesh import load_mesh, sample_observation
 from .tiny_physics import fixed_verdict
@@ -66,6 +66,7 @@ class NativeBatch(CpuBatch):
 
 def native_snapshot(host, saved):
     """Continue a single-scene Warp lift on CPU from the measured integration state."""
+    check_snapshot(saved, host, saved['candidate_id'], saved['backend'])
     if saved['backend'] == NativeBatch.backend:
         return saved
     data = mujoco.MjData(host._model)

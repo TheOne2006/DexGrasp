@@ -169,7 +169,8 @@ def produce(config, scene, recipe, initializer, root, identity, owner, source=No
     if pending:
         atomic_json(root/'cpu-pending'/(scene_key(scene)+'.json.gz'), dict(run_identity=identity,
                     scene=scene, pending=pending))
-    atomic_json(scene_path(root, scene), dict(schema='floating-controls/v1', run_identity=identity,
+    from DexGrasp.envs.closed_loop import mode
+    atomic_json(scene_path(root, scene), dict(grasp_control=mode(), schema='floating-controls/v1', run_identity=identity,
                 scene_id=scene_key(scene), worker=owner, dataset=scene['dataset'], object_id=scene['object_id'],
                 scale_code=scene['scale_code'], split=scene['split'], protocol=config['pipeline']['eval']['protocol'],
                 backend=dict(refine='mujoco_warp', eval='mujoco_warp', ik='cpu', qp='cpu'),

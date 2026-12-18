@@ -242,6 +242,8 @@ def generate(number):
         z = store_scene(seed, s, sim, pools, results, stage / "attempts.npz")
         assert set(z["target"]) == set(s["targets"]) == set(np.flatnonzero(z["offered"]))
         s["counts"] = summarize(z)
+        s["grasp_control"] = z["grasp_control"]
+        s["native_sha256"] = z["native_sha256"]
         s["status_names"] = LABELS
         good = (z["status"] == 0) & (z["axes"] == 500).all(1)
         positives = []
